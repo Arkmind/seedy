@@ -4,7 +4,7 @@ name: Android release
 # attached to the release (also zipped), and the app bundle goes to Google Play's internal track when the Play secret is set
 # (promote it from there in the Play Console). The bundle is also kept as the run's artifact, for uploading by hand.
 # Pre-releases (tag such as v0.2.0-beta.1, "Set as a pre-release" ticked) build the app the same way; the plugin
-# workflow skips them.
+# workflow skips them. Web releases (tag such as v0.2.0-web.1) are for the plugin only: this workflow skips them.
 #
 # Google Play's "What's new" comes from the release's "What's Changed" items (format in CONTRIBUTING.md, "Release
 # notes"), read by scripts/release-notes.py, which the app's update screen also follows.
@@ -21,6 +21,7 @@ permissions:
 
 jobs:
   release:
+    if: ${{ !contains(github.event.release.tag_name, '-web.') }}
     runs-on: ubuntu-latest
     env:
       HAS_PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}

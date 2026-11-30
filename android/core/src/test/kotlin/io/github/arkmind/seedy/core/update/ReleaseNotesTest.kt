@@ -68,6 +68,7 @@ class ReleaseNotesTest {
     @Test
     fun picksTheNewestReleaseWithAnApk() {
         val json = """[
+          {"tag_name":"v0.4.8-web.1","prerelease":false,"draft":false,"body":"","html_url":"u4","assets":[{"name":"seedy_0.4.8.1.zip","size":5}]},
           {"tag_name":"v0.5.0-beta.1","prerelease":true,"draft":false,"body":"","html_url":"u3","assets":[{"name":"seedy-android-0.5.0-beta.1.apk","size":1,"browser_download_url":"a3"}]},
           {"tag_name":"v0.4.8","prerelease":false,"draft":false,"body":"","html_url":"u2","assets":[]},
           {"tag_name":"v0.4.7","prerelease":false,"draft":false,"body":"- <!-- icon:tv --> TV","html_url":"u1","assets":[{"name":"seedy_0.4.7.0.zip","size":5},{"name":"seedy-android-0.4.7.apk","size":18400000,"browser_download_url":"a1","digest":"sha256:abc123"}]},
