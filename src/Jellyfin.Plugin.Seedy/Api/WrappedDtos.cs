@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
 using MediaBrowser.Model.Dto;
@@ -14,6 +15,63 @@ public sealed class WrappedStatusDto
 
     /// <summary>Gets or sets this year's Wrapped, offered on Home while it's December; null otherwise.</summary>
     [JsonPropertyName("current")] public WrappedTeaserDto? Current { get; set; }
+}
+
+/// <summary>Admin › Wrapped: everyone's Wrapped for a year and who opened theirs.</summary>
+public sealed class WrappedPeopleDto
+{
+    [JsonPropertyName("year")] public int Year { get; set; }
+
+    /// <summary>Gets or sets the years anyone has a Wrapped for, and this one, newest first.</summary>
+    [JsonPropertyName("years")] public List<int> Years { get; set; } = [];
+
+    [JsonPropertyName("people")] public List<WrappedPersonDto> People { get; set; } = [];
+}
+
+/// <summary>One profile on Admin › Wrapped.</summary>
+public sealed class WrappedPersonDto
+{
+    [JsonPropertyName("userId")] public string UserId { get; set; } = string.Empty;
+
+    [JsonPropertyName("name")] public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("imageTag")] public string? ImageTag { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the profile has a Wrapped for the year.</summary>
+    [JsonPropertyName("hasWrapped")] public bool HasWrapped { get; set; }
+
+    [JsonPropertyName("builtAt")] public DateTime? BuiltAt { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether it was built before December (built again once December starts).</summary>
+    [JsonPropertyName("preview")] public bool Preview { get; set; }
+
+    [JsonPropertyName("watchMs")] public long WatchMs { get; set; }
+
+    [JsonPropertyName("stories")] public int Stories { get; set; }
+
+    /// <summary>Gets or sets when the profile first opened it; null when it never did.</summary>
+    [JsonPropertyName("openedAt")] public DateTime? OpenedAt { get; set; }
+
+    [JsonPropertyName("lastOpenedAt")] public DateTime? LastOpenedAt { get; set; }
+
+    /// <summary>Gets or sets the times it was opened (opens within 10 minutes count once).</summary>
+    [JsonPropertyName("opens")] public int Opens { get; set; }
+
+    /// <summary>Gets or sets the furthest story reached, from 1; 0 when the app didn't say (older apps).</summary>
+    [JsonPropertyName("seen")] public int Seen { get; set; }
+
+    /// <summary>Gets or sets the stories that Wrapped had when it was seen.</summary>
+    [JsonPropertyName("of")] public int Of { get; set; }
+
+    [JsonPropertyName("client")] public string? Client { get; set; }
+
+    [JsonPropertyName("device")] public string? Device { get; set; }
+}
+
+/// <summary>The story a person reached in their Wrapped.</summary>
+public sealed class WrappedSeenBody
+{
+    [JsonPropertyName("story")] public string Story { get; set; } = string.Empty;
 }
 
 /// <summary>What the Home banner says about this year's Wrapped.</summary>

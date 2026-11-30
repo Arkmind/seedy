@@ -6,6 +6,7 @@ export { AdminMediaRequests } from './admin/MediaRequests';
 export { AdminPlayLog } from './admin/PlayLog';
 export { AdminStatistics } from './admin/stats/Statistics';
 export { AdminStatisticsDay } from './admin/stats/StatisticsDay';
+export { AdminWrapped } from './admin/WrappedAdmin';
 export { ServerOverview } from './server/Overview';
 export { ServerSettings } from './server/Settings';
 export { ServerUsers } from './server/Users';

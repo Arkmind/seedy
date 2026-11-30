@@ -61,7 +61,51 @@ public class WrappedController : ControllerBase
         }
 
         _wrapped.SeenIn(user.Id.ToString("N"), tz);
-        return _wrapped.Get(user, year) is { } dto ? dto : NotFound();
+        if (_wrapped.Get(user, year) is not { } dto)
+        {
+            return NotFound();
+        }
+
+        _wrapped.Opened(user, year, User.GetClaim("Jellyfin-Client"), User.GetClaim("Jellyfin-Device"));
+        return dto;
+    }
+
+    /// <summary>Records the furthest story the person reached in their Wrapped, for Admin › Wrapped.</summary>
+    /// <param name="year">Year.</param>
+    /// <param name="body">The story.</param>
+    /// <returns>No content.</returns>
+    [HttpPost("Me/Wrapped/{year:int}/Seen")]
+    public ActionResult Seen([FromRoute] int year, [FromBody] WrappedSeenBody body)
+    {
+        if (User.GetUser(_users) is not { } user)
+        {
+            return Unauthorized();
+        }
+
+        return _wrapped.Seen(user, year, body.Story) ? NoContent() : BadRequest(new { message = "No such story." });
+    }
+
+    /// <summary>Everyone's Wrapped for a year and who opened theirs. Administrators only.</summary>
+    /// <param name="year">Year.</param>
+    /// <returns>The profiles.</returns>
+    [HttpGet("Admin/Wrapped/{year:int}/People")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    public ActionResult<WrappedPeopleDto> People([FromRoute] int year) => _wrapped.People(year);
+
+    /// <summary>A profile's Wrapped, as they see it, any month. Administrators only; it doesn't count as theirs opened.</summary>
+    /// <param name="year">Year.</param>
+    /// <param name="userId">The profile.</param>
+    /// <returns>The Wrapped.</returns>
+    [HttpGet("Admin/Wrapped/{year:int}/People/{userId}")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    public ActionResult<WrappedDto> Person([FromRoute] int year, [FromRoute] string userId)
+    {
+        if (!Guid.TryParse(userId, out var id) || _users.GetUserById(id) is not { } user)
+        {
+            return NotFound();
+        }
+
+        return _wrapped.Get(user, year, true, true) is { } dto ? dto : NotFound();
     }
 
     /// <summary>Records a moment from a player: an intro skipped, a "Still watching?" asked or answered.</summary>

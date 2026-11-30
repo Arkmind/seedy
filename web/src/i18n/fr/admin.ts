@@ -1,5 +1,5 @@
 /* French for Seedy's admin pages (screens/admin): the admin shell and its section nav, Branding & playback,
-   Home screen, Requests, Statistics and Play log. */
+   Home screen, Requests, Statistics, Wrapped and Play log. */
 const fr: Record<string, string> = {
   // AdminLayout: header, section nav, load error
   'Back to Seedy': 'Retour à Seedy',
@@ -581,7 +581,30 @@ const fr: Record<string, string> = {
   'How': 'Comment',
   'Nothing played at that time.': 'Aucune lecture à ce moment-là.',
   'Stopped at {n}%': 'Arrêté à {n} %',
-  '{h} h {m}': '{h} h {m}'
+  '{h} h {m}': '{h} h {m}',
+
+  // Wrapped (WrappedAdmin, and the viewer opened from it)
+  'Who opened their Seedy Wrapped and how far they got. Open anyone’s to see the stories Seedy told them.': 'Qui a ouvert son Seedy Wrapped et jusqu’où. Ouvrez celui de chacun pour voir les stories que Seedy lui a racontées.',
+  'Year': 'Année',
+  'the Wrapped': 'les Wrapped',
+  'Nobody has a Wrapped for this year yet. Seedy builds them on 1 December.': 'Personne n’a encore de Wrapped pour cette année. Seedy les prépare le 1er décembre.',
+  'None of the {n} Wrapped opened yet.': 'Aucun des {n} Wrapped n’a encore été ouvert.',
+  '{opened} of {n} Wrapped opened, {ended} to the end.': '{opened} Wrapped sur {n} ouverts, dont {ended} jusqu’au bout.',
+  'Wrapped by profile': 'Wrapped par profil',
+  'Opened': 'Ouvert',
+  'Seen': 'Vu',
+  'Built before December: it’s built again once December starts.': 'Préparé avant décembre : il sera refait au début de décembre.',
+  'First opened {when}': 'Ouvert pour la première fois le {when}',
+  '{when} · {n} times': '{when} · {n} fois',
+  'Not yet': 'Pas encore',
+  'Story {seen} of {of}': 'Story {seen} sur {of}',
+  'To the end': 'Jusqu’au bout',
+  '{seen} of {of}': '{seen} sur {of}',
+  'Opened in an app that doesn’t say how far it got': 'Ouvert dans une app qui ne dit pas jusqu’où il est allé',
+  'See {name}’s Wrapped': 'Voir le Wrapped de {name}',
+  'See': 'Voir',
+  'Back to admin': 'Retour à l’admin',
+  '{name}’s Wrapped': 'Wrapped de {name}'
 };
 
 export default fr;

@@ -5,7 +5,8 @@ import { useTitle } from '../../lib/title';
 import { Brand } from '../../ui/navbar/Header';
 import { MeduState } from '../../ui/medu';
 import { toast } from '../../ui/overlay';
-import { getWrapped, getWrappedStatus, storiesOf, type StoryKey, type Wrapped as WrappedData } from './api';
+import { get } from '../../api/client';
+import { getWrapped, getWrappedOf, getWrappedStatus, recordSeen, storiesOf, type StoryKey, type Wrapped as WrappedData } from './api';
 import { Story, SummaryCard } from './stories';
 import { picture, savePicture, sharePicture } from './share';
 import './wrapped.css';
@@ -28,8 +29,11 @@ function useViewport() {
   return size;
 }
 
-export function WrappedScreen({ year }: { year?: string }) {
+/* With `user` (/wrapped/2026/<id>, from Admin › Wrapped): an administrator looking at someone's Wrapped. It doesn't
+   count as theirs opened, nor report how far it got. */
+export function WrappedScreen({ year, user }: { year?: string; user?: string }) {
   const [data, setData] = useState<WrappedData | null>(null);
+  const [who, setWho] = useState<string | undefined>();
   const [state, setState] = useState<'loading' | 'ready' | 'none'>('loading');
   const wanted = Number(year);
 
@@ -46,18 +50,22 @@ export function WrappedScreen({ year }: { year?: string }) {
           else setState('none');
           return;
         }
-        const w = await getWrapped(wanted);
+        const [w, name] = await Promise.all([
+          user ? getWrappedOf(wanted, user) : getWrapped(wanted),
+          user ? get<{ Name?: string }>(`/Users/${user}`).then((u) => u.Name, () => undefined) : undefined
+        ]);
         if (!live) return;
         setData(w);
+        setWho(name);
         setState(storiesOf(w).length ? 'ready' : 'none');
       } catch {
         if (live) setState('none');
       }
     })();
     return () => { live = false; };
-  }, [wanted]);
+  }, [wanted, user]);
 
-  useTitle(t('Seedy Wrapped {year}', { year: wanted || '' }).trim());
+  useTitle(who, t('Seedy Wrapped {year}', { year: wanted || '' }).trim());
 
   if (state === 'loading') return <div class="wr-page"><div class="boot"><div class="spinner" /></div></div>;
   if (state === 'none' || !data) {
@@ -68,16 +76,20 @@ export function WrappedScreen({ year }: { year?: string }) {
             mood="sleepy"
             title={t('Your Wrapped isn’t ready')}
             text={t('Seedy Wrapped arrives every December, once you’ve watched a few things.')}
-            actions={<Link to="/" class="btn btn-primary">{t('Back to Seedy')}</Link>}
+            actions={user
+              ? <Link to={`/admin/wrapped?year=${wanted}`} class="btn btn-primary">{t('Back to admin')}</Link>
+              : <Link to="/" class="btn btn-primary">{t('Back to Seedy')}</Link>}
           />
         </div>
       </div>
     );
   }
-  return <Viewer w={data} />;
+  if (user) return <Viewer w={data} who={who ?? ''} />;
+  return <Viewer w={data} onStory={(key) => recordSeen(data.year, key)} />;
 }
 
-function Viewer({ w }: { w: WrappedData }) {
+/* `who`: whose Wrapped an administrator is looking at. `onStory`: each story reached for the first time. */
+function Viewer({ w, who, onStory }: { w: WrappedData; who?: string; onStory?: (key: StoryKey) => void }) {
   const stories = useMemo(() => storiesOf(w), [w]);
   const total = stories.length;
   const [index, setIndex] = useState(0);
@@ -116,7 +128,16 @@ function Viewer({ w }: { w: WrappedData }) {
     if (index > 0) go(index - 1);
     else { setDir(0); setRun((r) => r + 1); }
   };
-  const close = () => back('/');
+  const admin = who !== undefined;
+  const close = () => back(admin ? `/admin/wrapped?year=${w.year}` : '/');
+
+  // Furthest story reached, reported once each.
+  const furthest = useRef(-1);
+  useEffect(() => {
+    if (index <= furthest.current || !stories[index]) return;
+    furthest.current = index;
+    onStory?.(stories[index]);
+  }, [index]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -257,13 +278,17 @@ function Viewer({ w }: { w: WrappedData }) {
       <header class="wr-head">
         <Brand />
         <span aria-hidden="true" class="wr-head-rule" />
-        <span class="wr-head-title">{t('Wrapped')} <span>{w.year}</span></span>
+        <span class="wr-head-title">{admin && who ? t('{name}’s Wrapped', { name: who }) : t('Wrapped')} <span>{w.year}</span></span>
         <span style="flex: 1" />
-        <button type="button" class="wr-head-share" onClick={shareCard} disabled={busy}>
-          <svg viewBox="0 0 24 24" width="18" height="18" style="fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round" aria-hidden="true"><path d="M12 3v12" /><path d="M7 8l5-5 5 5" /><path d="M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6" /></svg>
-          {t('Share my Wrapped')}
-        </button>
-        <Link to="/" class="wr-head-back">{t('Back to Seedy')}</Link>
+        {!admin && (
+          <button type="button" class="wr-head-share" onClick={shareCard} disabled={busy}>
+            <svg viewBox="0 0 24 24" width="18" height="18" style="fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round" aria-hidden="true"><path d="M12 3v12" /><path d="M7 8l5-5 5 5" /><path d="M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6" /></svg>
+            {t('Share my Wrapped')}
+          </button>
+        )}
+        {admin
+          ? <Link to={`/admin/wrapped?year=${w.year}`} class="wr-head-back">{t('Back to admin')}</Link>
+          : <Link to="/" class="wr-head-back">{t('Back to Seedy')}</Link>}
       </header>
       <main class={'wr-stage' + (dir < 0 ? ' is-back' : '')} aria-label={title} style={`--wr-shift: ${Math.round(shift)}px; --wr-small: ${(side / scale).toFixed(4)}; --wr-big: ${(scale / side).toFixed(4)}`}>
         {neighbour(index - 1)}

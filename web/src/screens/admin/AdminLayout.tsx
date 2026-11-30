@@ -12,7 +12,7 @@ import { t, tn } from '../../lib/i18n';
 import './admin.css';
 
 type AdminPage =
-  | 'general' | 'home' | 'requests' | 'mediaRequests' | 'statistics' | 'playlog'
+  | 'general' | 'home' | 'requests' | 'mediaRequests' | 'statistics' | 'wrapped' | 'playlog'
   | 'overview' | 'settings' | 'users' | 'libraries' | 'playback' | 'networking' | 'livetv'
   | 'devices' | 'activity'
   | 'plugins' | 'tasks' | 'backups' | 'logs' | 'apikeys';
@@ -29,6 +29,7 @@ const ADMIN_NAV: { label: string; items: NavItem[] }[] = [
       { id: 'requests', path: '/admin/requests', label: 'Requests' },
       { id: 'mediaRequests', path: '/admin/media-requests', label: 'Music and book requests' },
       { id: 'statistics', path: '/admin/statistics', label: 'Statistics' },
+      { id: 'wrapped', path: '/admin/wrapped', label: 'Wrapped' },
       { id: 'playlog', path: '/admin/playlog', label: 'Play log' }
     ]
   },

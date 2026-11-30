@@ -73,7 +73,7 @@ function LazyPlayer(props: { id: string }) {
   return m ? <m.Player {...props} /> : <Spinner background="#000" />;
 }
 
-function LazyWrapped(props: { year?: string }) {
+function LazyWrapped(props: { year?: string; user?: string }) {
   const m = useWrapped();
   return m ? <m.WrappedScreen {...props} /> : <Spinner background="#0a0a0a" />;
 }
@@ -108,6 +108,7 @@ const ROUTES: Route[] = [
   { pattern: '/livetv/recordings', render: () => <LiveRecordings /> },
   { pattern: '/wrapped', render: () => <LazyWrapped /> },
   { pattern: '/wrapped/:year', render: (p) => <LazyWrapped year={p.year} /> },
+  { pattern: '/wrapped/:year/:user', render: (p) => <LazyWrapped year={p.year} user={p.user} />, admin: true },
   { pattern: '/settings', render: () => <MeProfile /> },
   { pattern: '/settings/devices', render: () => <MeDevices /> },
   { pattern: '/settings/home', render: () => <MeHome /> },
@@ -129,6 +130,7 @@ const ROUTES: Route[] = [
   { pattern: '/admin/media-requests', render: () => <Admin render={(m) => <m.AdminMediaRequests />} />, admin: true },
   { pattern: '/admin/statistics', render: () => <Admin render={(m) => <m.AdminStatistics />} />, admin: true },
   { pattern: '/admin/statistics/:date', render: (p) => <Admin render={(m) => <m.AdminStatisticsDay date={p.date} />} />, admin: true },
+  { pattern: '/admin/wrapped', render: () => <Admin render={(m) => <m.AdminWrapped />} />, admin: true },
   { pattern: '/admin/playlog', render: () => <Admin render={(m) => <m.AdminPlayLog />} />, admin: true },
   { pattern: '/admin/server', render: () => <Admin render={(m) => <m.ServerOverview />} />, admin: true },
   { pattern: '/admin/settings', render: () => <Admin render={(m) => <m.ServerSettings />} />, admin: true },
