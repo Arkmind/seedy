@@ -128,12 +128,14 @@ export const appWithVersion = (app?: string | null, version?: string | null) =>
   [app, isSeedyApp(app) ? shortVersion(version).replace(/-/g, '\u2011') : majorMinor(version)].filter(Boolean).join(' ');
 
 /* The server's Seedy when a Seedy app runs an older one (a phone that hasn't updated, a tab opened before the server
-   did), else null. A pre-release comes before its release: 0.5.0-beta.1 is older than 0.5.0. */
+   did), else null. A pre-release comes before its release: 0.5.0-beta.1 is older than 0.5.0. The Android apps go by
+   the first three numbers: a web release (0.5.5.1, tag v0.5.5-web.1) has no app to update to. */
 export function seedyUpdate(app?: string | null, version?: string | null, server?: string | null): string | null {
   if (!isSeedyApp(app) || !version || !server) return null;
+  const target = /^seedy$/i.test(app!.trim()) ? server : server.split('.').slice(0, 3).join('.');
   const [release, pre] = version.split('-', 2);
-  const c = cmpVersion(release, server);
-  return c < 0 || (c === 0 && pre) ? shortVersion(server) : null;
+  const c = cmpVersion(release, target);
+  return c < 0 || (c === 0 && pre) ? shortVersion(target) : null;
 }
 
 export { copyText, downloadText } from '../../lib/clipboard';

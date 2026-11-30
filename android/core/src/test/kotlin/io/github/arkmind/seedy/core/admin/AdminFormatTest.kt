@@ -63,6 +63,10 @@ class AdminFormatTest {
         assertEquals(null, seedyUpdate("Seedy", "0.4.9.0", "0.4.9"))
         assertEquals(null, seedyUpdate("Seedy for Android", "0.5.0-beta.1", "0.4.9"))
         assertEquals(null, seedyUpdate("Jellyfin Web", "10.10.7", "0.4.9"))
+        // A web release (0.5.5.1) updates the web app, not the phones.
+        assertEquals(null, seedyUpdate("Seedy for Android", "0.5.5", "0.5.5.1"))
+        assertEquals("0.5.5.1", seedyUpdate("Seedy", "0.5.5.0", "0.5.5.1"))
+        assertEquals("0.5.6", seedyUpdate("Seedy for Android TV", "0.5.5", "0.5.6.0"))
         assertEquals("21 Mbps", mbps(21_400_000))
         assertEquals("2.5 Mbps", mbps(2_500_000))
         assertEquals("Linux x64", platformLabel(SystemInfo(systemArchitecture = "X64", programDataPath = "/config")))

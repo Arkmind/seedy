@@ -76,8 +76,11 @@ data class Release(
 }
 
 object Releases {
-    /** The latest releases, newest first; drafts and tags that aren't versions are left out. Null when GitHub can't be reached. */
-    fun fetch(count: Int = 10): List<Release>? = runCatching {
+    /**
+     * The latest releases, newest first; drafts, web releases and tags that aren't versions are left out. Null when
+     * GitHub can't be reached. 30, so a run of web releases doesn't hide the last one with an app.
+     */
+    fun fetch(count: Int = 30): List<Release>? = runCatching {
         val c = URL("https://api.github.com/repos/$ReleasesRepo/releases?per_page=$count").openConnection() as HttpURLConnection
         c.setRequestProperty("Accept", "application/vnd.github+json")
         c.setRequestProperty("User-Agent", "Seedy-Android")
@@ -94,6 +97,8 @@ object Releases {
         (Json.parseToJsonElement(json) as? JsonArray).orEmpty().filterIsInstance<JsonObject>().mapNotNull { r ->
             if (r.bool("draft")) return@mapNotNull null
             val tag = r.str("tag_name") ?: return@mapNotNull null
+            // v0.5.5-web.1: the plugin only (web app and server), never an app.
+            if ("-web." in tag) return@mapNotNull null
             val code = versionCodeOf(tag) ?: return@mapNotNull null
             val apk = r.objects("assets").firstOrNull { it.str("name")?.let { n -> n.startsWith("seedy-android-") && n.endsWith(".apk") } == true }
             Release(

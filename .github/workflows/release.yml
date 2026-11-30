@@ -5,6 +5,8 @@ name: Release
 # changelog (minus the icon and French comments the Android update screen reads). Jellyfin servers that added
 # https://<owner>.github.io/<repo>/manifest.json then see the update.
 # Pre-releases (v0.2.0-beta.1…) are for the Android app only: the plugin isn't built or published for them.
+# Web releases (v0.2.0-web.1…) are for the plugin only (the web app and the server): it's published as 0.2.0.1, the
+# Android workflow skips them, and the newest full release stays GitHub's "latest" (the README's APK link).
 
 on:
   release:
@@ -15,7 +17,7 @@ permissions:
 
 jobs:
   release:
-    if: ${{ !github.event.release.prerelease }}
+    if: ${{ !github.event.release.prerelease || contains(github.event.release.tag_name, '-web.') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -29,10 +31,29 @@ jobs:
           NOTES: ${{ github.event.release.body }}
         run: |
           v="${GITHUB_REF_NAME#v}"
+          if [[ "$v" == *-web.* ]]; then
+            # v0.5.5-web.2 → 0.5.5.2: after 0.5.5.0, before the next full release's 0.5.6.0.
+            if [[ ! "$v" =~ ^([0-9]+\.[0-9]+\.[0-9]+)-web\.([1-9][0-9]*)$ ]]; then
+              echo "::error::A web release's tag is vX.Y.Z-web.N with N from 1 (v0.5.5-web.1), not $GITHUB_REF_NAME"; exit 1
+            fi
+            v="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+            echo "WEB_ONLY=1" >> "$GITHUB_ENV"
+          elif [[ "$v" == *-* ]]; then
+            echo "::error::$GITHUB_REF_NAME is a pre-release tag: tick \"Set as a pre-release\" (Android only), or use vX.Y.Z-web.N for the web"; exit 1
+          fi
           case "$v" in *.*.*.*) ;; *.*.*) v="$v.0" ;; *.*) v="$v.0.0" ;; *) v="$v.0.0.0" ;; esac
           echo "VERSION=$v" >> "$GITHUB_ENV"
           echo "PAGES_URL=https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}" >> "$GITHUB_ENV"
           printf '%s\n' "${NOTES:-Seedy ${GITHUB_REF_NAME#v}}" | python3 scripts/release-notes.py plain > notes.md
+
+      - name: Keep the newest full release as GitHub's latest (a web release has no APK)
+        if: env.WEB_ONLY == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          full="$(gh release list --exclude-drafts --exclude-pre-releases --limit 100 --json tagName \
+            --jq '[.[] | select(.tagName | test("-") | not)][0].tagName')"
+          if [ -n "$full" ]; then gh release edit "$full" --latest; fi
 
       - name: Build
         run: |

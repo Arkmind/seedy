@@ -236,13 +236,15 @@ fun appWithVersion(app: String?, version: String?): String =
 
 /**
  * The server's Seedy when a Seedy app runs an older one (a phone that hasn't updated, a tab opened before the server
- * did), else null. A pre-release comes before its release: 0.5.0-beta.1 is older than 0.5.0.
+ * did), else null. A pre-release comes before its release: 0.5.0-beta.1 is older than 0.5.0. The Android apps go by the
+ * first three numbers: a web release (0.5.5.1, tag v0.5.5-web.1) has no app to update to.
  */
 fun seedyUpdate(app: String?, version: String?, server: String?): String? {
     if (!isSeedyApp(app) || version.isNullOrEmpty() || server.isNullOrEmpty()) return null
+    val target = if (app.orEmpty().trim().equals("Seedy", ignoreCase = true)) server else server.split('.').take(3).joinToString(".")
     val release = version.substringBefore('-')
-    val c = cmpVersion(release, server)
-    return if (c < 0 || (c == 0 && '-' in version)) shortVersion(server) else null
+    val c = cmpVersion(release, target)
+    return if (c < 0 || (c == 0 && '-' in version)) shortVersion(target) else null
 }
 
 /** "21 Mbps", "8 Mbps", "2.5 Mbps". */

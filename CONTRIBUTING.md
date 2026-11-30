@@ -44,7 +44,22 @@ Releases are built by GitHub Actions ([`.github/workflows/release.yml`](.github/
 
 The workflow builds the plugin with that version, attaches `seedy_<version>.zip` to the release, and adds the version to
 `manifest.json` on the `gh-pages` branch, keeping the older ones. The release notes become the changelog Jellyfin shows
-in its plugin catalogue.
+in its plugin catalogue. [`android-release.yml`](.github/workflows/android-release.yml) builds the Android app from the
+same release.
+
+The tag decides what a release ships:
+
+| Tag | Ships | Plugin version | Android app |
+| --- | --- | --- | --- |
+| `v0.5.6` | Everything | `0.5.6.0` | `0.5.6`, APK attached, Google Play |
+| `v0.5.6-beta.1`, ticked **Set as a pre-release** | The Android app only | Not built | `0.5.6-beta.1`, offered only to people already on a pre-release |
+| `v0.5.5-web.1` | The plugin only: the web app and the server | `0.5.5.1` | Not built |
+
+A web release goes after the full release it builds on (`v0.5.5-web.1`, then `-web.2`…), and the next full release goes
+on from there (`v0.5.6`). The phones keep their version: the admin doesn't show them as needing an update, and their
+update screen skips web releases. The newest full release stays GitHub's **Latest** (the README's APK link), so leave
+**Set as the latest release** as it is. Write the notes the same way; their items only reach Jellyfin's plugin
+catalogue.
 
 Once, after the first release: in the repository's **Settings › Pages**, choose **Deploy from a branch**, branch
 `gh-pages`, folder `/`. The repository address is then `https://arkmind.github.io/seedy/manifest.json`.
