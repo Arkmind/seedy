@@ -90,6 +90,7 @@ fun WrappedRoute(year: Int) {
             },
             message = message,
             onMessageShown = { message = null },
+            onStory = vm::seen,
         )
         state.failed -> NotReady(onClose = nav::back)
         else -> Box(Modifier.fillMaxSize().background(SeedyColors.Bg), contentAlignment = Alignment.Center) {

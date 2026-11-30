@@ -166,6 +166,9 @@ data class WrappedStat(val key: String = "", val value: Double = 0.0, val extra:
 @Serializable
 internal data class Moment(val kind: String, val itemId: String? = null, val ms: Long? = null)
 
+@Serializable
+internal data class WrappedSeen(val story: String)
+
 /** The stories, in the server's order. */
 enum class StoryKey(val key: String) {
     Cover("cover"), Hours("hours"), Lover("lover"), Genres("genres"), Shows("shows"), Movie("movie"), Binge("binge"), Clock("clock"),

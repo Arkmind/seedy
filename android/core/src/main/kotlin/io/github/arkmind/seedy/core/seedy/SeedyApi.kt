@@ -61,6 +61,11 @@ class SeedyApi(private val api: ApiClient) {
     suspend fun wrapped(year: Int, tz: String): io.github.arkmind.seedy.core.wrapped.Wrapped =
         api.get<io.github.arkmind.seedy.core.wrapped.Wrapped>("/Seedy/Me/Wrapped/$year", queryParameters = mapOf("tz" to tz)).content
 
+    /** The furthest story the person reached in their Wrapped, for the admin's "who watched" (the server keeps the max). */
+    suspend fun wrappedSeen(year: Int, story: String) {
+        api.post<Unit>("/Seedy/Me/Wrapped/$year/Seen", requestBody = io.github.arkmind.seedy.core.wrapped.WrappedSeen(story))
+    }
+
     /** A player moment Wrapped counts (see core/wrapped/Wrapped.kt). */
     suspend fun moment(kind: String, itemId: String?, ms: Long?) {
         api.post<Unit>("/Seedy/Me/Moments", requestBody = io.github.arkmind.seedy.core.wrapped.Moment(kind, itemId, ms))

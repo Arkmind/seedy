@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -105,6 +106,7 @@ fun WrappedScreen(
     fixedProgress: Float? = null,
     message: String? = null,
     onMessageShown: () -> Unit = {},
+    onStory: (StoryKey, Int) -> Unit = { _, _ -> },
 ) {
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -115,7 +117,7 @@ fun WrappedScreen(
         val room = maxHeight.value - nav
         val k = (if (status <= 32f * room / StoryHeight) room / StoryHeight else (room - status) / (StoryHeight - 32f)).coerceIn(.5f, 1f)
         CompositionLocalProvider(LocalDensity provides Density(density.density * k, density.fontScale)) {
-            Stories(wrapped, onClose, onShare, onSave, start, fixedProgress, message, onMessageShown)
+            Stories(wrapped, onClose, onShare, onSave, start, fixedProgress, message, onMessageShown, onStory)
         }
     }
 }
@@ -133,11 +135,13 @@ private fun Stories(
     fixedProgress: Float?,
     message: String?,
     onMessageShown: () -> Unit,
+    onStory: (StoryKey, Int) -> Unit,
 ) {
     val stories = remember(wrapped) { storiesOf(wrapped) }
     if (stories.isEmpty()) return
     val player = rememberStoryPlayer(stories.size, start, fixedProgress)
     val story = stories[player.index.coerceIn(0, stories.lastIndex)]
+    LaunchedEffect(player.index) { onStory(story, player.index) }
     val accent = LocalAccent.current
     val look = storyLook(story, accent, wrapped.clock?.kind, loverShows(wrapped))
     val loop = rememberLoopClock()
