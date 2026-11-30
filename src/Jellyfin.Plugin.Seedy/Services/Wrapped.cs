@@ -194,11 +194,12 @@ public sealed class Wrapped
     /// <param name="user">The profile.</param>
     /// <param name="year">Year.</param>
     /// <param name="withItems">Whether to add the titles' items, for their pictures.</param>
+    /// <param name="anyMonth">Whether this year's is given before December too (an administrator looking at it).</param>
     /// <returns>The Wrapped, or null when there's none.</returns>
-    public WrappedDto? Get(User user, int year, bool withItems = true)
+    public WrappedDto? Get(User user, int year, bool withItems = true, bool anyMonth = false)
     {
         var uid = user.Id.ToString("N");
-        if (!IsOut(user, year))
+        if (!anyMonth && !IsOut(user, year))
         {
             return null;
         }
@@ -227,6 +228,89 @@ public sealed class Wrapped
         }
 
         return dto;
+    }
+
+    /// <summary>Records that a profile opened its Wrapped, once it's out for everyone (not an administrator's preview).</summary>
+    /// <param name="user">The profile.</param>
+    /// <param name="year">Year.</param>
+    /// <param name="client">The app.</param>
+    /// <param name="device">The device.</param>
+    public void Opened(User user, int year, string? client, string? device)
+    {
+        var now = LocalNow(user.Id.ToString("N"));
+        if (year < now.Year || (year == now.Year && now.Month == 12))
+        {
+            _db.WrappedOpened(user.Id.ToString("N"), year, client, device, DateTime.UtcNow);
+        }
+    }
+
+    /// <summary>Records the furthest story a profile reached in its Wrapped.</summary>
+    /// <param name="user">The profile.</param>
+    /// <param name="year">Year.</param>
+    /// <param name="story">The story's key.</param>
+    /// <returns>False when that Wrapped has no such story.</returns>
+    public bool Seen(User user, int year, string story)
+    {
+        var uid = user.Id.ToString("N");
+        var now = LocalNow(uid);
+        if (!(year < now.Year || (year == now.Year && now.Month == 12)))
+        {
+            return true;
+        }
+
+        var stories = _db.ReadWrapped(uid, year) is { } s ? JsonSerializer.Deserialize<WrappedDto>(s.Json, Json)?.Stories : null;
+        var index = stories?.IndexOf(story) ?? -1;
+        if (stories is null || index < 0)
+        {
+            return false;
+        }
+
+        _db.WrappedSeen(uid, year, index + 1, stories.Count, DateTime.UtcNow);
+        return true;
+    }
+
+    /// <summary>Everyone's Wrapped for a year, and who opened theirs: the admin page.</summary>
+    /// <param name="year">Year.</param>
+    /// <returns>The profiles, in the admin's order.</returns>
+    public WrappedPeopleDto People(int year)
+    {
+        var built = _db.WrappedOfYear(year).ToDictionary(w => w.UserId, StringComparer.OrdinalIgnoreCase);
+        var views = _db.WrappedViews(year).ToDictionary(v => v.UserId, StringComparer.OrdinalIgnoreCase);
+        var years = _db.AllWrappedYears();
+        var thisYear = DateTime.UtcNow.Year;
+        if (!years.Contains(thisYear))
+        {
+            years.Insert(0, thisYear);
+        }
+
+        var people = _users.InAdminOrder().Select(u =>
+        {
+            var uid = u.Id.ToString("N");
+            var p = new WrappedPersonDto { UserId = uid, Name = u.Username, ImageTag = _users.GetUserDto(u).PrimaryImageTag };
+            if (built.TryGetValue(uid, out var w) && JsonSerializer.Deserialize<WrappedDto>(w.Json, Json) is { } dto)
+            {
+                p.HasWrapped = true;
+                p.BuiltAt = w.BuiltAt;
+                p.Preview = Stale(uid, year, w.BuiltAt);
+                p.WatchMs = dto.WatchMs;
+                p.Stories = dto.Stories.Count;
+            }
+
+            if (views.TryGetValue(uid, out var v))
+            {
+                p.OpenedAt = v.FirstAt;
+                p.LastOpenedAt = v.LastAt;
+                p.Opens = v.Opens;
+                p.Seen = v.Seen;
+                p.Of = v.Of;
+                p.Client = v.Client;
+                p.Device = v.Device;
+            }
+
+            return p;
+        }).ToList();
+
+        return new WrappedPeopleDto { Year = year, Years = years, People = people };
     }
 
     /// <summary>Gets whether the play log still holds all of a year, so its Wrapped can be built again from it: this

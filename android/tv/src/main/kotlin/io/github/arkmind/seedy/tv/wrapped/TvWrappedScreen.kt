@@ -165,11 +165,12 @@ private val Ink = WrappedInk
 private const val BackdropScale = 2.46f
 
 @Composable
-fun TvWrappedScreen(wrapped: Wrapped, onClose: () -> Unit, start: Int = 0, fixedProgress: Float? = null) {
+fun TvWrappedScreen(wrapped: Wrapped, onClose: () -> Unit, start: Int = 0, fixedProgress: Float? = null, onStory: (StoryKey, Int) -> Unit = { _, _ -> }) {
     val stories = remember(wrapped) { storiesOf(wrapped) }
     if (stories.isEmpty()) return
     val player = rememberStoryPlayer(stories.size, start, fixedProgress)
     val story = stories[player.index.coerceIn(0, stories.lastIndex)]
+    LaunchedEffect(player.index) { onStory(story, player.index) }
     val accent = LocalAccent.current
     val look = storyLook(story, accent, wrapped.clock?.kind, loverShows(wrapped))
     val loop = rememberLoopClock()

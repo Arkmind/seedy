@@ -145,6 +145,20 @@ body.is-row-dragging, body.is-row-dragging * { cursor: grabbing !important; user
 .log-table .table-cell.is-plays { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--seedy-text); }
 .log-data { gap: 6px; }
 
+/* ── Wrapped ── */
+
+.wr-admin-table { min-width: 720px; }
+.wr-admin-table .table-row { grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.9fr) minmax(0, 1.3fr) 130px 92px; }
+.wr-admin-table .table-row.is-none .who-name { color: var(--seedy-text-2); }
+.wr-admin-main { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--seedy-text); white-space: nowrap; }
+.wr-admin-muted { color: var(--seedy-text-3); }
+.wr-admin-where { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wr-admin-preview { padding: 2px 7px; font-size: 11px; }
+.wr-admin-seen { display: flex; flex-direction: column; gap: 6px; }
+.wr-admin-seen .wr-admin-main { gap: 4px; font-variant-numeric: tabular-nums; }
+.wr-admin-bar { display: block; width: 100%; max-width: 110px; height: 4px; border-radius: 2px; background: var(--seedy-surface-2); overflow: hidden; }
+.wr-admin-bar span { display: block; height: 100%; border-radius: inherit; background: var(--seedy-accent); }
+
 /* ── Loading and errors ── */
 
 .admin-skel-ctl { width: 200px; height: 44px; border-radius: var(--r-card); }

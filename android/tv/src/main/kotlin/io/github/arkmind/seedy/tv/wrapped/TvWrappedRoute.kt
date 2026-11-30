@@ -60,7 +60,7 @@ fun TvWrappedRoute(year: Int) {
     val state by vm.state.collectAsStateWithLifecycle()
     val w = state.wrapped
     when {
-        w != null -> TvWrappedScreen(w, onClose = nav::back)
+        w != null -> TvWrappedScreen(w, onClose = nav::back, onStory = vm::seen)
         state.failed -> {
             BackHandler(onBack = nav::back)
             Box(Modifier.fillMaxSize().background(SeedyColors.Bg), contentAlignment = Alignment.Center) {

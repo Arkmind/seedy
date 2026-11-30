@@ -17,8 +17,19 @@ class WrappedViewModel(private val session: UserSession, private val year: Int) 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
 
+    // The furthest story reported, so each is sent once.
+    private var furthest = -1
+
     init {
         load()
+    }
+
+    /** A story reached: the furthest one goes to the server, for Admin › Wrapped. */
+    fun seen(story: StoryKey, index: Int) {
+        val api = session.seedyApi ?: return
+        if (index <= furthest) return
+        furthest = index
+        viewModelScope.launch(Dispatchers.IO) { runCatching { api.wrappedSeen(year, story.key) } }
     }
 
     fun load() {

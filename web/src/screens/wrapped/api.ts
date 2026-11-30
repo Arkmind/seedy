@@ -98,6 +98,39 @@ const timeZone = () => {
 export const getWrappedStatus = () => get<WrappedStatus>('/Seedy/Me/Wrapped', { tz: timeZone() });
 export const getWrapped = (year: number) => get<Wrapped>(`/Seedy/Me/Wrapped/${year}`, { tz: timeZone() });
 
+/* How far the person got, for Admin › Wrapped: the server keeps the furthest story. Fire and forget. */
+export function recordSeen(year: number, story: StoryKey) {
+  post<void>(`/Seedy/Me/Wrapped/${year}/Seen`, { story }).catch(() => { /* not worth bothering anyone */ });
+}
+
+/* Admin › Wrapped: everyone's Wrapped for a year, and who opened theirs. */
+export interface WrappedPerson {
+  userId: string;
+  name: string;
+  imageTag?: string;
+  hasWrapped: boolean;
+  builtAt?: string | null;
+  /** Built before December: it's built again once December starts. */
+  preview: boolean;
+  watchMs: number;
+  stories: number;
+  /** First opened; null when they never did. */
+  openedAt?: string | null;
+  lastOpenedAt?: string | null;
+  opens: number;
+  /** The furthest story reached, from 1; 0 when the app didn't say (apps before this one). */
+  seen: number;
+  of: number;
+  client?: string | null;
+  device?: string | null;
+}
+
+export interface WrappedPeople { year: number; years: number[]; people: WrappedPerson[] }
+
+export const getWrappedPeople = (year: number, signal?: AbortSignal) => get<WrappedPeople>(`/Seedy/Admin/Wrapped/${year}/People`, undefined, signal);
+/* Someone's Wrapped as they see it; opening it here doesn't count as theirs opened. */
+export const getWrappedOf = (year: number, userId: string) => get<Wrapped>(`/Seedy/Admin/Wrapped/${year}/People/${userId}`);
+
 /* The stories this app knows, in the server's order. */
 export const storiesOf = (w: Wrapped): StoryKey[] => w.stories.filter((s): s is StoryKey => (STORY_KEYS as string[]).includes(s));
 
