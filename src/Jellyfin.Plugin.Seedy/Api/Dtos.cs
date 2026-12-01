@@ -265,6 +265,17 @@ public sealed class DecoderDto
     [JsonPropertyName("itemId")] public string ItemId { get; set; } = string.Empty;
 }
 
+public sealed class LoadedDto
+{
+    /// <summary>Gets or sets "sent" (bytes of the file, direct play) or "converted" (how far ffmpeg got).</summary>
+    [JsonPropertyName("kind")] public string Kind { get; set; } = "sent";
+    [JsonPropertyName("deviceId")] public string DeviceId { get; set; } = string.Empty;
+    [JsonPropertyName("ip")] public string Ip { get; set; } = string.Empty;
+    [JsonPropertyName("itemId")] public string ItemId { get; set; } = string.Empty;
+    [JsonPropertyName("start")] public double Start { get; set; }
+    [JsonPropertyName("end")] public double End { get; set; }
+}
+
 public sealed class HistoryEntryDto
 {
     [JsonPropertyName("id")] public string Id { get; set; } = string.Empty;

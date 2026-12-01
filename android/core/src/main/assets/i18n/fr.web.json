@@ -4899,6 +4899,8 @@
  "{user} went offline on {device}": "{user} s’est déconnecté sur {device}",
  "{watched} of {total}": "{watched} sur {total}",
  "{watched} of {total} watched": "{watched} vus sur {total}",
+ "{watched} watched, converted up to {loaded}": "{watched} regardé, converti jusqu’à {loaded}",
+ "{watched} watched, loaded up to {loaded}": "{watched} regardé, chargé jusqu’à {loaded}",
  "{what} finished": "{what} terminé",
  "{when} · unused": "{when} · inutilisée",
  "{when} · you requested it": "{when} · demandé par vous",

@@ -648,6 +648,8 @@ const fr: Record<string, string> = {
   "the device": "l’appareil",
   "Couldn’t stop it. {error}": "Arrêt impossible. {error}",
   "Progress": "Progression",
+  "{watched} watched, loaded up to {loaded}": "{watched} regardé, chargé jusqu’à {loaded}",
+  "{watched} watched, converted up to {loaded}": "{watched} regardé, converti jusqu’à {loaded}",
   "Send a message to {name}": "Envoyer un message à {name}",
   "This app can’t show messages": "Cette app ne peut pas afficher de messages",
   "Message": "Message",

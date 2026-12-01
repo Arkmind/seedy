@@ -255,6 +255,11 @@ function NowCard({ s, users, onChanged }: { s: PlayingSession; users?: FullUser[
   const paused = !!s.PlayState?.IsPaused;
   const total = item.RunTimeTicks ?? 0;
   const frac = total > 0 ? Math.min(1, (s.PlayState?.PositionTicks ?? 0) / total) : 0;
+  /* In the accent, past the position: how far the device has loaded, or the server has converted. */
+  const loaded = s.loaded ?? 0;
+  const loadedText = loaded > frac
+    ? t(playMethod(s) === 'direct' ? '{watched} watched, loaded up to {loaded}' : '{watched} watched, converted up to {loaded}', { watched: percent(frac * 100), loaded: percent(loaded * 100) })
+    : undefined;
   const index = Math.max(0, users?.findIndex((u) => sameId(u.Id, s.UserId)) ?? 0);
   const user = users?.find((u) => sameId(u.Id, s.UserId));
   const name = s.UserName ?? user?.Name ?? t('Someone');
@@ -290,7 +295,10 @@ function NowCard({ s, users, onChanged }: { s: PlayingSession; users?: FullUser[
           <span class="pill is-scrim"><span class="pip" style={{ background: method.dot }} />{t(method.label)}</span>
           {paused && <span class="pill is-scrim srv-now-paused"><Icon name="pause" size={10} />{t('Paused')}</span>}
         </div>
-        <div class="srv-now-bar" role="progressbar" aria-label={t('Progress')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(frac * 100)}><i style={{ width: pct(frac) }} /></div>
+        <div class="srv-now-bar" role="progressbar" aria-label={t('Progress')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(frac * 100)} aria-valuetext={loadedText}>
+          {loaded > frac && <b style={{ width: pct(loaded) }} />}
+          <i style={{ width: pct(frac) }} />
+        </div>
       </div>
       <div class="srv-now-who">
         <UserAvatar user={{ Id: s.UserId ?? '', Name: name, PrimaryImageTag: s.UserPrimaryImageTag }} index={index} size={32} />
