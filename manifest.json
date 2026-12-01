@@ -2,6 +2,14 @@
   {
     "versions": [
       {
+        "version": "0.5.6.1",
+        "changelog": "# What's Changed\n- See how far streams have loaded\n  Playing now shows what each device has loaded or the server converted\n\n**Full changelog**: https://github.com/Arkmind/seedy/compare/v0.5.6...v0.5.6-web.1",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/Arkmind/seedy/releases/download/v0.5.6-web.1/seedy_0.5.6.1.zip",
+        "checksum": "b7bf3f98cc7d14ed1df3dc2ba2fa4d18",
+        "timestamp": "2026-12-01T00:24:56Z"
+      },
+      {
         "version": "0.5.6.0",
         "changelog": "# What's Changed\n- Small fixes and polish\n  Seedy runs a little smoother behind the scenes\n\n**Full changelog**: https://github.com/Arkmind/seedy/compare/v0.5.5...v0.5.6",
         "targetAbi": "12.0.0.0",
