@@ -637,6 +637,8 @@ export interface TranscodingInfo {
   AudioChannels?: number;
   HardwareAccelerationType?: string;
   TranscodeReasons?: string[] | string;
+  /** How far the server has converted, as a percent of the title (it counts from 0 even after a seek). */
+  CompletionPercentage?: number;
 }
 
 export interface Session {
@@ -661,14 +663,30 @@ export interface Session {
 
 export const getSessions = (signal?: AbortSignal) => get<Session[]>('/Sessions', { activeWithinSeconds: 960 }, signal);
 
-/* Jellyfin sees the web app's experimental player as a direct play; Seedy knows which browsers decode the video. */
-export interface PlayingSession extends Session { decodedOnClient: boolean }
+/* Jellyfin sees the web app's experimental player as a direct play; Seedy knows which browsers decode the video.
+   `loaded`: how far into the title the device has what it needs, 0–1. For a conversion, how far the server got; for a
+   direct play, the end of the stretch of the file Seedy is sending (bytes, so roughly the running time). */
+export interface PlayingSession extends Session { decodedOnClient: boolean; loaded?: number }
+interface Loaded { kind: 'sent' | 'converted'; deviceId: string; ip: string; itemId: string; start: number; end: number }
 export async function getPlaying(signal?: AbortSignal): Promise<PlayingSession[]> {
-  const [list, decoders] = await Promise.all([
+  const [list, decoders, loaded] = await Promise.all([
     getSessions(signal),
-    get<{ deviceId: string; itemId: string }[]>('/Seedy/Admin/Decoders', undefined, signal).catch(() => [])
+    get<{ deviceId: string; itemId: string }[]>('/Seedy/Admin/Decoders', undefined, signal).catch(() => []),
+    get<Loaded[]>('/Seedy/Admin/Loaded', undefined, signal).catch(() => [] as Loaded[])
   ]);
-  return list.map((s) => ({ ...s, decodedOnClient: decoders.some((d) => d.deviceId === s.DeviceId && sameId(d.itemId, s.NowPlayingItem?.Id)) }));
+  return list.map((s) => {
+    const item = s.NowPlayingItem?.Id;
+    const converted = s.PlayState?.PlayMethod === 'Transcode' || s.PlayState?.PlayMethod === 'DirectStream';
+    const mine = (d: Loaded) => sameId(d.itemId, item) && (d.deviceId ? d.deviceId === s.DeviceId : !!d.ip && d.ip === s.RemoteEndPoint);
+    const known = loaded.find((d) => d.kind === (converted ? 'converted' : 'sent') && mine(d))?.end;
+    /* Without Seedy's figure, Jellyfin's own (which it drops when ffmpeg exits). */
+    const own = converted ? s.TranscodingInfo?.CompletionPercentage : undefined;
+    return {
+      ...s,
+      decodedOnClient: decoders.some((d) => d.deviceId === s.DeviceId && sameId(d.itemId, item)),
+      loaded: known ?? (own == null ? undefined : Math.max(0, Math.min(1, own / 100)))
+    };
+  });
 }
 export const sendSessionMessage = (id: string, Header: string, Text: string) =>
   post<void>(`/Sessions/${id}/Message`, { Header, Text, TimeoutMs: 15000 });

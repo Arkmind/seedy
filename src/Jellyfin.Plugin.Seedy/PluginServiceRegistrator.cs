@@ -28,6 +28,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<ContinueWatching>();
         serviceCollection.AddSingleton<DeviceTracker>();
         serviceCollection.AddSingleton<ClientDecoding>();
+        serviceCollection.AddSingleton<LoadedRanges>();
         serviceCollection.AddSingleton<RemoteStates>();
         serviceCollection.AddSingleton<RemoteControlGuard>();
         serviceCollection.Configure<MvcOptions>(o => o.Filters.AddService<RemoteControlGuard>());
@@ -45,6 +46,8 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddHostedService(sp => sp.GetRequiredService<PlaybackRecorder>());
         serviceCollection.AddHostedService(sp => sp.GetRequiredService<ContinueWatching>());
         serviceCollection.AddHostedService(sp => sp.GetRequiredService<DeviceTracker>());
+        serviceCollection.AddHostedService(sp => sp.GetRequiredService<LoadedRanges>());
         serviceCollection.AddTransient<IStartupFilter, RootRedirectStartupFilter>();
+        serviceCollection.AddTransient<IStartupFilter, LoadedRangesStartupFilter>();
     }
 }

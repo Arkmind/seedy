@@ -6,6 +6,7 @@ using Jellyfin.Plugin.Seedy.Services;
 using MediaBrowser.Common.Api;
 using MediaBrowser.Controller.Devices;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.MediaEncoding;
 using MediaBrowser.Controller.Session;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -25,6 +26,7 @@ public class SessionController : ControllerBase
     private readonly ISessionManager _sessions;
     private readonly IDeviceManager _devices;
     private readonly ClientDecoding _decoding;
+    private readonly LoadedRanges _loaded;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="SessionController"/> class.
@@ -33,12 +35,14 @@ public class SessionController : ControllerBase
     /// <param name="sessions">Session manager.</param>
     /// <param name="devices">Device manager.</param>
     /// <param name="decoding">Client decoding registry.</param>
-    public SessionController(IUserManager users, ISessionManager sessions, IDeviceManager devices, ClientDecoding decoding)
+    /// <param name="loaded">What devices playing directly have downloaded.</param>
+    public SessionController(IUserManager users, ISessionManager sessions, IDeviceManager devices, ClientDecoding decoding, LoadedRanges loaded)
     {
         _users = users;
         _sessions = sessions;
         _devices = devices;
         _decoding = decoding;
+        _loaded = loaded;
     }
 
     /// <summary>
@@ -110,4 +114,30 @@ public class SessionController : ControllerBase
     [Authorize(Policy = Policies.RequiresElevation)]
     public ActionResult<List<DecoderDto>> GetDecoders()
         => _decoding.List().Select(d => new DecoderDto { DeviceId = d.DeviceId, ItemId = d.ItemId }).ToList();
+
+    /// <summary>Lists how far into their title devices have what they need, for Playing now.</summary>
+    /// <param name="transcodes">Transcode manager.</param>
+    /// <returns>Device (or address) and item ids, with the stretch loaded or converted as shares of the title.</returns>
+    [HttpGet("Admin/Loaded")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    public ActionResult<List<LoadedDto>> GetLoaded([FromServices] ITranscodeManager transcodes)
+    {
+        var list = _loaded.Converted(transcodes)
+            .Select(c => new LoadedDto { Kind = "converted", DeviceId = c.Device, ItemId = c.ItemId, End = Math.Round(c.End, 4) })
+            .ToList();
+        foreach (var d in _loaded.List())
+        {
+            var ip = d.Device.StartsWith("ip:", StringComparison.Ordinal);
+            list.Add(new LoadedDto
+            {
+                DeviceId = ip ? string.Empty : d.Device,
+                Ip = ip ? d.Device[3..] : string.Empty,
+                ItemId = d.ItemId,
+                Start = Math.Round(d.Start, 4),
+                End = Math.Round(d.End, 4)
+            });
+        }
+
+        return list;
+    }
 }
