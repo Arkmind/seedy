@@ -296,6 +296,9 @@ const fr: Record<string, string> = {
   'Experimental player': 'Lecteur expérimental',
   'Decodes HEVC and other formats here instead of the server converting them. Needs a fast processor': 'Décode le HEVC et d’autres formats ici plutôt que de laisser le serveur les convertir. Demande un processeur rapide',
   'This browser can’t run it': 'Ce navigateur ne peut pas le faire fonctionner',
+  'Repackage files here': 'Réempaqueter les fichiers ici',
+  'Plays MKV files and Dolby or DTS sound here instead of the server preparing them. Light on this device':
+    'Lit ici les fichiers MKV et le son Dolby ou DTS plutôt que de laisser le serveur les préparer. Léger pour cet appareil',
   'When needed, up to 1080p': 'Si nécessaire, jusqu’en 1080p',
   'When needed, any size': 'Si nécessaire, toutes tailles',
   'Every video (for testing)': 'Toutes les vidéos (pour tester)',

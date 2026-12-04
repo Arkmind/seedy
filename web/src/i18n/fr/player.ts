@@ -26,6 +26,8 @@ const fr: Record<string, string> = {
   '{time} of {total}': '{time} sur {total}',
   'Direct play': 'Lecture directe',
   'Decoded here': 'Décodé ici',
+  'Repackaged here': 'Réempaqueté ici',
+  'This couldn’t be played as it is here, so the server is preparing it': 'Impossible de le lire tel quel ici : le serveur le prépare',
   'Decoded on client': 'Décodé par le client',
   'Usual player': 'Lecteur habituel',
   'Couldn’t play it the usual way': 'Impossible de le lire de la façon habituelle',

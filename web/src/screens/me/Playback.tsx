@@ -8,6 +8,7 @@ import {
   BITRATES, CUSTOM_KEYS, RESOLUTIONS, STILL_RULES, bitrateLabel, customPlayback, deviceStore, seekSteps, setDevice, type DeviceSettings,
   type MaxResolution, type StillRule, type StillWatching
 } from '../../player/settings';
+import { remuxAvailable } from '../../player/remux-profile';
 import { softAvailable, type SoftMode } from '../../player/soft-profile';
 import { Icon } from '../../ui/icons';
 import { DeviceTag, MeLayout } from './MeLayout';
@@ -320,7 +321,7 @@ export function MePlayback() {
           <summary class="me-pb-adv-sum">
             <span class="me-pb-adv-text">
               <span class="me-pb-adv-title">{t('Advanced')}<DeviceTag /></span>
-              <span class="me-pb-adv-help">{t('Codec and streaming tweaks for when something won’t play. {n} settings.', { n: ADVANCED.length + 1 })}</span>
+              <span class="me-pb-adv-help">{t('Codec and streaming tweaks for when something won’t play. {n} settings.', { n: ADVANCED.length + 2 })}</span>
             </span>
             <span class="me-pb-adv-toggle">{advOpen ? t('Hide') : tc('Show', 'verb')}</span>
           </summary>
@@ -330,6 +331,14 @@ export function MePlayback() {
                 <Switch label={t(a.name)} checked={dev[a.key]} onChange={(v) => setDevice(a.key, v)} />
               </PlaybackRow>
             ))}
+            <PlaybackRow
+              name={t('Repackage files here')}
+              help={remuxAvailable()
+                ? t('Plays MKV files and Dolby or DTS sound here instead of the server preparing them. Light on this device')
+                : t('This browser can’t run it')}
+            >
+              <Switch label={t('Repackage files here')} checked={dev.remux && remuxAvailable()} onChange={(v) => setDevice('remux', v)} />
+            </PlaybackRow>
             <PlaybackRow
               name={t('Experimental player')}
               help={softAvailable()

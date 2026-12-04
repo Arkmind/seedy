@@ -11,6 +11,8 @@ import { closeLiveStream, liveDeviceProfile, stopEncoding, trackClose } from './
 import { recordDecoder } from '../api/seedy';
 import { MediaBridge } from './media';
 import type { SoftMedia } from './soft-media';
+import type { PreparedRemux, RemuxMedia } from './remux-media';
+import { remuxAvailable, remuxDeviceProfile, remuxFits, remuxFixes } from './remux-profile';
 import { softAvailable, softDecodes, softDeviceProfile, softExt, softFits, softFixes, transcodeReasons, type SoftMode } from './soft-profile';
 
 /* PlaybackInfo → stream URL → <video>/<audio> (+ hls.js), and the Sessions/Playing reports around it. */
@@ -49,6 +51,8 @@ export interface StreamOptions {
   burnWhenConverting?: boolean;
   /* When the experimental player may decode here instead of the server converting. */
   soft?: SoftMode;
+  /* Repackage here (Lumen) a file the server would only repackage or convert the sound of. */
+  remux?: boolean;
 }
 
 export interface ActiveStream {
@@ -65,10 +69,13 @@ export interface ActiveStream {
   subtitleIndex: number;
   burnIn: boolean;
   maxBitrate: number;
-  /* The <video> element, or the experimental player (soft-media.ts). */
-  engine: 'native' | 'soft';
+  /* The <video> element as it is, the experimental player (soft-media.ts), or the <video> element fed by Lumen
+     (remux-media.ts). */
+  engine: 'native' | 'soft' | 'remux';
   /* The container as the experimental player names it. */
   ext?: string;
+  /* Lumen's opened probe, until the stream is attached. */
+  remux?: PreparedRemux | null;
 }
 
 export class PlaybackError extends Error {
@@ -178,7 +185,8 @@ function transcodeKind(url: string): ActiveStream['kind'] {
   return VIDEO_REASONS.test(reasons.join(',')) ? 'Transcoding' : 'Direct stream';
 }
 
-async function requestStream(item: BaseItem, opts: StreamOptions): Promise<ActiveStream> {
+/* [paused]: the stream opens without playing (Lumen would otherwise start it by itself). */
+async function requestStream(item: BaseItem, opts: StreamOptions, paused = false): Promise<ActiveStream> {
   /* A live TV channel: the server picks its source and opens the live stream; it always goes through the server. */
   const live = item.Type === 'TvChannel';
   const msId = live ? undefined : opts.mediaSourceId ?? item.MediaSources?.[0]?.Id ?? item.Id;
@@ -243,6 +251,19 @@ async function requestStream(item: BaseItem, opts: StreamOptions): Promise<Activ
     };
   }
 
+  /* The file as it is, repackaged here, when the server would only repackage it or convert its sound. Not when the
+     experimental player plays everything (for testing it). */
+  const remux = !live && !isAudio && !convert && opts.remux && opts.soft !== 'always' && remuxAvailable() && native
+    && native.method !== 'DirectPlay' && !native.burnIn && remuxFixes(transcodeReasons(native.url))
+    && remuxFits(source, opts.profile ?? PROFILE_DEFAULTS, opts.audioIndex);
+  if (remux) {
+    const r = await remuxStream(item, opts, body, source, paused).catch((e) => {
+      console.warn('[seedy] lumen: no stream', e);
+      return null;
+    });
+    if (r) return r;
+  }
+
   const mode = !live && !isAudio && !convert && opts.soft && opts.soft !== 'off' && softAvailable() ? opts.soft : 'off';
   if (mode !== 'off') {
     const soft = await softStream(item, opts, body, source, native, mode).catch((e) => {
@@ -301,6 +322,34 @@ async function softStream(
     }
   }
   return null;
+}
+
+/* Lumen's stream: the file as it is (asked for with a profile that takes what Lumen reads), opened by Lumen before
+   anything is decided, so a file it declines goes on to the other players at once. */
+async function remuxStream(
+  item: BaseItem, opts: StreamOptions, body: PlaybackInfoRequest, known: MediaSource, paused: boolean
+): Promise<ActiveStream | null> {
+  const forceBurn = !!opts.burnSubtitle && opts.subtitleIndex >= 0;
+  if (opts.forceTranscode || forceBurn) return null;
+  const res = await getPlaybackInfo(item.Id, {
+    ...body,
+    DeviceProfile: remuxDeviceProfile(opts.maxBitrate, opts.profile ?? PROFILE_DEFAULTS),
+    // Lumen opens the file on any of its audio tracks.
+    EnableDirectPlay: true
+  });
+  if (res.ErrorCode) return null;
+  const source = res.MediaSources?.find((s) => s.Id === known.Id) ?? res.MediaSources?.[0];
+  if (!source?.SupportsDirectPlay) return null;
+  const audioIndex = opts.audioIndex ?? source.DefaultAudioStreamIndex;
+  if (audioStreams(source).find((a) => a.Index === audioIndex)?.IsExternal) return null;
+  const url = staticUrl(item, source, res.PlaySessionId);
+  const { probeRemux } = await import('./remux-media');
+  const prepared = await probeRemux({ url, source, audioIndex }, opts.startSeconds, paused);
+  if (!prepared) return null;
+  return {
+    playSessionId: res.PlaySessionId, source, audioIndex, subtitleIndex: opts.subtitleIndex, maxBitrate: opts.maxBitrate, burnIn: false,
+    engine: 'remux', method: 'DirectPlay', kind: 'Direct play', url, isHls: false, timeOffset: 0, remux: prepared
+  };
 }
 
 /* How Seedy gets a subtitle it draws itself: WebVTT text, styled ASS/SSA, or PGS pictures. */
@@ -364,6 +413,9 @@ export class PlaybackSession {
   /* What plays: the <video> element, or the experimental player standing in for it. */
   readonly media: MediaBridge;
   private soft: SoftMedia | null = null;
+  private remux: RemuxMedia | null = null;
+  /* The next stream opens paused (a change made while paused). */
+  private openPaused = false;
   private hls: Hls | null = null;
   private seq = 0;
   private progressTimer = 0;
@@ -422,8 +474,9 @@ export class PlaybackSession {
   private async openStream(opts: Partial<StreamOptions>): Promise<ActiveStream | null> {
     const my = ++this.seq;
     const next = { ...this.opts, ...opts };
-    const stream = await requestStream(this.item, next);
+    const stream = await requestStream(this.item, next, this.openPaused || !!this.events.together?.());
     const drop = () => {
+      stream.remux?.probe.discard();
       if (stream.method !== 'DirectPlay') void stopEncoding(stream.playSessionId);
       if (stream.source.LiveStreamId) trackClose(closeLiveStream(stream.source.LiveStreamId));
     };
@@ -452,7 +505,8 @@ export class PlaybackSession {
   async change(opts: Partial<StreamOptions>, event?: string): Promise<ActiveStream | null> {
     const wasPaused = this.media.paused;
     const startSeconds = opts.startSeconds ?? this.position();
-    const stream = await this.open({ ...opts, startSeconds });
+    this.openPaused = wasPaused;
+    const stream = await this.open({ ...opts, startSeconds }).finally(() => { this.openPaused = false; });
     if (!stream) return null;
     if (!wasPaused) this.play();
     if (this.started) this.report('progress', event);
@@ -469,10 +523,16 @@ export class PlaybackSession {
     this.hlsStartAt = 0;
     const startAt = Math.max(0, startSeconds - stream.timeOffset);
     if (stream.engine === 'soft') {
+      this.dropRemux();
       await this.attachSoft(stream, startAt);
       return;
     }
     this.dropSoft();
+    if (stream.engine === 'remux') {
+      await this.attachRemux(stream, startAt);
+      return;
+    }
+    this.dropRemux();
     const el = this.el;
     // The experimental player's copy for picture in picture would win over any src.
     if (el.srcObject) el.srcObject = null;
@@ -553,6 +613,39 @@ export class PlaybackSession {
     });
   }
 
+  /* Lumen on the page's <video>, from the probe opened for this stream (a track or quality change gets a new one). */
+  private async attachRemux(stream: ActiveStream, startAt: number) {
+    const prepared = stream.remux;
+    stream.remux = null;
+    if (!prepared) throw new PlaybackError('media');
+    const el = this.el;
+    el.pause();
+    if (el.srcObject) el.srcObject = null;
+    this.dropRemux();
+    const { RemuxMedia } = await import('./remux-media');
+    if (this.stopped || this.stream !== stream) { prepared.probe.discard(); return; }
+    const remux = new RemuxMedia(el, { url: stream.url, source: stream.source, audioIndex: stream.audioIndex }, startAt);
+    this.remux = remux;
+    remux.addEventListener('error', () => {
+      if (this.remux === remux && !this.stopped) this.events.onFatal('remux', stream);
+    });
+    this.media.use(remux);
+    await remux.start(prepared, startAt);
+  }
+
+  /* How far subtitles timed on the file must wait to match the picture (Lumen's picture runs a little behind). */
+  subtitleDelay(): number {
+    return this.remux?.subtitleDelay ?? 0;
+  }
+
+  private dropRemux() {
+    const remux = this.remux;
+    if (!remux) return;
+    this.remux = null;
+    this.media.use(this.el);
+    remux.destroy();
+  }
+
   /* Picture in picture on the page's <video>, where the experimental player plays a copy of its canvas. */
   pictureInPicture(): Promise<unknown> {
     return this.soft ? this.soft.pictureInPicture(this.el) : this.el.requestPictureInPicture();
@@ -597,7 +690,8 @@ export class PlaybackSession {
   }
 
   private onMediaError() {
-    if (this.stopped || !this.stream || this.hls) return;
+    // Lumen recovers from the element's errors itself, and says when it can't.
+    if (this.stopped || !this.stream || this.hls || this.remux) return;
     if (!this.el.getAttribute('src')) return;
     this.events.onFatal('media', this.stream, elementPart(this.el.error));
   }
@@ -679,7 +773,7 @@ export class PlaybackSession {
     w.still = 0;
     const s = this.stream;
     if (w.reopens >= 1) {
-      this.events.onFatal(s.engine === 'soft' ? 'soft' : 'network', s);
+      this.events.onFatal(s.engine === 'native' ? 'network' : s.engine, s);
       return;
     }
     w.reopens++;
@@ -720,12 +814,14 @@ export class PlaybackSession {
     this.destroyHls();
     // The experimental player stays on its last frame (the end-of-movie tile shows it) until released.
     this.soft?.pause();
+    this.remux?.pause();
   }
 
   /* Detach from the element once nothing else will use it. */
   release() {
     this.stop();
     this.dropSoft();
+    this.dropRemux();
     try {
       this.el.pause();
       this.el.srcObject = null;
