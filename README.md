@@ -79,6 +79,10 @@ tries hard not to make your server convert anything it doesn't have to.
 - **The player**: chapters and seek previews on the scrubber, audio and subtitle tracks (styled ASS/SSA and PGS are
   drawn in the browser), Up next, a pause screen, picks at the end of a movie, Watch together (SyncPlay) and casting
   to other Jellyfin apps.
+- **Repackaging in the browser** (Settings › Playback › Advanced, on by default): MKV files the browser won't take as
+  they are, and Dolby, DTS or TrueHD sound it can't play, are repackaged and converted in the browser by
+  [Lumen](https://github.com/LK59/lumen), so the server only sends the file. The browser still decodes the picture
+  itself, HDR included. When a file can't be played that way, the server takes over where it stopped.
 - **An experimental player** (Settings › Playback › Advanced) that decodes HEVC and other formats the browser can't
   play on its own, instead of the server converting them. It is on by default for videos up to 1080p. When the device
   can't keep up, it hands the video back to the server, and after the second time it turns itself off on that device.
@@ -238,7 +242,8 @@ data**. Live TV then appears in the Libraries menu, and in the Android app.
   when it signs people in with Jellyfin, so their accounts match up on their own.
 - **Lidarr, Shelfarr, Librarr:** built against Lidarr 3.1, Shelfarr's `/api/v1` and Librarr 1.4.
 - **Browsers:** any current browser. The experimental player decodes 4K only when the page can use WebAssembly
-  threads; without them it stops at 1080p.
+  threads; without them it stops at 1080p. Converting sound in the browser needs the page over HTTPS (or localhost).
+  A Content Security Policy in front of Seedy must allow `worker-src blob:` and `script-src 'wasm-unsafe-eval'`.
 - **Android:** 8.0 and newer, phones, tablets and Android TV / Google TV.
 
 Something doesn't work on your setup? [Open an issue](https://github.com/Arkmind/seedy/issues) with your Jellyfin
@@ -254,7 +259,8 @@ Needs [Bun](https://bun.sh), Python 3, and either the .NET 10 SDK or Docker (it 
 `mcr.microsoft.com/dotnet/sdk:10.0`). It typechecks and builds the web app into `src/Jellyfin.Plugin.Seedy/Web`
 (embedded in the DLL), publishes the plugin, and writes `artifacts/seedy_<version>.zip` plus a single-release
 `artifacts/manifest.json`. The first build downloads the experimental player's WebAssembly decoders from libmedia's
-repository (pinned and checked, see `web/vite/libmedia.ts`).
+repository and Lumen's engine from its repository (both pinned and checked, see `web/vite/libmedia.ts` and
+`web/vite/lumen.ts`).
 
 To install a build by hand: stop Jellyfin, copy `Jellyfin.Plugin.Seedy.dll` and `meta.json` from
 `artifacts/package/` into `<jellyfin config>/plugins/Seedy_<version>/`, then start Jellyfin again.
@@ -325,9 +331,11 @@ web/                      Preact + TypeScript + Vite
   src/screens/me          personal settings (/settings)
   src/screens/admin       Seedy's admin pages and the dashboard shell
   src/screens/server      the server dashboard; its Jellyfin API calls are in api.ts
-  src/player              the player (on demand and live), and the experimental player (soft-*.ts)
+  src/player              the player (on demand and live), repackaging in the browser (remux-*.ts) and the
+                          experimental player (soft-*.ts)
   src/audio               the audio player: queue, player bar, Now playing, audiobooks
   vite/libmedia.ts        serves libmedia and its decoders for the experimental player
+  vite/lumen.ts           builds and serves Lumen's engine for repackaging in the browser
   src/i18n/fr             French translations
 android/                  Kotlin + Jetpack Compose
   core                    Jellyfin SDK, sessions and servers, Seedy API, shared view models, translations
@@ -356,7 +364,8 @@ Seedy builds on [Jellyfin](https://jellyfin.org) and talks to [Seerr](https://gi
 
 The web app uses [Preact](https://preactjs.com) (MIT), [hls.js](https://github.com/video-dev/hls.js) (Apache-2.0),
 [libmedia](https://github.com/zhaohappy/libmedia) (LGPL-3.0-or-later, with decoders from FFmpeg) for the experimental
-player, and the [Noto Sans](https://fonts.google.com/noto) fonts (SIL Open Font License).
+player, [Lumen](https://github.com/LK59/lumen) (AGPL-3.0, with decoders from FFmpeg and libFLAC) for repackaging in
+the browser, and the [Noto Sans](https://fonts.google.com/noto) fonts (SIL Open Font License).
 
 The Android app uses the [Jellyfin Kotlin SDK](https://github.com/jellyfin/jellyfin-sdk-kotlin) (LGPL-3.0),
 [Jetpack Compose](https://developer.android.com/compose) and Compose for TV,
@@ -369,4 +378,6 @@ independent project, not affiliated with or endorsed by the Jellyfin project.
 
 ## License
 
-[GNU General Public License v3.0 or later](LICENSE).
+[GNU General Public License v3.0 or later](LICENSE). The plugin includes Lumen, which is under the GNU Affero General
+Public License v3.0: as section 13 of both licenses allows, the plugin is combined with it, and the AGPL's terms about
+interaction over a network apply to that combination. Its source is this repository.
