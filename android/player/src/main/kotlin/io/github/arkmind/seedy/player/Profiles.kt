@@ -63,7 +63,8 @@ object Profiles {
         val caps = opts.apply(detected)
         val video = caps.videoCodecs
         val audio = caps.audioCodecs
-        val videoCodecs = listOf("h264", "hevc", "av1", "vp9", "vp8", "mpeg2video", "mpeg4", "vc1").filter { it in video }.joinToString(",")
+        // Never VC-1, even where a decoder is listed (see Capabilities.detect).
+        val videoCodecs = listOf("h264", "hevc", "av1", "vp9", "vp8", "mpeg2video", "mpeg4").filter { it in video }.joinToString(",")
         val audioCodecs = listOf("aac", "mp3", "mp2", "ac3", "eac3", "dts", "dca", "truehd", "flac", "alac", "opus", "vorbis", "pcm_s16le", "pcm_s24le", "pcm_f32le")
             .filter { it in audio }.joinToString(",")
 

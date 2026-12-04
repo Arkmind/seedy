@@ -60,7 +60,8 @@ data class Capabilities(
             video("vp8", "video/x-vnd.on2.vp8") { 0 }
             video("mpeg2video", "video/mpeg2") { 0 }
             video("mpeg4", "video/mp4v-es") { 0 }
-            video("vc1", "video/wvc1") { 0 }
+            // No VC-1: phones that list a video/wvc1 decoder can still draw grey blocks all over Blu-ray VC-1 (a
+            // Galaxy S23 Ultra on Supernatural remuxes). Nothing fails, so the fallback can't step in; the server converts it.
 
             val hevc10 = caps("video/hevc").any { c -> c.profileLevels.any { it.profile == PL.HEVCProfileMain10 || it.profile == PL.HEVCProfileMain10HDR10 } }
             @SuppressLint("InlinedApi") // API 29 constants, only compared: older systems never report them
