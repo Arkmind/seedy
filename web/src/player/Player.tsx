@@ -243,7 +243,8 @@ function statusText(stream: ActiveStream, isAudio: boolean, vw: number, vh: numb
   if (stream.kind === 'Transcoding') return [tr('Transcoding'), resLabel(vw, vh)].filter(Boolean).join(' · ');
   const v = videoStream(s);
   const pic = [resLabel(v?.Width, v?.Height), hdrLabel(v?.VideoRangeType)].filter(Boolean).join(' ');
-  return [stream.engine === 'soft' ? tr('Decoded here') : tr(stream.kind), pic, ch].filter(Boolean).join(' · ');
+  const how = stream.engine === 'soft' ? tr('Decoded here') : stream.engine === 'remux' ? tr('Repackaged here') : tr(stream.kind);
+  return [how, pic, ch].filter(Boolean).join(' · ');
 }
 
 /* Whether the server hands this subtitle to Seedy to draw (text, styled, PGS) rather than burning it in. */
@@ -398,7 +399,8 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
     profile: profileOptions(dev),
     burnWhenConverting: dev.burnInWhenConverting,
     burnSubtitle: dev.subtitleBurnIn === 'styled' && isStyledSub(subtitleStreams(ms0).find((x) => x.Index === initialTracks.subtitleIndex)),
-    soft: dev.softPlayer
+    soft: dev.softPlayer,
+    remux: dev.remux
   });
   const lastPos = useRef(startSeconds);
   const [attempt, setAttempt] = useState(0);
@@ -515,6 +517,12 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
           ? tr('This device couldn’t keep up, so the server is converting this video')
           : tr('The experimental player couldn’t play this, so the server is converting it'));
       s.change({ soft: 'off' }).then((ns) => { if (ns && wantPlay.current && !inGroup()) s.play(); }, fail);
+      return;
+    }
+    /* Repackaging here broke down: the server repackages it, as without it. */
+    if (st.engine === 'remux') {
+      toast(tr('This couldn’t be played as it is here, so the server is preparing it'));
+      s.change({ remux: false }).then((ns) => { if (ns && wantPlay.current && !inGroup()) s.play(); }, fail);
       return;
     }
     /* A stream the browser said it could play but couldn't: the server converts it, a step further each time. */
@@ -751,7 +759,9 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
   /* (The experimental player has no text tracks: Seedy draws every subtitle over it.) */
   const nativeCues = loaded?.kind === 'vtt' && subIndex >= 0 && !stream?.burnIn && !soft
     && (dev.subtitleEngine === 'browser' || (dev.subtitleEngine === 'auto' && pip));
-  useNativeCues(mediaRef.current, textCues, nativeCues, subOffset, subStyle);
+  /* The viewer's offset, plus how far Lumen's picture runs behind the file's clock (subtitles are timed on the file). */
+  const cueShift = subOffset + (stream?.engine === 'remux' ? sessRef.current?.subtitleDelay() ?? 0 : 0);
+  useNativeCues(mediaRef.current, textCues, nativeCues, cueShift, subStyle);
 
   /* ── Actions ── */
   const el = () => media();
@@ -1431,7 +1441,7 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
       {subtitlesOn && !stream?.burnIn && loaded && (
         <SubtitleLayer
           subs={loaded}
-          time={m.time - subOffset}
+          time={m.time - cueShift}
           style={subStyle}
           lifted={controlsVisible}
           hidden={endShown || pauseScreen || !!ask || (nativeCues && loaded.kind === 'vtt')}

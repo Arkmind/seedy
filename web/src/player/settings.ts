@@ -62,6 +62,8 @@ export interface DeviceSettings {
   mkv: boolean;
   /* The experimental player: decode here what this browser can't, instead of having the server convert it. */
   softPlayer: SoftMode;
+  /* Repackage files here (Lumen) instead of having the server repackage them or convert their sound. */
+  remux: boolean;
   /* Subtitles: how they look (unset fields follow prefs.subtitles or the defaults) and how they're drawn. */
   subtitleStyle: Partial<SubtitleStyle>;
   subtitleBurnIn: BurnIn;
@@ -98,6 +100,7 @@ export const DEVICE_DEFAULTS: DeviceSettings = {
   truehd: false,
   mkv: true,
   softPlayer: 'needed',
+  remux: true,
   subtitleStyle: {},
   subtitleBurnIn: 'auto',
   pictureSubtitles: true,
@@ -128,6 +131,7 @@ const DEVICE_KEYS: Record<keyof DeviceSettings, string> = {
   truehd: 'seedy.device.advanced.truehd',
   mkv: 'seedy.device.advanced.mkv',
   softPlayer: 'seedy.device.advanced.softPlayer',
+  remux: 'seedy.device.advanced.remux',
   subtitleStyle: 'seedy.device.subtitles.style',
   subtitleBurnIn: 'seedy.device.subtitles.burnIn',
   pictureSubtitles: 'seedy.device.subtitles.pictureHere',
