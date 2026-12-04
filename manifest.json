@@ -2,6 +2,14 @@
   {
     "versions": [
       {
+        "version": "0.5.7.0",
+        "changelog": "# What's Changed\n- More films play straight away\n  On the web, films with surround sound no longer wait for the server to convert them\n- The server steps in when needed\n  If your browser can’t play a film this way, the server takes over at the same spot\n- No more grey blocks on some videos\n  On phones and TVs, older Blu-ray files are now converted by your server and play cleanly\n\n## Updating\n- Update the Seedy plugin from Jellyfin's plugin catalogue, then restart Jellyfin: the web player changes come with it. Turn them off in Settings › Playback › Advanced › \"Repackage files here\".\n- Phones and TVs: Seedy offers this version itself (or update from Google Play).\n\n**Full changelog**: https://github.com/Arkmind/seedy/compare/v0.5.6...v0.5.7",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/Arkmind/seedy/releases/download/v0.5.7/seedy_0.5.7.0.zip",
+        "checksum": "fc43f5c0cab0064598cc0b21d684ed96",
+        "timestamp": "2026-12-04T21:21:28Z"
+      },
+      {
         "version": "0.5.6.1",
         "changelog": "# What's Changed\n- See how far streams have loaded\n  Playing now shows what each device has loaded or the server converted\n\n**Full changelog**: https://github.com/Arkmind/seedy/compare/v0.5.6...v0.5.6-web.1",
         "targetAbi": "12.0.0.0",
