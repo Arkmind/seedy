@@ -53,6 +53,7 @@ import io.github.arkmind.seedy.core.i18n.tn
 import io.github.arkmind.seedy.core.seedy.SeerrDetails
 import io.github.arkmind.seedy.core.seedy.SeerrSeason
 import io.github.arkmind.seedy.core.seedy.tmdbImage
+import io.github.arkmind.seedy.core.watchlist.Watchlist
 import io.github.arkmind.seedy.mobile.browse.Message
 import io.github.arkmind.seedy.mobile.browse.topInset
 import io.github.arkmind.seedy.mobile.nav.LocalMobileNav
@@ -65,6 +66,7 @@ import io.github.arkmind.seedy.mobile.parts.tap
 import io.github.arkmind.seedy.mobile.seasons.RequestSeasonsSheet
 import io.github.arkmind.seedy.ui.components.Artwork
 import io.github.arkmind.seedy.ui.components.openUrl
+import io.github.arkmind.seedy.ui.icons.AppIcons
 import io.github.arkmind.seedy.ui.icons.IconDef
 import io.github.arkmind.seedy.ui.icons.SIcon
 import io.github.arkmind.seedy.ui.icons.WebIcons
@@ -84,6 +86,9 @@ class SeerrTitleActions(
     val onLibrary: () -> Unit = {},
     val onPlay: () -> Unit = {},
     val onTrailer: (() -> Unit)? = null,
+    /** On or off the watchlist (null: this server has no watchlists). */
+    val onWatchlist: (() -> Unit)? = null,
+    val watchlisted: Boolean = false,
     val onOpenSeerr: (() -> Unit)? = null,
     val onRetry: () -> Unit = {},
     val onMessageShown: () -> Unit = {},
@@ -102,6 +107,9 @@ fun SeerrTitleRoute(mediaType: String, tmdbId: Int) {
     var seasons by rememberSaveable { mutableStateOf(false) }
     val d = state.details
     val local = uuidOf(d?.jellyfinItemId)
+    val watchlist = session.watchlist
+    val keys = watchlist?.keys?.collectAsStateWithLifecycle()
+    val saved = d?.let(Watchlist::title)
     Box(Modifier.fillMaxSize()) {
         SeerrTitleScreen(
             state,
@@ -115,6 +123,12 @@ fun SeerrTitleRoute(mediaType: String, tmdbId: Int) {
                 onLibrary = { local?.let { nav.go(Route.Details(it)) } },
                 onPlay = { local?.let { nav.go(Route.Player(it)) } },
                 onTrailer = d?.trailerUrl?.let { url -> { context.openUrl(url) } },
+                onWatchlist = if (watchlist != null && saved != null) ({
+                    val on = !watchlist.has(saved)
+                    watchlist.set(saved, on)
+                    vm.say(if (on) t("Added {name} to your watchlist", "name" to saved.title) else t("Removed {name} from your watchlist", "name" to saved.title))
+                }) else null,
+                watchlisted = saved != null && keys?.value?.has(saved) == true,
                 onOpenSeerr = vm.seerrUrl?.let { url -> { context.openUrl(url) } },
                 onRetry = vm::load,
                 onMessageShown = vm::messageShown,
@@ -234,6 +248,10 @@ private fun Top(d: SeerrDetails, state: SeerrTitleViewModel.State, canRequest: B
                     }
                     else -> Spacer(wide)
                 }
+                actions.onWatchlist?.let {
+                    val on = actions.watchlisted
+                    Square(if (on) AppIcons.BookmarkFilled else WebIcons.Bookmark, if (on) t("On your watchlist. Remove from watchlist") else t("Add to watchlist"), it, on)
+                }
                 actions.onTrailer?.let { Square(WebIcons.Trailer, t("Trailer"), it) }
             }
             val alts = buildList<@Composable RowScope.() -> Unit> {
@@ -335,12 +353,12 @@ private fun RowScope.Alt(label: String, onClick: () -> Unit, enabled: Boolean = 
 }
 
 @Composable
-private fun Square(icon: IconDef, label: String, onClick: () -> Unit) {
+private fun Square(icon: IconDef, label: String, onClick: () -> Unit, on: Boolean = false) {
     Box(
-        Modifier.size(48.dp).clip(RoundedCornerShape(13.dp)).background(SeedyColors.Surface).tap(onClick = onClick).semantics { contentDescription = label },
+        Modifier.size(48.dp).clip(RoundedCornerShape(13.dp)).background(if (on) SeedyColors.Surface2 else SeedyColors.Surface).tap(onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        SIcon(icon, size = 20.dp, color = SeedyColors.Text)
+        SIcon(icon, size = 20.dp, color = if (on) SeedyColors.White else SeedyColors.Text)
     }
 }
 

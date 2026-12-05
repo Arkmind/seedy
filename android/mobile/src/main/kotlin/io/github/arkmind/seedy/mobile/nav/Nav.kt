@@ -25,6 +25,8 @@ sealed interface Route {
     data class SettingsPage(val page: String) : Route
     /** Viewing history (web History board, built with the settings kit). */
     data object History : Route
+    /** Favorites as a page, from the account menu, when the Watchlist has their tab. */
+    data object Favorites : Route
     /**
      * [startTicks] starts there instead of where the person left off (0: from the beginning); [maxBitrate] is the
      * quality picked on the mobile data prompt for this video.

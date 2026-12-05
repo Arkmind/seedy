@@ -101,6 +101,9 @@ class TvDetailsActions(
     val onTrailer: () -> Unit = {},
     val onPlayed: () -> Unit = {},
     val onFavorite: () -> Unit = {},
+    /** A movie or show: on or off the watchlist (null: this server has no watchlists). */
+    val onWatchlist: (() -> Unit)? = null,
+    val watchlisted: Boolean = false,
     val onShuffle: () -> Unit = {},
     /** A movie or episode in progress, from the beginning. */
     val onStartOver: () -> Unit = {},
@@ -218,7 +221,10 @@ private fun Hero(
                 if (isSeries && canRequest && gaps.open.isNotEmpty()) {
                     HeroButton(tn(gaps.open.size, "Request {n} season", "Request {n} seasons"), WebIcons.Request, { actions.onRequest(emptyList()) })
                 }
-                // Watched and the heart (as the web's Movie details · watched board): an outline while off, light once on.
+                // The bookmark, Watched and the heart (as the web's Movie details · watched board): an outline while off, light once on.
+                if (actions.onWatchlist != null && (item.type == BaseItemKind.MOVIE || isSeries)) {
+                    HeroButton(null, if (actions.watchlisted) AppIcons.BookmarkFilled else WebIcons.Bookmark, actions.onWatchlist, on = actions.watchlisted)
+                }
                 HeroButton(null, WebIcons.Check, actions.onPlayed, on = played)
                 val fav = item.userData?.isFavorite == true
                 HeroButton(null, if (fav) AppIcons.HeartFilled else WebIcons.Heart, actions.onFavorite, on = fav)

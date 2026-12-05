@@ -100,6 +100,10 @@ class DetailsActions(
     val onTrailer: () -> Unit = {},
     val onPlayed: () -> Unit = {},
     val onFavorite: () -> Unit = {},
+    /** A movie or show: on or off the watchlist (null: this server has no watchlists). */
+    val onWatchlist: (() -> Unit)? = null,
+    /** Whether it's on the watchlist. */
+    val watchlisted: Boolean = false,
     val onShuffle: () -> Unit = {},
     /** A movie or episode in progress, from the beginning. */
     val onStartOver: () -> Unit = {},
@@ -324,7 +328,11 @@ private fun ActionGrid(state: DetailsViewModel.State, item: BaseItemDto, actions
             Action(WebIcons.Trailer, t("Trailer"), actions.onTrailer, Modifier.weight(1f), enabled = state.hasTrailer)
         }
         if (video && !played && item.inProgress) Action(WebIcons.Restart, t("Start over"), actions.onStartOver, Modifier.weight(1f))
-        // Watched and Favorite (as the web's Movie details · watched board): a light disc behind the icon once on.
+        // Watchlist, Watched and Favorite (as the web's Movie details · watched board): a light disc behind the icon once on.
+        if (actions.onWatchlist != null && (item.type == BaseItemKind.MOVIE || item.type == BaseItemKind.SERIES)) {
+            val on = actions.watchlisted
+            Action(if (on) AppIcons.BookmarkFilled else WebIcons.Bookmark, t("Watchlist"), actions.onWatchlist, Modifier.weight(1f), on = on)
+        }
         Action(WebIcons.Check, t("Watched"), actions.onPlayed, Modifier.weight(1f), stroke = if (played) 2.6f else 2.2f, on = played)
         Action(if (fav) AppIcons.HeartFilled else WebIcons.Heart, t("Favorite"), actions.onFavorite, Modifier.weight(1f), on = fav)
         if (item.type == BaseItemKind.SERIES || item.type == BaseItemKind.BOX_SET || item.type == BaseItemKind.PLAYLIST || item.type == BaseItemKind.FOLDER) {

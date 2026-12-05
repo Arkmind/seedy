@@ -8,6 +8,8 @@ import io.github.arkmind.seedy.core.browse.SearchResults
 import io.github.arkmind.seedy.core.browse.kindOf
 import io.github.arkmind.seedy.core.feature.DetailsViewModel
 import io.github.arkmind.seedy.core.feature.FavoritesViewModel
+import io.github.arkmind.seedy.core.feature.WatchlistViewModel
+import io.github.arkmind.seedy.core.watchlist.WatchlistEntry
 import io.github.arkmind.seedy.core.feature.LibraryViewModel
 import io.github.arkmind.seedy.core.feature.RequestSeasonsViewModel
 import io.github.arkmind.seedy.core.feature.SearchViewModel
@@ -187,5 +189,16 @@ object TvBrowseSamples {
     val favorites = FavoritesViewModel.State(
         loading = false,
         groups = mapOf(FavoritesViewModel.Group.Movies to movies.take(5), FavoritesViewModel.Group.Shows to listOf(northbound), FavoritesViewModel.Group.People to listOf(ines)),
+    )
+
+    /** No board: two movies and a show from the library, two titles from Requests. */
+    val watchlist = WatchlistViewModel.State(
+        loading = false,
+        entries = movies.drop(1).take(2).map { WatchlistEntry(key = it.id.toString(), item = it) } +
+            WatchlistEntry(key = northbound.id.toString(), item = northbound) +
+            listOf(
+                SeerrItem(tmdbId = 501, mediaType = "movie", title = "The Night Ferry", year = "2026", rating = 7.4, status = "pending"),
+                SeerrItem(tmdbId = 502, mediaType = "tv", title = "Harbour Lights", year = "2025", rating = 8.1),
+            ).map { WatchlistEntry(key = "${it.mediaType}:${it.tmdbId}", title = it) },
     )
 }

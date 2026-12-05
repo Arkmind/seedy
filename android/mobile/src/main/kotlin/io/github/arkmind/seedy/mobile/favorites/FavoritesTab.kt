@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -37,6 +38,9 @@ import io.github.arkmind.seedy.mobile.browse.GridCardSkeleton
 import io.github.arkmind.seedy.mobile.browse.Message
 import io.github.arkmind.seedy.mobile.browse.Portrait
 import io.github.arkmind.seedy.mobile.browse.TabHeader
+import io.github.arkmind.seedy.mobile.browse.topInset
+import io.github.arkmind.seedy.mobile.parts.HeaderButton
+import io.github.arkmind.seedy.ui.icons.WebIcons
 import io.github.arkmind.seedy.mobile.browse.fullLine
 import io.github.arkmind.seedy.mobile.nav.LocalMobileNav
 import io.github.arkmind.seedy.mobile.nav.Route
@@ -49,7 +53,7 @@ import io.github.arkmind.seedy.ui.theme.currentSession
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
 
-/** The Favorites tab (no board: built from the library grid). */
+/** The Favorites tab (no board: built from the library grid), on servers without watchlists. */
 @Composable
 fun FavoritesTab() {
     val session = currentSession()
@@ -58,6 +62,17 @@ fun FavoritesTab() {
     val state by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.refresh() }
     FavoritesScreen(state, onShow = vm::show, onOpen = nav::open, onSearch = { nav.go(Route.Search) }, bottomPadding = tabBarHeight())
+}
+
+/** Favorites as a page, from the account menu (the Watchlist has their tab): the same screen with a back arrow. */
+@Composable
+fun FavoritesRoute() {
+    val session = currentSession()
+    val nav = LocalMobileNav.current
+    val vm = viewModel { FavoritesViewModel(session) }
+    val state by vm.state.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { vm.refresh() }
+    FavoritesScreen(state, onShow = vm::show, onOpen = nav::open, onSearch = { nav.go(Route.Search) }, bottomPadding = 0.dp, onBack = nav::back)
 }
 
 /**
@@ -71,6 +86,8 @@ fun FavoritesScreen(
     onOpen: (BaseItemDto) -> Unit,
     onSearch: () -> Unit,
     bottomPadding: Dp,
+    /** A page rather than a tab: a back arrow before the title. */
+    onBack: (() -> Unit)? = null,
 ) {
     LazyVerticalGrid(
         GridCells.Fixed(2),
@@ -81,7 +98,9 @@ fun FavoritesScreen(
     ) {
         fullLine("top") {
             Column(Modifier.bleed(20.dp, 20.dp)) {
-                TabHeader(t("Favorites"), onSearch, count = if (state.loading) null else tn(state.total, "{n} favorite", "{n} favorites"))
+                val count = if (state.loading) null else tn(state.total, "{n} favorite", "{n} favorites")
+                if (onBack == null) TabHeader(t("Favorites"), onSearch, count = count)
+                else BackHeader(t("Favorites"), count, onBack, onSearch)
                 if (state.present.size > 1) {
                     ChipRow(Modifier.padding(top = 12.dp)) {
                         item { Chip(t("All"), state.only == null, { onShow(null) }) }
@@ -127,5 +146,22 @@ private fun LazyGridScope.section(group: FavoritesViewModel.Group, list: List<Ba
         items(list, key = { "${group.name}:${it.id}" }) { item ->
             GridCard(item, { onOpen(item) }, meta = if (item.type == BaseItemKind.EPISODE) join(item.seriesName, item.episodeTag) else item.libraryMeta)
         }
+    }
+}
+
+/** The tab header with a back arrow before the title (the Discover "See all" pages' header). */
+@Composable
+private fun BackHeader(title: String, count: String?, onBack: () -> Unit, onSearch: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, top = topInset() - 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        HeaderButton(WebIcons.ArrowLeft, onBack)
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SText(title, size = 24.sp, weight = 900, color = SeedyColors.White, maxLines = 1)
+            if (!count.isNullOrEmpty()) SText(count, size = 13.sp, weight = 600, color = SeedyColors.Text3, maxLines = 1)
+        }
+        HeaderButton(WebIcons.Search, onSearch, stroke = 2.2f)
     }
 }

@@ -40,6 +40,7 @@ import io.github.arkmind.seedy.core.format.join
 import io.github.arkmind.seedy.core.format.parseDay
 import io.github.arkmind.seedy.core.format.uuidOf
 import io.github.arkmind.seedy.core.i18n.t
+import io.github.arkmind.seedy.core.watchlist.Watchlist
 import io.github.arkmind.seedy.core.i18n.tn
 import io.github.arkmind.seedy.core.seedy.SeerrDetails
 import io.github.arkmind.seedy.core.seedy.tmdbImage
@@ -56,6 +57,7 @@ import io.github.arkmind.seedy.tv.parts.focusScale
 import io.github.arkmind.seedy.tv.parts.focusSoon
 import io.github.arkmind.seedy.tv.seasons.TvRequestSeasonsDialog
 import io.github.arkmind.seedy.ui.components.Artwork
+import io.github.arkmind.seedy.ui.icons.AppIcons
 import io.github.arkmind.seedy.ui.icons.IconDef
 import io.github.arkmind.seedy.ui.icons.SIcon
 import io.github.arkmind.seedy.ui.icons.WebIcons
@@ -73,6 +75,9 @@ class TvSeerrTitleActions(
     val onSeasons: () -> Unit = {},
     val onLibrary: () -> Unit = {},
     val onPlay: () -> Unit = {},
+    /** On or off the watchlist (null: this server has no watchlists). */
+    val onWatchlist: (() -> Unit)? = null,
+    val watchlisted: Boolean = false,
     val onRetry: () -> Unit = {},
     val onMessageShown: () -> Unit = {},
 )
@@ -88,6 +93,9 @@ fun TvSeerrTitleRoute(mediaType: String, tmdbId: Int) {
     val primary = remember { FocusRequester() }
     val d = state.details
     val local = uuidOf(d?.jellyfinItemId)
+    val watchlist = session.watchlist
+    val keys = watchlist?.keys?.collectAsStateWithLifecycle()
+    val saved = d?.let(Watchlist::title)
     TvSeerrTitleScreen(
         state, canRequest = vm.canRequest, allow4k = vm.allow4k,
         actions = TvSeerrTitleActions(
@@ -96,6 +104,12 @@ fun TvSeerrTitleRoute(mediaType: String, tmdbId: Int) {
             onSeasons = { seasons = true },
             onLibrary = { local?.let { nav.go(TvRoute.Details(it)) } },
             onPlay = { local?.let { nav.go(TvRoute.Player(it)) } },
+            onWatchlist = if (watchlist != null && saved != null) ({
+                val on = !watchlist.has(saved)
+                watchlist.set(saved, on)
+                vm.say(if (on) t("Added {name} to your watchlist", "name" to saved.title) else t("Removed {name} from your watchlist", "name" to saved.title))
+            }) else null,
+            watchlisted = saved != null && keys?.value?.has(saved) == true,
             onRetry = vm::load,
             onMessageShown = vm::messageShown,
         ),
@@ -211,6 +225,10 @@ private fun Hero(d: SeerrDetails, state: SeerrTitleViewModel.State, canRequest: 
             }
             if (allow4k && !tv && requestable(d.status4k)) Button(if (state.busy == "4k") t("Requesting…") else t("Request in 4K"), WebIcons.Plus, actions.onRequest4k, focusFirst())
             if (allow4k && !tv && requested(d.status4k)) State(t("4K requested"))
+            actions.onWatchlist?.let {
+                val on = actions.watchlisted
+                Button(if (on) t("On your watchlist") else t("Add to watchlist"), if (on) AppIcons.BookmarkFilled else WebIcons.Bookmark, it, focusFirst())
+            }
         }
         if (requested(d.status) || d.status == "declined") {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.bp)) {

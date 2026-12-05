@@ -52,6 +52,7 @@ fun rememberViewer(session: UserSession, images: io.github.arkmind.seedy.core.fo
             episodeImages = me.flag("home.episodeImages"),
             backdrops = me.flag("display.backdrops"),
             requests = session.hasRequests,
+            watchlist = session.watchlist != null,
             images = images,
         )
     }

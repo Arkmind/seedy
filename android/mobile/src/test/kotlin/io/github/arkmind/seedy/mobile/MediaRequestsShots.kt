@@ -44,7 +44,7 @@ class MediaRequestsShots {
                 CompositionLocalProvider(LocalViewer provides Viewer(name = "Arky", requests = true)) {
                     Box(Modifier.fillMaxSize().background(SeedyColors.Bg)) {
                         content()
-                        if (tab != null) TabBar(Tab.entries, tab, {}, Modifier.align(Alignment.BottomCenter))
+                        if (tab != null) TabBar(BoardTabs, tab, {}, Modifier.align(Alignment.BottomCenter))
                     }
                 }
             }

@@ -51,7 +51,7 @@ class PhotosShots {
                 CompositionLocalProvider(LocalViewer provides Viewer(name = "Arky", requests = true), LocalPhotoArt provides PhotosSamples.art) {
                     Column(Modifier.fillMaxSize().background(SeedyColors.Bg)) {
                         Box(Modifier.weight(1f)) { content() }
-                        if (tab != null) TabBar(Tab.entries, tab, {})
+                        if (tab != null) TabBar(BoardTabs, tab, {})
                     }
                 }
             }

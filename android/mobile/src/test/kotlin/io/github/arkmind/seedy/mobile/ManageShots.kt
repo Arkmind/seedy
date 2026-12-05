@@ -91,7 +91,7 @@ class ManageShots {
                     CompositionLocalProvider(LocalOverlayHost provides overlay) {
                         Box(Modifier.fillMaxSize().background(SeedyColors.Bg)) {
                             content()
-                            if (tab != null) TabBar(Tab.entries, tab, {}, Modifier.align(Alignment.BottomCenter))
+                            if (tab != null) TabBar(BoardTabs, tab, {}, Modifier.align(Alignment.BottomCenter))
                             overlay.content?.invoke()
                         }
                     }

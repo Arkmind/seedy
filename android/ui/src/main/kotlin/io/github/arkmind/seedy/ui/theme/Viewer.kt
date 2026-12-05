@@ -14,6 +14,8 @@ data class Viewer(
     val backdrops: Boolean = true,
     /** Requests are on: Seedy is installed and connected to Seerr. */
     val requests: Boolean = false,
+    /** The server's Seedy keeps watchlists: Watchlist takes Favorites' tab (Favorites open from the account menu). */
+    val watchlist: Boolean = false,
     /** Null in previews and screenshot tests, which draw the artwork's placeholder. */
     val images: Images? = null,
 )

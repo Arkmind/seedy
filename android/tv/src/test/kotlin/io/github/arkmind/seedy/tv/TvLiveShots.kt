@@ -12,6 +12,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.arkmind.seedy.tv.livetv.TvGuide
 import io.github.arkmind.seedy.tv.shell.TvPlace
 import io.github.arkmind.seedy.tv.shell.TvRail
+import io.github.arkmind.seedy.tv.shell.tvPlaces
 import io.github.arkmind.seedy.ui.theme.SeedyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -38,7 +39,7 @@ class TvLiveShots {
                         state = LiveSamples.state, focused = LiveSamples.kestrel to LiveSamples.euroCup, previewPlayer = {}, previewPlaying = false,
                         onFocus = { _, _ -> }, onWatch = {}, onRecord = {}, onFavoritesOnly = {}, onDay = {},
                     )
-                    TvRail(TvPlace.entries, TvPlace.LiveTv, onPlace = {}, onProfile = {}, onSettings = {})
+                    TvRail(tvPlaces(watchlist = false, requests = true), TvPlace.LiveTv, onPlace = {}, onProfile = {}, onSettings = {})
                 }
             }
         }

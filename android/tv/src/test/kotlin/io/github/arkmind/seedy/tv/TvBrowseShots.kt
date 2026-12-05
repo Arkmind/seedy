@@ -24,6 +24,8 @@ import io.github.arkmind.seedy.tv.search.TvSearchScreen
 import io.github.arkmind.seedy.tv.seasons.TvRequestSeasonsContent
 import io.github.arkmind.seedy.tv.shell.TvPlace
 import io.github.arkmind.seedy.tv.shell.TvRail
+import io.github.arkmind.seedy.tv.shell.tvPlaces
+import io.github.arkmind.seedy.tv.shell.tvQuietPlaces
 import io.github.arkmind.seedy.ui.theme.LocalViewer
 import io.github.arkmind.seedy.ui.theme.SeedyTheme
 import io.github.arkmind.seedy.ui.theme.Viewer
@@ -42,7 +44,7 @@ import org.robolectric.annotation.GraphicsMode
 class TvBrowseShots {
     @get:Rule val compose = createComposeRule()
 
-    private fun shot(name: String, place: TvPlace? = null, content: @Composable () -> Unit) {
+    private fun shot(name: String, place: TvPlace? = null, watchlist: Boolean = false, content: @Composable () -> Unit) {
         compose.setContent {
             // A television is in key (remote) input mode, where clickable things can take focus.
             val inputMode = LocalInputModeManager.current
@@ -51,7 +53,7 @@ class TvBrowseShots {
                 CompositionLocalProvider(LocalViewer provides Viewer(name = "Arky", requests = true)) {
                     Box(Modifier.fillMaxSize()) {
                         content()
-                        if (place != null) TvRail(TvPlace.entries, place, onPlace = {}, onProfile = {}, onSettings = {})
+                        if (place != null) TvRail(tvPlaces(watchlist, requests = true), place, onPlace = {}, onProfile = {}, onSettings = {}, quiet = tvQuietPlaces(watchlist))
                     }
                 }
             }
@@ -129,5 +131,11 @@ class TvBrowseShots {
     @Test
     fun favorites() = shot("TVFavorites", TvPlace.Favorites) {
         TvFavoritesScreen(TvBrowseSamples.favorites, onShow = {}, onOpen = {})
+    }
+
+    /** No board: the Watchlist in Favorites' spot. */
+    @Test
+    fun watchlist() = shot("TVWatchlist", TvPlace.Watchlist, watchlist = true) {
+        io.github.arkmind.seedy.tv.watchlist.TvWatchlistScreen(TvBrowseSamples.watchlist, onShow = {}, onOpen = {}, onTitle = {})
     }
 }

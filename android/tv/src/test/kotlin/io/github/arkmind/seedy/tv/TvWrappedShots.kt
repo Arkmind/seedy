@@ -29,6 +29,7 @@ import io.github.arkmind.seedy.core.wrapped.WrappedTitle
 import io.github.arkmind.seedy.tv.home.TvHomeScreen
 import io.github.arkmind.seedy.tv.shell.TvPlace
 import io.github.arkmind.seedy.tv.shell.TvRail
+import io.github.arkmind.seedy.tv.shell.tvPlaces
 import io.github.arkmind.seedy.tv.wrapped.TvWrappedScreen
 import io.github.arkmind.seedy.ui.theme.LocalViewer
 import io.github.arkmind.seedy.ui.theme.SeedyTheme
@@ -183,7 +184,7 @@ class TvWrappedShots {
         )
         Box(Modifier.fillMaxSize()) {
             TvHomeScreen(state, onOpen = {})
-            TvRail(TvPlace.entries, TvPlace.Home, onPlace = {}, onProfile = {}, onSettings = {})
+            TvRail(tvPlaces(watchlist = false, requests = true), TvPlace.Home, onPlace = {}, onProfile = {}, onSettings = {})
         }
     }
 }

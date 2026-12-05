@@ -48,19 +48,33 @@ import io.github.arkmind.seedy.ui.theme.LocalViewer
 import io.github.arkmind.seedy.ui.theme.SText
 import io.github.arkmind.seedy.ui.theme.SeedyColors
 
-/** The TV's places, in the rail's order. Requests only when the server's Seedy is connected to Seerr. */
+/**
+ * The TV's places, in the rail's order. Requests only when the server's Seedy is connected to Seerr; Watchlist when
+ * it keeps watchlists, Favorites then moving down to the quiet end by Settings ([tvQuietPlaces]).
+ */
 enum class TvPlace(val label: String, val icon: IconDef) {
     Search("Search", AppIcons.RailSearch),
     Home("Home", WebIcons.Home),
     Movies("Movies", AppIcons.Movies),
     Shows("Shows", AppIcons.Shows),
     LiveTv("Live TV", AppIcons.LiveTv),
+    Watchlist("Watchlist", WebIcons.Bookmark),
     Favorites("Favorites", WebIcons.Heart),
     Requests("Requests", AppIcons.Requests),
 }
 
-/** The rail's places: Requests only when Seerr is set up for this person. */
-fun tvPlaces(requests: Boolean): List<TvPlace> = if (requests) TvPlace.entries else TvPlace.entries - TvPlace.Requests
+/** The rail's places: Requests only when Seerr is set up for this person; Watchlist in Favorites' spot when the server keeps them. */
+fun tvPlaces(watchlist: Boolean, requests: Boolean): List<TvPlace> = TvPlace.entries.filter {
+    when (it) {
+        TvPlace.Watchlist -> watchlist
+        TvPlace.Favorites -> !watchlist
+        TvPlace.Requests -> requests
+        else -> true
+    }
+}
+
+/** The places drawn quietly above Settings: Favorites, once the Watchlist has its spot. */
+fun tvQuietPlaces(watchlist: Boolean): List<TvPlace> = if (watchlist) listOf(TvPlace.Favorites) else emptyList()
 
 
 /** How far the page starts from the left edge, past the collapsed rail (boards: 176 px). */
@@ -81,6 +95,8 @@ fun TvRail(
     modifier: Modifier = Modifier,
     /** Settings is the page on screen (it lights instead of a place). */
     settingsCurrent: Boolean = false,
+    /** Places drawn quietly above Settings ([tvQuietPlaces]). */
+    quiet: List<TvPlace> = emptyList(),
 ) {
     var open by remember { mutableStateOf(false) }
     val currentRequester = remember { FocusRequester() }
@@ -108,6 +124,13 @@ fun TvRail(
                         onClick = { onPlace(place); focusManager.moveFocus(FocusDirection.Right) },
                     )
                 }
+            }
+            for (place in quiet) {
+                RailItem(
+                    icon = place.icon, label = t(place.label), open = open, current = place == current, quiet = true,
+                    modifier = if (place == current) Modifier.focusRequester(currentRequester) else Modifier,
+                    onClick = { onPlace(place); focusManager.moveFocus(FocusDirection.Right) },
+                )
             }
             RailItem(
                 WebIcons.Sliders, t("Settings"), open, current = settingsCurrent, onClick = onSettings, quiet = true,
