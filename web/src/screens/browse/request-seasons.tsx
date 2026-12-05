@@ -7,6 +7,7 @@ import {
 } from '../../api/seedy';
 import { dayOf, fmtDate, pctOf, plural } from '../../lib/format';
 import { formatNumber, t, tn } from '../../lib/i18n';
+import { offerPush } from '../../lib/push';
 import { Switch } from '../../ui/controls';
 import { Icon } from '../../ui/icons';
 import { Sheet, toast } from '../../ui/overlay';
@@ -194,6 +195,7 @@ export function RequestSeasonsDialog({ open, target, details: given, context, on
       optionsCache = null;
       const what = list.length === open_.length && list.length === seasons.length ? title : t('{seasons} of {title}', { seasons: plural(list.length, 'season'), title });
       toast(is4k ? t('Requested {title} in 4K', { title: what }) : t('Requested {title}', { title: what }), r.status === 'processing' ? 'ok' : 'pending');
+      offerPush();
       onDone?.({ status: r.status, seasons: list, is4k });
       if (!given) setFetched((prev) => prev && markRequested(prev, list, is4k, r.status));
       onClose();

@@ -22,6 +22,7 @@ import { MenuItem, Popover, toast } from '../../ui/overlay';
 import { withEpisodeArt } from '../me/prefs';
 import './browse.css';
 import { formatNumber, t } from '../../lib/i18n';
+import { offerPush } from '../../lib/push';
 import { RequestSeasonsDialog } from './request-seasons';
 
 /* ───────── Item helpers ───────── */
@@ -647,6 +648,7 @@ export function useRequests() {
       const r = await seerrRequest({ mediaType: s.mediaType, tmdbId: s.tmdbId });
       setStatus((m) => ({ ...m, [k]: r?.status ?? 'pending' }));
       toast(t('Requested {title}', { title: s.title }), 'pending');
+      offerPush();
     } catch (e) {
       setStatus((m) => { const n = { ...m }; delete n[k]; return n; });
       toast(t("Couldn't request {title}", { title: s.title }) + ((e as Error)?.message ? ': ' + (e as Error).message : ''), 'error');

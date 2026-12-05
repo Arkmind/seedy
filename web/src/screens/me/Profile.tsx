@@ -5,6 +5,7 @@ import { userImageUrl } from '../../api/images';
 import { myDevices, myRequests, passwordState } from '../../api/seedy';
 import type { SessionInfo } from '../../api/types';
 import { meStore, userStore } from '../../lib/app-state';
+import { pushStore, turnPushOff, turnPushOn } from '../../lib/push';
 import { Link, useLocation } from '../../lib/router';
 import { useAsync, useStore } from '../../lib/store';
 import { Switch } from '../../ui/controls';
@@ -28,6 +29,7 @@ export function MeProfile() {
   const seerrName = requests.data?.results.find((r) => r.requestedBy)?.requestedBy ?? user?.Name ?? '';
   const devices = useAsync(() => myDevices().then((r) => r.devices.length), []);
   const wrappedYears = useWrappedStatus()?.years;
+  const mediaRequests = !!me.media?.notifyOnReady && (!!me.media.music || !!me.media.books);
 
   return (
     <MeLayout
@@ -39,22 +41,25 @@ export function MeProfile() {
       <PasswordSection />
       <QuickConnectSection />
 
-      {me.requests.connected && (
-        <MeSection id="requests" title={t('Requests')} help={t('Your Seerr account, used when you request a movie or show.')}>
-          <MeRow
-            name={t('Seerr account')}
-            help={me.requests.account
-              ? `${me.requests.account.name.toLowerCase()} · ${me.requests.account.linkedBy === 'manual' ? t('linked by your admin') : t('linked through Jellyfin sign-in')}`
-              : me.requests.canRequest ? `${seerrName.toLowerCase()} · ${t('linked through Jellyfin sign-in')}`
-              : t('Not linked yet · ask your admin to link your Seerr account')}
-          >
-            <Link to="/requests/my" class="me-chip-link">
-              {requests.data ? t('My requests · {n} open', { n: requests.data.open }) : t('My requests')}
-            </Link>
-          </MeRow>
+      {(me.requests.connected || mediaRequests) && (
+        <MeSection id="requests" title={t('Requests')} help={me.requests.connected ? t('Your Seerr account, used when you request a movie or show.') : undefined}>
+          {me.requests.connected && (
+            <MeRow
+              name={t('Seerr account')}
+              help={me.requests.account
+                ? `${me.requests.account.name.toLowerCase()} · ${me.requests.account.linkedBy === 'manual' ? t('linked by your admin') : t('linked through Jellyfin sign-in')}`
+                : me.requests.canRequest ? `${seerrName.toLowerCase()} · ${t('linked through Jellyfin sign-in')}`
+                : t('Not linked yet · ask your admin to link your Seerr account')}
+            >
+              <Link to="/requests/my" class="me-chip-link">
+                {requests.data ? t('My requests · {n} open', { n: requests.data.open }) : t('My requests')}
+              </Link>
+            </MeRow>
+          )}
           <MeRow name={t('Tell me when a request is ready')} help={t('A notice on Home when something you asked for arrives')}>
             <Switch label={t('Tell me when a request is ready')} checked={prefs.notifyRequests !== false} onChange={(v) => savePrefsPatch({ notifyRequests: v })} />
           </MeRow>
+          {prefs.notifyRequests !== false && <BrowserAlertsRow />}
         </MeSection>
       )}
 
@@ -87,6 +92,37 @@ export function MeProfile() {
 
       <SaveLine />
     </MeLayout>
+  );
+}
+
+/* Notifications in this browser (lib/push.ts): the same news as a browser notification, Seedy open or not. */
+function BrowserAlertsRow() {
+  const state = useStore(pushStore);
+  const [busy, setBusy] = useState(false);
+  const help = state === 'blocked' ? t('Blocked by this browser. Allow notifications for this site in its settings.')
+    : state === 'insecure' ? t('Browsers only allow notifications on a secure (https) address')
+    : state === 'unsupported' ? t('This browser can’t show notifications from Seedy')
+    : t('When something you asked for is approved or arrives, even with Seedy closed');
+  const change = async (on: boolean) => {
+    setBusy(true);
+    try {
+      if (on) await turnPushOn();
+      else await turnPushOff();
+    } catch {
+      toast(on ? t('Couldn’t turn on notifications') : t('Couldn’t turn off notifications'), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <MeRow name={t('Notifications in this browser')} help={help} device>
+      <Switch
+        label={t('Notifications in this browser')}
+        checked={state === 'on'}
+        disabled={busy || (state !== 'on' && state !== 'off')}
+        onChange={(v) => void change(v)}
+      />
+    </MeRow>
   );
 }
 
