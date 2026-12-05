@@ -320,6 +320,7 @@ private fun HomeSection(state: SettingsState, actions: SettingsActions, f: (Stri
     }
     TvSectionTitle(t("Next up and Continue watching"))
     if (state.seedy) {
+        TvSwitchRow(t("Show Next up in Continue watching"), t("One row, what you watched last first"), state.customBool(Keys.CombineNextUp, false), { actions.setCustom(Keys.CombineNextUp, JsonPrimitive(it)) })
         val days = state.customInt(Keys.NextUpDays, 365)
         val options = (listOf(7, 14, 30, 60, 90, 180, 365, 730, 0) + days).distinct().sortedWith(compareBy { if (it == 0) Int.MAX_VALUE else it })
             .map { Choice(it, if (it == 0) t("Never") else t("{n} days", "n" to it)) }
