@@ -2,6 +2,14 @@
   {
     "versions": [
       {
+        "version": "0.5.8.0",
+        "changelog": "# What's Changed\n- Save titles to your Watchlist\n  Bookmark movies and shows for later. Favorites are now in your profile menu\n- Next up in Continue watching\n  An option to show both in one row, what you watched last first\n- Alerts in your browser\n  On the web, get a notification when a request is approved and when it’s ready\n\n## Updating\n- Update the Seedy plugin from Jellyfin's plugin catalogue, then restart Jellyfin: the Watchlist, the new Continue watching option and browser alerts come with it.\n- Phones and TVs: Seedy offers this version itself (or update from Google Play).\n- Browser alerts need Seedy on https. Turn them on in Settings › Profile › Requests › \"Notifications in this browser\".\n\n**Full changelog**: https://github.com/Arkmind/seedy/compare/v0.5.7...v0.5.8",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/Arkmind/seedy/releases/download/v0.5.8/seedy_0.5.8.0.zip",
+        "checksum": "7ac9e40864fd9dfab34a87061606fed6",
+        "timestamp": "2026-12-05T03:55:39Z"
+      },
+      {
         "version": "0.5.7.0",
         "changelog": "# What's Changed\n- More films play straight away\n  On the web, films with surround sound no longer wait for the server to convert them\n- The server steps in when needed\n  If your browser can’t play a film this way, the server takes over at the same spot\n- No more grey blocks on some videos\n  On phones and TVs, older Blu-ray files are now converted by your server and play cleanly\n\n## Updating\n- Update the Seedy plugin from Jellyfin's plugin catalogue, then restart Jellyfin: the web player changes come with it. Turn them off in Settings › Playback › Advanced › \"Repackage files here\".\n- Phones and TVs: Seedy offers this version itself (or update from Google Play).\n\n**Full changelog**: https://github.com/Arkmind/seedy/compare/v0.5.6...v0.5.7",
         "targetAbi": "12.0.0.0",
