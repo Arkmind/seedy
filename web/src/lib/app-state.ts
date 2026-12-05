@@ -7,6 +7,7 @@ import * as seedy from '../api/seedy';
 import type { AuthResult, BaseItem, User } from '../api/types';
 import { createStore, forgetSummaries } from './store';
 import { setTitleBrand } from './title';
+import { clearWatchlist, loadWatchlist } from './watchlist';
 
 /* Subtitles at the normal size, lifted above the controls while they show. */
 export const DEFAULT_SUBTITLES: seedy.SubtitlePrefs = { size: 'M', lift: true };
@@ -112,6 +113,7 @@ async function loadSignedIn(user: User) {
   meStore.set(me);
   applyBranding(me.branding);
   viewsStore.set(views);
+  if (me.watchlist) void loadWatchlist();
   bootState.set('ready');
 }
 
@@ -173,6 +175,7 @@ function signOutLocal() {
   userStore.set(null);
   meStore.set(fallbackMe());
   viewsStore.set([]);
+  clearWatchlist();
   castTarget.set(null);
   forgetSummaries();
   bootState.set('signedOut');

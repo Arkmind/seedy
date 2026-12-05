@@ -29,6 +29,7 @@ import io.github.arkmind.seedy.tv.settings.TvSection
 import io.github.arkmind.seedy.tv.settings.TvSettingsScreen
 import io.github.arkmind.seedy.tv.shell.TvPlace
 import io.github.arkmind.seedy.tv.shell.TvRail
+import io.github.arkmind.seedy.tv.shell.tvPlaces
 import io.github.arkmind.seedy.ui.theme.LocalViewer
 import io.github.arkmind.seedy.ui.theme.SeedyTheme
 import io.github.arkmind.seedy.ui.theme.Viewer
@@ -58,7 +59,7 @@ class TvSettingsShots {
                 CompositionLocalProvider(LocalViewer provides Viewer(name = "Arky", requests = true)) {
                     Box(Modifier.fillMaxSize()) {
                         content()
-                        TvRail(TvPlace.entries, current = null, onPlace = {}, onProfile = {}, onSettings = {}, settingsCurrent = true)
+                        TvRail(tvPlaces(watchlist = false, requests = true), current = null, onPlace = {}, onProfile = {}, onSettings = {}, settingsCurrent = true)
                     }
                 }
             }
@@ -90,7 +91,7 @@ class TvSettingsShots {
                 CompositionLocalProvider(LocalViewer provides Viewer(name = "Arky", requests = true), LocalOverlayHost provides overlay) {
                     Box(Modifier.fillMaxSize()) {
                         TvSettingsScreen(TvSettingsSamples.state, actions, "1.0", onLeave = {}, start = TvSection.Playback, focusRow = "stillWatching")
-                        TvRail(TvPlace.entries, current = null, onPlace = {}, onProfile = {}, onSettings = {}, settingsCurrent = true)
+                        TvRail(tvPlaces(watchlist = false, requests = true), current = null, onPlace = {}, onProfile = {}, onSettings = {}, settingsCurrent = true)
                         overlay.content?.invoke()
                     }
                 }

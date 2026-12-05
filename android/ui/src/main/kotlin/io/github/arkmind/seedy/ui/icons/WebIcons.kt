@@ -10,6 +10,7 @@ object WebIcons {
     val PlayRound = IconDef(0f, listOf(IconPart("M8 5v14l11-7z", filled = true)))
     val Info = IconDef(2f, listOf(IconPart("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0Z"), IconPart("M12 11v5"), IconPart("M12 8h.01")))
     val Heart = IconDef(2f, listOf(IconPart("M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z")))
+    val Bookmark = IconDef(2f, listOf(IconPart("M6 4h12v17l-6-4-6 4z")))
     val Check = IconDef(2.2f, listOf(IconPart("M5 12.5l4.5 4.5L19 7.5")))
     val ChevronLeft = IconDef(2f, listOf(IconPart("M15 5l-7 7 7 7")))
     val ChevronRight = IconDef(2f, listOf(IconPart("M9 5l7 7-7 7")))

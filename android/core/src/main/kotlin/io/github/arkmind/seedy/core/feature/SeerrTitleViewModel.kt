@@ -107,6 +107,9 @@ class SeerrTitleViewModel(private val session: UserSession, val mediaType: Strin
 
     fun messageShown() = _state.update { it.copy(message = null) }
 
+    /** A toast from the page (the watchlist bookmark). */
+    fun say(message: String) = _state.update { it.copy(message = message) }
+
     companion object {
         fun requestable(status: String?) = status == null || status == "none" || status == "declined"
 

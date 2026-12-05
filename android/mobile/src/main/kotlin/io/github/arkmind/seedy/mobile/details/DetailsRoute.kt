@@ -59,6 +59,8 @@ fun DetailsRoute(id: UUID) {
     val vm = viewModel(key = "details:$id") { DetailsViewModel(session, id) }
     val bulk = viewModel(key = "bulk:$id") { BulkViewModel(session) }
     val state by vm.state.collectAsStateWithLifecycle()
+    val watchlist = session.watchlist
+    val keys = watchlist?.keys?.collectAsStateWithLifecycle()
     val bulkState by bulk.state.collectAsStateWithLifecycle()
     val perms = remember(session) { ManagePerms.of(session) }
     val sheets = rememberManageSheets()
@@ -87,6 +89,13 @@ fun DetailsRoute(id: UUID) {
                 },
                 onPlayed = vm::togglePlayed,
                 onFavorite = vm::toggleFavorite,
+                onWatchlist = if (watchlist != null && item != null) ({
+                    val on = !watchlist.has(item)
+                    watchlist.set(item, on)
+                    val name = item.name.orEmpty()
+                    bulk.say(if (on) t("Added {name} to your watchlist", "name" to name) else t("Removed {name} from your watchlist", "name" to name))
+                }) else null,
+                watchlisted = item != null && keys?.value?.has(item) == true,
                 onShuffle = { vm.shuffle(nav::play) },
                 onSeason = vm::selectSeason,
                 onRequest = { ask = it },

@@ -9,6 +9,7 @@ import { Home } from './screens/browse/Home';
 import { Library } from './screens/browse/Library';
 import { Details } from './screens/browse/Details';
 import { Favorites } from './screens/browse/Favorites';
+import { Watchlist } from './screens/browse/Watchlist';
 import { History } from './screens/browse/History';
 import { Search } from './screens/browse/Search';
 import { SeerrDetails } from './screens/browse/SeerrDetails';
@@ -96,6 +97,7 @@ const ROUTES: Route[] = [
   { pattern: '/', render: () => <Home /> },
   { pattern: '/library/:id', render: (p) => <Library id={p.id} /> },
   { pattern: '/details/:id', render: (p) => <Details id={p.id} /> },
+  { pattern: '/watchlist', render: () => <Watchlist /> },
   { pattern: '/favorites', render: () => <Favorites /> },
   { pattern: '/history', render: () => <History /> },
   { pattern: '/search', render: () => <Search /> },

@@ -10,6 +10,8 @@ import { tvActive } from '../screens/me/effects';
 import { isAudioItem } from '../audio/api';
 import { playItem } from '../audio/engine';
 import { Icon } from './icons';
+import { meStore } from '../lib/app-state';
+import { canWatchlist, onWatchlist, titleOnWatchlist, toggleWatchlist, toggleWatchlistTitle, watchlistStore } from '../lib/watchlist';
 import { t } from '../lib/i18n';
 
 /* ── Artwork ── */
@@ -189,7 +191,8 @@ function useLongPress(onLong?: () => void) {
   };
 }
 
-/* Library grid card: hover shows mark watched, favourite, play and runtime (Library board). */
+/* Library grid card: hover shows mark watched, favourite, play and runtime (Library board), and the watchlist bookmark
+   on movies and shows. */
 export function LibraryCard({ item, meta, onToggleWatched, onToggleFavorite, runtimeLabel, origin, select }: {
   item: BaseItem;
   meta?: ComponentChildren;
@@ -207,6 +210,9 @@ export function LibraryCard({ item, meta, onToggleWatched, onToggleFavorite, run
   const canPlay = canPlayCard(item);
   const count = item.Type === 'Series' ? item.UserData?.UnplayedItemCount ?? 0 : 0;
   const picking = !!select?.active;
+  const keys = useStore(watchlistStore);
+  const listable = !!useStore(meStore).watchlist && canWatchlist(item);
+  const listed = listable && onWatchlist(keys, item);
   return (
     <div
       class={'card lib-card' + (canPlay ? ' has-play' : '') + (picking ? ' is-picking' : '') + (select?.selected ? ' is-picked' : '')}
@@ -227,6 +233,11 @@ export function LibraryCard({ item, meta, onToggleWatched, onToggleFavorite, run
         {!played && progress > 0 && <Progress fraction={progress} size={6} class="card-bar" />}
         <div class="lib-hover">
           <div class="lib-hover-top">
+            {listable && (
+              <button type="button" class="lib-tool" aria-label={listed ? t('Remove from watchlist') : t('Add to watchlist')} aria-pressed={listed ? 'true' : 'false'} onClick={() => void toggleWatchlist(item, !listed)}>
+                <Icon name="bookmark" size={16} stroke={2.2} filled={listed} />
+              </button>
+            )}
             <button type="button" class="lib-tool" aria-label={played ? t('Mark as unwatched') : t('Mark as watched')} aria-pressed={played ? 'true' : 'false'} onClick={onToggleWatched}>
               <Icon name="check" size={16} stroke={2.6} />
             </button>
@@ -310,6 +321,8 @@ export function PosterCard({ item, width, canRequest, onRequest, requesting, sho
   const style = width ? { flex: `0 0 ${width}px`, width: width + 'px' } : undefined;
   // TV remotes move from card to card and OK opens the title, so Request waits on its page rather than over the poster.
   const tv = useStore(tvActive);
+  const listable = !!useStore(meStore).watchlist;
+  const listed = titleOnWatchlist(useStore(watchlistStore), item);
   return (
     <div class="card poster-card" style={style}>
       <div class="card-media is-poster" tabIndex={-1}>
@@ -326,7 +339,15 @@ export function PosterCard({ item, width, canRequest, onRequest, requesting, sho
                 {requesting ? t('Requesting…') : t('Request')}
               </button>
             )}
-            <Link to={target} class="btn poster-more">{inLibrary(item) ? t('Open') : t('More info')}</Link>
+            <div class="poster-hover-row">
+              <Link to={target} class="btn poster-more">{inLibrary(item) ? t('Open') : t('More info')}</Link>
+              {listable && (
+                <button type="button" class="poster-mark" aria-label={listed ? t('Remove {title} from watchlist', { title }) : t('Add {title} to watchlist', { title })} aria-pressed={listed ? 'true' : 'false'}
+                  onClick={() => void toggleWatchlistTitle(item, !listed)}>
+                  <Icon name="bookmark" size={17} stroke={2.2} filled={listed} />
+                </button>
+              )}
+            </div>
           </div>
         )}
       </div>

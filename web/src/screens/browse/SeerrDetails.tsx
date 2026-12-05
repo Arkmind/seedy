@@ -12,6 +12,8 @@ import { Icon } from '../../ui/icons';
 import { toast } from '../../ui/overlay';
 import { RequestSeasonsDialog, markRequested } from './request-seasons';
 import { Row } from '../../ui/Row';
+import { ToggleButton } from '../../ui/controls';
+import { titleOnWatchlist, toggleWatchlistTitle, watchlistStore } from '../../lib/watchlist';
 import './seerr.css';
 import { t } from '../../lib/i18n';
 import { useTitle } from '../../lib/title';
@@ -223,6 +225,7 @@ export function SeerrDetails({ mediaType, tmdbId }: { mediaType: 'movie' | 'tv';
               {want4k && !tv && isRequested(d.status4k) && (
                 <span class="seerr-state is-alt" role="status"><span class="dot is-pending" />{t('4K requested')}</span>
               )}
+              <SeerrWatchlistToggle d={d} />
               {d.trailerUrl && (
                 <a href={d.trailerUrl} target="_blank" rel="noreferrer" class="btn btn-square" aria-label={t('Play trailer')} title={t('Trailer')}>
                   <Icon name="trailer" size={22} />
@@ -351,4 +354,11 @@ function HeroSkeleton() {
       </div>
     </section>
   );
+}
+
+/* The watchlist bookmark: a title not on the server waits there until it arrives (it then turns into the library title). */
+function SeerrWatchlistToggle({ d }: { d: SeerrTitle }) {
+  const on = titleOnWatchlist(useStore(watchlistStore), d);
+  if (!useStore(meStore).watchlist) return null;
+  return <ToggleButton icon="bookmark" on={on} onLabel="On your watchlist. Remove from watchlist" offLabel="Add to watchlist" onClick={() => void toggleWatchlistTitle(d, !on)} />;
 }

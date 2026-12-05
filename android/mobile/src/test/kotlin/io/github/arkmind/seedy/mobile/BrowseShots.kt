@@ -26,6 +26,8 @@ import io.github.arkmind.seedy.mobile.search.SearchActions
 import io.github.arkmind.seedy.mobile.search.SearchScreen
 import io.github.arkmind.seedy.mobile.parts.Tab
 import io.github.arkmind.seedy.mobile.parts.TabBar
+import io.github.arkmind.seedy.mobile.parts.phoneTabs
+import io.github.arkmind.seedy.mobile.watchlist.WatchlistScreen
 import io.github.arkmind.seedy.mobile.parts.tabBarHeight
 import io.github.arkmind.seedy.mobile.seasons.RequestSeasonsContent
 import io.github.arkmind.seedy.ui.theme.LocalViewer
@@ -39,6 +41,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
+/** The tab bar as the boards draw it (Favorites, Requests); with a Seedy that keeps watchlists, Watchlist replaces Favorites. */
+val BoardTabs = phoneTabs(watchlist = false, requests = true)
+
 /** The browse screens with the boards' data, at the boards' size (390×844 at 1×). */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -46,13 +51,13 @@ import org.robolectric.annotation.GraphicsMode
 class BrowseShots {
     @get:Rule val compose = createComposeRule()
 
-    private fun shot(name: String, tab: Tab? = null, content: @Composable () -> Unit) {
+    private fun shot(name: String, tab: Tab? = null, tabs: List<Tab> = BoardTabs, content: @Composable () -> Unit) {
         compose.setContent {
             SeedyTheme {
                 CompositionLocalProvider(LocalViewer provides Viewer(name = "Arky", requests = true)) {
                     Box(Modifier.fillMaxSize().background(SeedyColors.Bg)) {
                         content()
-                        if (tab != null) TabBar(Tab.entries, tab, {}, Modifier.align(Alignment.BottomCenter))
+                        if (tab != null) TabBar(tabs, tab, {}, Modifier.align(Alignment.BottomCenter))
                     }
                 }
             }
@@ -138,7 +143,7 @@ class BrowseShots {
     fun mobileData() = shot("AndroidMobileData") {
         Box(Modifier.fillMaxSize()) {
             DetailsScreen(BrowseSamples.details, DetailsActions(onMore = {}), canRequest = true, bottomPadding = tabBarHeight())
-            TabBar(Tab.entries, Tab.Home, {}, Modifier.align(Alignment.BottomCenter))
+            TabBar(BoardTabs, Tab.Home, {}, Modifier.align(Alignment.BottomCenter))
             MobileDataSheet(
                 Samples.thePass.id, io.github.arkmind.seedy.core.data.DeviceSettings(qualityMobile = 2_000_000), { _, _ -> }, {}, item = Samples.thePass,
             )
@@ -148,5 +153,11 @@ class BrowseShots {
     @Test
     fun favorites() = shot("AndroidFavorites", Tab.Favorites) {
         FavoritesScreen(BrowseSamples.favorites, onShow = {}, onOpen = {}, onSearch = {}, bottomPadding = tabBarHeight())
+    }
+
+    /** No board: the Favorites tab's layout, with a title from Requests that isn't on the server yet. */
+    @Test
+    fun watchlist() = shot("AndroidWatchlist", Tab.Watchlist, phoneTabs(watchlist = true, requests = true)) {
+        WatchlistScreen(BrowseSamples.watchlist, onShow = {}, onOpen = {}, onTitle = {}, onSearch = {}, onRetry = {}, bottomPadding = tabBarHeight())
     }
 }

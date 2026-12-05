@@ -65,6 +65,10 @@ class UserSession internal constructor(
     /** The plugin's API when the server runs Seedy. */
     val seedyApi: SeedyApi? = if (me != null) SeedyApi(api) else null
 
+    /** The person's watchlist, on a Seedy that keeps them (it then takes Favorites' place in the tabs and the TV rail). */
+    val watchlist: io.github.arkmind.seedy.core.watchlist.Watchlist? =
+        if (me?.watchlist == true) io.github.arkmind.seedy.core.watchlist.Watchlist(io.github.arkmind.seedy.core.watchlist.WatchlistApi(api)).also { it.load() } else null
+
     /** Settings saved: the screens and players opened from now on use them. */
     fun updatePrefs(prefs: io.github.arkmind.seedy.core.seedy.UserPrefs) {
         _seedy.value = _seedy.value?.copy(prefs = prefs)

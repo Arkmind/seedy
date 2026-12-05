@@ -56,7 +56,9 @@ import io.github.arkmind.seedy.mobile.books.BookRoute
 import io.github.arkmind.seedy.mobile.books.BooksRoute
 import io.github.arkmind.seedy.mobile.books.reader.ReaderRoute
 import io.github.arkmind.seedy.mobile.details.DetailsRoute
+import io.github.arkmind.seedy.mobile.favorites.FavoritesRoute
 import io.github.arkmind.seedy.mobile.favorites.FavoritesTab
+import io.github.arkmind.seedy.mobile.watchlist.WatchlistTab
 import io.github.arkmind.seedy.mobile.history.HistoryRoute
 import io.github.arkmind.seedy.mobile.home.AccountActions
 import io.github.arkmind.seedy.mobile.home.HomeScreen
@@ -75,6 +77,7 @@ import io.github.arkmind.seedy.mobile.notify.RequestLinks
 import io.github.arkmind.seedy.mobile.parts.Tab
 import io.github.arkmind.seedy.mobile.parts.TabBar
 import io.github.arkmind.seedy.mobile.parts.barHeight
+import io.github.arkmind.seedy.mobile.parts.phoneTabs
 import io.github.arkmind.seedy.mobile.parts.tabBarHeight
 import io.github.arkmind.seedy.mobile.photos.PhotoFolderRoute
 import io.github.arkmind.seedy.mobile.photos.PhotoViewerRoute
@@ -252,7 +255,8 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
     val context = LocalContext.current
     val audio = remember { AudioEngine.get(context, core) }
     nav.audio = audio
-    val tabs = if (viewer.requests) Tab.entries else Tab.entries - Tab.Requests
+    val watchlist = viewer.watchlist
+    val tabs = phoneTabs(watchlist, viewer.requests)
     // Settings · Playback › Ask before using mobile data: a video asks for its quality first (board "Android · Mobile data prompt").
     var asking by remember { mutableStateOf<Route.Player?>(null) }
     // "Browse here, watch there": while the phone is a remote, a video starts on the screen it controls.
@@ -274,6 +278,7 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
         onSwitchProfile = { scope.launch { core.sessions.switchProfile() } },
         onSignOut = { scope.launch { core.sessions.signOut() } },
         onSettings = { nav.go(Route.Settings) },
+        onFavorites = if (watchlist) ({ nav.go(Route.Favorites) }) else null,
     )
     // A request notification was tapped (board "Android · Notification shade"): its title, its episode, or Requests.
     val requestsTab by rememberUpdatedState(viewer.requests)
@@ -329,6 +334,7 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
                                             if (picking) ControlScreenPicker(onControl = { picking = false; nav.showRemote() }, onDismiss = { picking = false })
                                         }
                                         Tab.Libraries -> LibrariesTab()
+                                        Tab.Watchlist -> WatchlistTab()
                                         Tab.Favorites -> FavoritesTab()
                                         Tab.Requests -> RequestsTab()
                                     }
@@ -357,6 +363,7 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
                         entry<Route.Settings> { WithTabBar(tabs, tab, nav, reserve = true) { SettingsRoute(appVersion) } }
                         entry<Route.SettingsPage> { SettingsPageRoute(it.page, appVersion) }
                         entry<Route.History> { WithTabBar(tabs, tab, nav, reserve = true) { HistoryRoute() } }
+                        entry<Route.Favorites> { WithTabBar(tabs, tab, nav, reserve = true) { FavoritesRoute() } }
                         entry<Route.Player> { PlayerRoute(it.id, it.startTicks, it.maxBitrate) }
                         entry<Route.SeerrTitle> { WithTabBar(tabs, tab, nav, reserve = true) { SeerrTitleRoute(it.mediaType, it.tmdbId) } }
                         entry<Route.SeerrTitles> { WithTabBar(tabs, tab, nav, reserve = true) { SeerrTitlesRoute(it.kind) } }

@@ -17,6 +17,7 @@ import io.github.arkmind.seedy.core.seedy.HomeRow
 import io.github.arkmind.seedy.tv.home.TvHomeScreen
 import io.github.arkmind.seedy.tv.shell.TvPlace
 import io.github.arkmind.seedy.tv.shell.TvRail
+import io.github.arkmind.seedy.tv.shell.tvPlaces
 import io.github.arkmind.seedy.tv.signin.TvProfilesScreen
 import io.github.arkmind.seedy.tv.signin.TvAddServerScreen
 import io.github.arkmind.seedy.tv.signin.TvUnreachableScreen
@@ -122,7 +123,7 @@ class TvShots {
         )
         Box(Modifier.fillMaxSize()) {
             TvHomeScreen(state, onOpen = {})
-            TvRail(TvPlace.entries, TvPlace.Home, onPlace = {}, onProfile = {}, onSettings = {})
+            TvRail(tvPlaces(watchlist = false, requests = true), TvPlace.Home, onPlace = {}, onProfile = {}, onSettings = {})
         }
     }
 }

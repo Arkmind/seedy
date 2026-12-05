@@ -33,13 +33,21 @@ import io.github.arkmind.seedy.ui.icons.WebIcons
 import io.github.arkmind.seedy.ui.theme.SText
 import io.github.arkmind.seedy.ui.theme.SeedyColors
 
-/** The phone's four places. Requests only when the server offers requests (Seerr, or music and book requests). */
+/**
+ * The phone's four places. Watchlist on a Seedy that keeps watchlists (Favorites then open from the account menu),
+ * Favorites otherwise; Requests only when the server offers requests (Seerr, or music and book requests).
+ */
 enum class Tab(val label: String, val icon: IconDef) {
     Home("Home", WebIcons.Home),
     Libraries("Libraries", AppIcons.Libraries),
+    Watchlist("Watchlist", WebIcons.Bookmark),
     Favorites("Favorites", WebIcons.Heart),
     Requests("Requests", AppIcons.Requests),
 }
+
+/** The tabs this server and person get. */
+fun phoneTabs(watchlist: Boolean, requests: Boolean): List<Tab> =
+    Tab.entries.filter { it != (if (watchlist) Tab.Favorites else Tab.Watchlist) && (requests || it != Tab.Requests) }
 
 /** How much of the bottom the tab bar (and the mini player over it, while one shows) covers, for lists that scroll under it. */
 @Composable

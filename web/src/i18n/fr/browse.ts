@@ -492,7 +492,21 @@ const fr: Record<string, string> = {
   "In favorites. Remove from favorites": "Dans les favoris. Retirer des favoris",
   "{name}, watched": "{name}, vue",
   "Next episode, {name}, arrives {date}": "Prochain épisode, {name}, le {date}",
-  "Next episode arrives {date}": "Prochain épisode le {date}"
+  "Next episode arrives {date}": "Prochain épisode le {date}",
+  // Watchlist
+  "Watchlist": "Ma liste",
+  "Watchlist types": "Types dans ma liste",
+  "Not on the server yet": "Pas encore sur le serveur",
+  "Show the whole watchlist": "Afficher toute ma liste",
+  "Your watchlist is empty": "Votre liste est vide",
+  "Tap the bookmark on any movie or show to save it for later. It leaves once you’ve watched it.": "Touchez le signet d’un film ou d’une série pour le garder pour plus tard. Il s’en va une fois vu.",
+  "Added {name} to your watchlist": "{name} ajouté à ma liste",
+  "Removed {name} from your watchlist": "{name} retiré de ma liste",
+  "On your watchlist. Remove from watchlist": "Dans ma liste. Retirer de ma liste",
+  "Add to watchlist": "Ajouter à ma liste",
+  "Remove from watchlist": "Retirer de ma liste",
+  "Add {title} to watchlist": "Ajouter {title} à ma liste",
+  "Remove {title} from watchlist": "Retirer {title} de ma liste"
 };
 
 export default fr;

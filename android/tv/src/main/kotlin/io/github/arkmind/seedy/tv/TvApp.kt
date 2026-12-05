@@ -37,6 +37,7 @@ import io.github.arkmind.seedy.core.session.SessionState
 import io.github.arkmind.seedy.core.session.UserSession
 import io.github.arkmind.seedy.tv.details.TvDetailsRoute
 import io.github.arkmind.seedy.tv.favorites.TvFavoritesPlace
+import io.github.arkmind.seedy.tv.watchlist.TvWatchlistPlace
 import io.github.arkmind.seedy.tv.library.TvLibraryRoute
 import io.github.arkmind.seedy.tv.livetv.TvLiveTvPlace
 import io.github.arkmind.seedy.tv.nav.LocalTvNav
@@ -49,6 +50,7 @@ import io.github.arkmind.seedy.tv.requests.TvSeerrTitleRoute
 import io.github.arkmind.seedy.tv.search.TvSearchPlace
 import io.github.arkmind.seedy.tv.settings.TvSettingsRoute
 import io.github.arkmind.seedy.tv.shell.tvPlaces
+import io.github.arkmind.seedy.tv.shell.tvQuietPlaces
 import io.github.arkmind.seedy.ui.theme.LocalCore
 import io.github.arkmind.seedy.ui.theme.LocalSession
 import io.github.arkmind.seedy.ui.theme.SessionTheme
@@ -219,7 +221,8 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
     val scope = rememberCoroutineScope()
     val images = remember(session) { Images(session.api) }
     val viewer = rememberViewer(session, images)
-    val places = tvPlaces(viewer.requests)
+    val places = tvPlaces(viewer.watchlist, viewer.requests)
+    val quiet = tvQuietPlaces(viewer.watchlist)
     var place by rememberSaveable { mutableStateOf(TvPlace.Home) }
     val stack = remember(session) { mutableStateListOf<Any>(PlacesKey) }
     val nav = remember(stack) { TvNav(stack) }
@@ -291,12 +294,14 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
                                     TvPlace.Movies -> LibraryPlace(home, CollectionType.MOVIES)
                                     TvPlace.Shows -> LibraryPlace(home, CollectionType.TVSHOWS)
                                     TvPlace.LiveTv -> TvLiveTvPlace()
+                                    TvPlace.Watchlist -> TvWatchlistPlace()
                                     TvPlace.Favorites -> TvFavoritesPlace()
                                     TvPlace.Requests -> TvRequestsPlace(onSearch = { place = TvPlace.Search })
                                 }
                             }
                             TvRail(
                                 places = places,
+                                quiet = quiet,
                                 current = place,
                                 onPlace = { place = it },
                                 onProfile = { scope.launch { core.sessions.switchProfile() } },

@@ -224,7 +224,7 @@ class WrappedShots {
                 CompositionLocalProvider(LocalViewer provides Viewer(name = "Arky")) {
                     Box(Modifier.fillMaxSize()) {
                         HomeScreen(state, AccountActions({}, {}), onOpen = {}, onPlay = {}, onSearch = {}, onSeeAll = {}, bottomPadding = tabBarHeight())
-                        TabBar(Tab.entries, Tab.Home, {}, Modifier.align(Alignment.BottomCenter))
+                        TabBar(BoardTabs, Tab.Home, {}, Modifier.align(Alignment.BottomCenter))
                     }
                 }
             }

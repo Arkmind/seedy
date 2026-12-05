@@ -24,6 +24,8 @@ import './browse.css';
 import { formatNumber, t } from '../../lib/i18n';
 import { offerPush } from '../../lib/push';
 import { RequestSeasonsDialog } from './request-seasons';
+import { ToggleButton } from '../../ui/controls';
+import { canWatchlist, toggleWatchlist, useOnWatchlist } from '../../lib/watchlist';
 
 /* ───────── Item helpers ───────── */
 
@@ -80,6 +82,15 @@ export function isNewEpisode(ep: BaseItem): boolean {
 }
 
 /* ───────── Watched / favourite toggles (optimistic) ───────── */
+
+/* The watchlist bookmark of a movie or show (details pages, the home hero); nothing on other items, nor on a plugin
+   without watchlists. */
+export function WatchlistToggle({ item, size }: { item: BaseItem; size?: 'md' }) {
+  const on = useOnWatchlist(item);
+  const supported = !!useStore(meStore).watchlist;
+  if (!supported || !canWatchlist(item)) return null;
+  return <ToggleButton icon="bookmark" size={size} on={on} onLabel="On your watchlist. Remove from watchlist" offLabel="Add to watchlist" onClick={() => void toggleWatchlist(item, !on)} />;
+}
 
 export async function toggleFavorite(item: BaseItem, apply: (next: BaseItem) => void) {
   const on = !item.UserData?.IsFavorite;

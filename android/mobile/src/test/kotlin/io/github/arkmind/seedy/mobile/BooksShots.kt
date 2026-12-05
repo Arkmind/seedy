@@ -57,7 +57,7 @@ class BooksShots {
                                 MiniBar(BooksSamples.playing, BooksSamples.playingTime, MiniBarActions(), Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
                             }
                         }
-                        if (tab != null) TabBar(Tab.entries, tab, {})
+                        if (tab != null) TabBar(BoardTabs, tab, {})
                     }
                 }
             }

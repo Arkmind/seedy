@@ -77,7 +77,7 @@ class SettingsShots {
     fun settings() = shot("AndroidSettings") {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f)) { SettingsHomeScreen(SettingsSamples.state, "1.0", actions, nav, requests = true) }
-            TabBar(Tab.entries, Tab.Home, {})
+            TabBar(BoardTabs, Tab.Home, {})
         }
     }
 

@@ -49,7 +49,7 @@ class HomeShots {
                 CompositionLocalProvider(LocalViewer provides Viewer(name = "Arky")) {
                 Box(Modifier.fillMaxSize()) {
                     HomeScreen(state, AccountActions({}, {}), onOpen = {}, onPlay = {}, onSearch = {}, onSeeAll = {}, bottomPadding = tabBarHeight())
-                    TabBar(Tab.entries, Tab.Home, {}, Modifier.align(Alignment.BottomCenter))
+                    TabBar(BoardTabs, Tab.Home, {}, Modifier.align(Alignment.BottomCenter))
                 }
                 }
             }
@@ -75,7 +75,7 @@ class HomeShots {
                     LaunchedEffect(Unit) { pull.snapTo(1f) }
                     Box(Modifier.fillMaxSize()) {
                         HomeScreen(state, AccountActions({}, {}), onOpen = {}, onPlay = {}, onSearch = {}, onSeeAll = {}, bottomPadding = tabBarHeight(), onRefresh = {}, pull = pull)
-                        TabBar(Tab.entries, Tab.Home, {}, Modifier.align(Alignment.BottomCenter))
+                        TabBar(BoardTabs, Tab.Home, {}, Modifier.align(Alignment.BottomCenter))
                     }
                 }
             }

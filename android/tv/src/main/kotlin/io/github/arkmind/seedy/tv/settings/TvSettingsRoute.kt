@@ -16,6 +16,7 @@ import io.github.arkmind.seedy.tv.nav.TvRoute
 import io.github.arkmind.seedy.tv.shell.TvPlace
 import io.github.arkmind.seedy.tv.shell.TvRail
 import io.github.arkmind.seedy.tv.shell.tvPlaces
+import io.github.arkmind.seedy.tv.shell.tvQuietPlaces
 import io.github.arkmind.seedy.ui.components.LocalOverlayHost
 import io.github.arkmind.seedy.ui.components.OverlayHost
 import io.github.arkmind.seedy.ui.theme.LocalCore
@@ -31,7 +32,8 @@ fun TvSettingsRoute(appVersion: String, onPlace: (TvPlace) -> Unit = {}) {
     val vm = viewModel { SettingsViewModel(core, session) }
     val state by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.load("profile", "homescreen", "playback", "subtitles", "wrapped") }
-    val places = tvPlaces(LocalViewer.current.requests)
+    val viewer = LocalViewer.current
+    val places = tvPlaces(viewer.watchlist, viewer.requests)
     // The page's panels (Ask “Are you still watching?”) are drawn over the rail too.
     val overlay = remember { OverlayHost() }
     Box(Modifier.fillMaxSize()) {
@@ -39,7 +41,7 @@ fun TvSettingsRoute(appVersion: String, onPlace: (TvPlace) -> Unit = {}) {
             TvSettingsScreen(state, vm, appVersion, onLeave = nav::back, onWrapped = { state.wrappedYears.firstOrNull()?.let { nav.go(TvRoute.Wrapped(it)) } })
         }
         // The rail's places are the shell's: picking one leaves Settings for it.
-        TvRail(places, current = null, onPlace = onPlace, onProfile = vm::switchProfile, onSettings = {}, settingsCurrent = true) // no-op: already on Settings
+        TvRail(places, quiet = tvQuietPlaces(viewer.watchlist), current = null, onPlace = onPlace, onProfile = vm::switchProfile, onSettings = {}, settingsCurrent = true) // no-op: already on Settings
         overlay.content?.invoke()
     }
 }

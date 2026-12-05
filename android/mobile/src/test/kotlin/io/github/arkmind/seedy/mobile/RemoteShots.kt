@@ -72,7 +72,7 @@ class RemoteShots {
                 CompositionLocalProvider(LocalViewer provides Viewer(name = "Arky")) {
                     Box(Modifier.fillMaxSize()) {
                         HomeScreen(home, AccountActions({}, {}), onOpen = {}, onPlay = {}, onSearch = {}, onSeeAll = {}, bottomPadding = tabBarHeight(), onCast = {})
-                        TabBar(Tab.entries, Tab.Home, {}, Modifier.align(Alignment.BottomCenter))
+                        TabBar(BoardTabs, Tab.Home, {}, Modifier.align(Alignment.BottomCenter))
                         PickerSheet(
                             screens = listOf(tv, mac), closed = listOf(bedroom), picked = setOf("tv", "mac"), sync = false,
                             onToggle = {}, onSync = {}, onControl = {}, onDismiss = {}, now = 0, still = true,

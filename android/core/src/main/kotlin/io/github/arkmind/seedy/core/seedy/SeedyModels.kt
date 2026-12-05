@@ -34,6 +34,8 @@ data class SeedyMe(
     val historyEnabled: Boolean = false,
     val homeRows: List<HomeRowSetting> = emptyList(),
     val pluginVersion: String = "",
+    /** The plugin keeps watchlists (/Seedy/Me/Watchlist); older plugins leave it out. */
+    val watchlist: Boolean = false,
 )
 
 @Serializable

@@ -100,7 +100,7 @@ import org.jellyfin.sdk.model.api.BaseItemKind
 private val CastIcon = io.github.arkmind.seedy.ui.icons.IconDef(2f, "M3 8V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6", "M3 12a8 8 0 0 1 8 8", "M3 16a4 4 0 0 1 4 4", "M3 20h.01")
 
 /** What the header's account menu offers. */
-data class AccountActions(val onSwitchProfile: () -> Unit, val onSignOut: () -> Unit, val onSettings: () -> Unit = {})
+data class AccountActions(val onSwitchProfile: () -> Unit, val onSignOut: () -> Unit, val onSettings: () -> Unit = {}, val onFavorites: (() -> Unit)? = null)
 
 /** Board "Android · Home": the featured hero (swipe for the next title), then the home rows. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -245,6 +245,14 @@ private fun AccountButton(account: AccountActions) {
             ProfileSquare(viewer.name, viewer.imageUrl, 0, size = 34.dp, radius = 17.dp, letterSize = 14.sp)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = SeedyColors.Row, shape = RoundedCornerShape(12.dp)) {
+            // The Watchlist took Favorites' tab: they open from here.
+            account.onFavorites?.let { favorites ->
+                DropdownMenuItem(
+                    text = { SText(t("Favorites"), size = 14.sp, weight = 700) },
+                    leadingIcon = { SIcon(WebIcons.Heart, size = 18.dp, color = SeedyColors.Text2) },
+                    onClick = { open = false; favorites() },
+                )
+            }
             DropdownMenuItem(
                 text = { SText(t("Switch profile"), size = 14.sp, weight = 700) },
                 leadingIcon = { SIcon(WebIcons.Users, size = 18.dp, color = SeedyColors.Text2) },

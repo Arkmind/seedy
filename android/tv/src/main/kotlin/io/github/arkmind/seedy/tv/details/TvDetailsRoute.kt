@@ -32,6 +32,8 @@ fun TvDetailsRoute(id: UUID) {
     val images = LocalViewer.current.images
     val vm = viewModel(key = "details:$id") { DetailsViewModel(session, id) }
     val state by vm.state.collectAsStateWithLifecycle()
+    val watchlist = session.watchlist
+    val keys = watchlist?.keys?.collectAsStateWithLifecycle()
     // Back from the player: progress and watched marks may have changed.
     LaunchedEffect(Unit) { vm.refresh() }
     var ask by rememberSaveable { mutableStateOf<List<Int>?>(null) }
@@ -55,6 +57,8 @@ fun TvDetailsRoute(id: UUID) {
                 },
                 onPlayed = vm::togglePlayed,
                 onFavorite = vm::toggleFavorite,
+                onWatchlist = watchlist?.let { list -> { state.item?.let { list.set(it, !list.has(it)) } } },
+                watchlisted = state.item?.let { keys?.value?.has(it) } == true,
                 onShuffle = { vm.shuffle(nav::play) },
                 onSeason = vm::selectSeason,
                 onRequest = { ask = it },

@@ -21,7 +21,7 @@ import { MenuButton, MenuItem, toast } from '../../ui/overlay';
 import { Row } from '../../ui/Row';
 import {
   episodeLabel, groupUpcoming, join, Lazy, NextUpCard, resolvePlayable, ResumeCard, RowSkeleton, seasonsLabel, tileView, toggleFavorite,
-  togglePlayed, typeLabel, useRequests, watchChanged, yearOf
+  togglePlayed, typeLabel, useRequests, watchChanged, WatchlistToggle, yearOf
 } from './parts';
 import { TrailerLayer, useHeroTrailer } from './trailer';
 import { ArrivedNotice } from '../me/arrivals';
@@ -306,6 +306,7 @@ function Featured({ onState }: { onState: (s: 'loading' | 'shown' | 'none') => v
             <button type="button" class="btn btn-square" aria-label={t('More information')} onClick={more}>
               <Icon name="info" size={22} />
             </button>
+            <WatchlistToggle item={item} />
             <ToggleButton
               icon="check"
               on={!!item.UserData?.Played}

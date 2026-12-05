@@ -15,6 +15,8 @@ const state: {
   accounts: Json[];
   profiles: Json[];
   requested: Set<number>;
+  /* Watchlist entries, newest last: a library item id, or a DISCOVER title. */
+  watchlist: { key: string; itemId?: string; title?: Json; addedAt: string }[];
 } = {
   prefs: {
     playback: { skipIntro: 'button', skipRecap: 'button', skipCredits: 'button', autoPlayNext: true, upNextSeconds: 15, moviePicksSeconds: 15, seekBackSeconds: 10, seekForwardSeconds: 30, pauseScreenSeconds: 10, maxQuality: 'auto' },
@@ -49,7 +51,8 @@ const state: {
   hidden: new Set(),
   accounts: [],
   profiles: [],
-  requested: new Set()
+  requested: new Set(),
+  watchlist: []
 };
 
 const DISCOVER = [
@@ -111,7 +114,8 @@ async function handle(req: IncomingMessage, res: ServerResponse, path: string, q
         requestInSearch: c.requests.showRequestInSearch, canRequest: true, allow4k: c.requests.allow4k, seerrUrl: c.requests.url
       },
       historyEnabled: true,
-      pluginVersion: '0.1.0'
+      pluginVersion: '0.1.0',
+      watchlist: true
     }), true;
   }
   if (path === '/Seedy/Me/Prefs' && m === 'POST') {
@@ -120,6 +124,34 @@ async function handle(req: IncomingMessage, res: ServerResponse, path: string, q
     return send(res, 200, state.prefs), true;
   }
   if (path === '/Seedy/Me/RowOrder' && m === 'DELETE') return send(res, 204), true;
+
+  if (path === '/Seedy/Me/Watchlist/Keys') {
+    return send(res, 200, {
+      itemIds: state.watchlist.filter((e) => e.itemId).map((e) => e.itemId),
+      titles: state.watchlist.filter((e) => e.title).map((e) => `${e.title.mediaType}:${e.title.tmdbId}`)
+    }), true;
+  }
+  if (path === '/Seedy/Me/Watchlist') {
+    const ids = state.watchlist.filter((e) => e.itemId).map((e) => e.itemId);
+    const items = ids.length ? ((await jf(req, `/Items?userId=${uid}&Ids=${ids.join(',')}&fields=${FIELDS}`)).Items as Json[]) : [];
+    const list = [...state.watchlist].reverse().map((e) => ({ key: e.key, addedAt: e.addedAt, item: items.find((i) => i.Id === e.itemId), title: e.title && withReq(e.title) }))
+      .filter((e) => e.item || e.title);
+    return send(res, 200, { items: list }), true;
+  }
+  const wlItem = path.match(/^\/Seedy\/Me\/Watchlist\/Items\/([^/]+)$/);
+  if (wlItem) {
+    state.watchlist = state.watchlist.filter((e) => e.itemId !== wlItem[1]);
+    if (m === 'POST') state.watchlist.push({ key: wlItem[1], itemId: wlItem[1], addedAt: new Date().toISOString() });
+    return m === 'POST' ? send(res, 200, { key: wlItem[1] }) : send(res, 204), true;
+  }
+  const wlTitle = path.match(/^\/Seedy\/Me\/Watchlist\/Titles\/(movie|tv)\/(\d+)$/);
+  if (wlTitle) {
+    const key = `${wlTitle[1]}:${wlTitle[2]}`;
+    state.watchlist = state.watchlist.filter((e) => e.key !== key);
+    const title = DISCOVER.find((d) => d.mediaType === wlTitle[1] && d.tmdbId === Number(wlTitle[2]));
+    if (m === 'POST' && title) state.watchlist.push({ key, title, addedAt: new Date().toISOString() });
+    return m === 'POST' ? send(res, 200, { key }) : send(res, 204), true;
+  }
 
   if (path === '/Seedy/Home') {
     const views = (await jf(req, `/UserViews?userId=${uid}`)).Items as Json[];

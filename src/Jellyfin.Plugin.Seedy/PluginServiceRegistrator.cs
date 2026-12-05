@@ -26,6 +26,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<Wrapped>();
         serviceCollection.AddSingleton<HistoryBackfill>();
         serviceCollection.AddSingleton<ContinueWatching>();
+        serviceCollection.AddSingleton<WatchlistService>();
         serviceCollection.AddSingleton<DeviceTracker>();
         serviceCollection.AddSingleton<ClientDecoding>();
         serviceCollection.AddSingleton<LoadedRanges>();
@@ -47,6 +48,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddHostedService<Services.Media.MediaSyncService>();
         serviceCollection.AddHostedService(sp => sp.GetRequiredService<PlaybackRecorder>());
         serviceCollection.AddHostedService(sp => sp.GetRequiredService<ContinueWatching>());
+        serviceCollection.AddHostedService(sp => sp.GetRequiredService<WatchlistService>());
         serviceCollection.AddHostedService(sp => sp.GetRequiredService<DeviceTracker>());
         serviceCollection.AddHostedService(sp => sp.GetRequiredService<LoadedRanges>());
         serviceCollection.AddHostedService(sp => sp.GetRequiredService<RequestAlerts>());
