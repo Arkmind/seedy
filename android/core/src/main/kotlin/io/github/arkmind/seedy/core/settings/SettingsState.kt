@@ -209,6 +209,7 @@ data class SettingsState(
             const val OpensOn = "home.opensOn"
             const val NextUpDays = "home.nextUpDays"
             const val Rewatching = "home.rewatching"
+            const val CombineNextUp = "home.combineNextUp"
             const val EpisodeImages = "home.episodeImages"
             const val StillWatching = "playback.stillWatching"
         }

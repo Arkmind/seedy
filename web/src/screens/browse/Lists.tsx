@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect } from 'preact/hooks';
-import { getItems, getLatest, getResume, getSimilar, getUpcomingEpisodes } from '../../api/jellyfin';
+import { getItems, getLatest, getResume, getSimilar, getUpcomingEpisodes, getWatching, inProgress } from '../../api/jellyfin';
 import { tmdbImage } from '../../api/images';
 import { seerrDiscover, seerrUpcoming } from '../../api/seedy';
 import type { BaseItem } from '../../api/types';
@@ -80,13 +80,16 @@ const countOf = (data?: unknown[]) => (data ? plural(data.length, 'title') : und
 
 /* ───────── Continue watching / Next up ───────── */
 
+/* ?next=1: Home's row has Next up mixed in (Settings · Home screen), so this list does too. */
 function ContinueList() {
+  const loc = useLocation();
+  const withNextUp = loc.query.get('next') === '1';
   const changed = useStore(watchChanged);
-  const state = useAsync(() => getResume(100).then((r) => r.Items), [changed]);
+  const state = useAsync(() => (withNextUp ? getWatching(100) : getResume(100)).then((r) => r.Items), [changed, withNextUp]);
   return (
     <ListFrame title={t('Continue watching')} count={countOf(state.data)}>
       <Body state={state} empty={<EmptyState icon="clock" title={t('Nothing in progress')} text={t('Titles you start will wait for you here.')} />}>
-        {(items) => <ItemGrid items={items} render={(it) => <ResumeCard item={it} origin="continue" />} />}
+        {(items) => <ItemGrid items={items} render={(it) => (inProgress(it) ? <ResumeCard item={it} origin="continue" /> : <NextUpCard item={it} origin="continue" />)} />}
       </Body>
     </ListFrame>
   );

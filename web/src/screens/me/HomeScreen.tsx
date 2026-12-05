@@ -115,6 +115,9 @@ function RowsSection() {
   });
 
   const hiddenCount = (prefs.hiddenRows?.length ?? 0) + (prefs.hiddenSeeds?.length ?? 0);
+  // Next up shown in Continue watching: its place in this list doesn't count.
+  const combined = readCustom(CUSTOM.combineNextUp, prefs);
+  const helpFor = (kind: RowKind) => (kind === 'nextup' && combined ? 'Shown in Continue watching' : ROW_INFO[kind]?.help ?? '');
 
   return (
     <section aria-labelledby="rows-h" class="me-section is-gap-14">
@@ -164,7 +167,7 @@ function RowsSection() {
                       </button>
                     )}
                   </span>
-                  <span class="rows-help">{t(info.help)}</span>
+                  <span class="rows-help">{t(helpFor(r.kind))}</span>
                 </span>
                 {info.count && (
                   <Stepper
@@ -189,7 +192,7 @@ function RowsSection() {
               <span class="rows-grip"><GripIcon /></span>
               <span class="rows-text">
                 <span class="rows-name">{t(ROW_INFO[sort.drag.id as RowKind]?.name ?? '')}</span>
-                <span class="rows-help">{t(ROW_INFO[sort.drag.id as RowKind]?.help ?? '')}</span>
+                <span class="rows-help">{t(helpFor(sort.drag.id as RowKind))}</span>
               </span>
             </div>
           )}
@@ -407,11 +410,15 @@ function LibrariesSection() {
 /* ── Next up and Continue watching ── */
 
 function NextUpSection() {
+  const combine = useCustom(CUSTOM.combineNextUp);
   const days = useCustom(CUSTOM.nextUpDays);
   const rewatching = useCustom(CUSTOM.rewatching);
   const episodeImages = useCustom(CUSTOM.episodeImages);
   return (
     <MeSection id="nextup" title={t('Next up and Continue watching')}>
+      <MeRow name={t('Show Next up in Continue watching')} help={t('One row, what you watched last first')}>
+        <Switch label={t('Show Next up in Continue watching')} checked={combine} onChange={(v) => saveCustom({ [CUSTOM.combineNextUp]: v })} />
+      </MeRow>
       <MeRow name={t('Drop a show from Next up after')} help={t('Days since you last watched it')}>
         <NumField value={days} min={0} max={3650} width={52} suffix={t('days')} ariaLabel={t('Drop a show from Next up after, in days')}
           onChange={(v) => saveCustom({ [CUSTOM.nextUpDays]: v }, 400)} />

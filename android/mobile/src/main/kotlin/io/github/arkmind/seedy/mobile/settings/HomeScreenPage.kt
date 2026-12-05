@@ -97,6 +97,11 @@ fun HomeScreenPage(state: SettingsState, actions: SettingsActions, nav: Settings
         Section(t("Next up and Continue watching")) {
             if (state.seedy) {
                 row {
+                    SwitchRow(t("Show Next up in Continue watching"), t("One row, what you watched last first"), state.customBool(Keys.CombineNextUp, false)) {
+                        actions.setCustom(Keys.CombineNextUp, JsonPrimitive(it))
+                    }
+                }
+                row {
                     val days = state.customInt(Keys.NextUpDays, 365)
                     val options = (NextUpDays + days).distinct().sortedWith(compareBy { if (it == 0) Int.MAX_VALUE else it }).map { Choice(it, daysLabel(it)) }
                     PickRow(t("Drop a show from Next up after"), t("Days since you last watched it"), daysLabel(days)) {

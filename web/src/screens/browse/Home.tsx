@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
-  getItems, getLatest, getNextUp, getResume, getSimilar, getUpcomingEpisodes, CARD_FIELDS
+  getItems, getLatest, getNextUp, getResume, getSimilar, getUpcomingEpisodes, getWatching, inProgress, CARD_FIELDS
 } from '../../api/jellyfin';
 import {
   getFeatured, getHome, getTop10, seerrDiscover, seerrUpcoming, type FeaturedEntry, type HomeRow
@@ -76,8 +76,11 @@ export function Home() {
     if (r.kind === 'upcomingMovies' && !me.requests.upcomingMovies) return false;
     return true;
   });
+  // Settings · Home screen › Show Next up in Continue watching: one row, when Next up is on at all.
+  const combine = readCustom(CUSTOM.combineNextUp, prefs);
+  const withNextUp = combine && visible.some((r) => r.kind === 'nextup');
   const featured = visible.find((r) => r.kind === 'featured');
-  const rest = visible.filter((r) => r.kind !== 'featured');
+  const rest = visible.filter((r) => r.kind !== 'featured' && !(withNextUp && r.kind === 'nextup'));
   const overlay = rows === null || (!!featured && heroState !== 'none');
 
   // Through the shared prefs queue, so two quick hides reach the server in order (and the second keeps the first).
@@ -100,12 +103,12 @@ export function Home() {
         {rows === null && (
           <>
             <RowSkeleton title={t('Continue watching')} width={340} />
-            <RowSkeleton title={t('Next up')} width={340} />
+            {!combine && <RowSkeleton title={t('Next up')} width={340} />}
           </>
         )}
         {rest.map((row, i) => (
           <Lazy key={row.id} eager={i < EAGER_ROWS} placeholder={<RowSkeleton title={placeholderTitle(row)} width={row.kind === 'discover' || row.kind.startsWith('upcoming') ? 180 : 300} />}>
-            {() => <HomeRowView row={row} onHideRow={hideRow} onHideSeed={hideSeed} />}
+            {() => <HomeRowView row={row} withNextUp={withNextUp} onHideRow={hideRow} onHideSeed={hideSeed} />}
           </Lazy>
         ))}
       </main>
@@ -133,9 +136,9 @@ const DEFAULT_TITLES: Partial<Record<HomeRow['kind'], string>> = {
   collections: 'Collection'
 };
 
-function HomeRowView({ row, onHideRow, onHideSeed }: { row: HomeRow; onHideRow: (r: HomeRow) => void; onHideSeed: (r: HomeRow) => void }) {
+function HomeRowView({ row, withNextUp, onHideRow, onHideSeed }: { row: HomeRow; withNextUp: boolean; onHideRow: (r: HomeRow) => void; onHideSeed: (r: HomeRow) => void }) {
   switch (row.kind) {
-    case 'continue': return <ContinueRow row={row} />;
+    case 'continue': return <ContinueRow row={row} withNextUp={withNextUp} />;
     case 'nextup': return <NextUpRow row={row} />;
     case 'top10': return <Top10Row row={row} />;
     case 'because': return <BecauseRow row={row} onHideRow={onHideRow} onHideSeed={onHideSeed} />;
@@ -354,15 +357,20 @@ function useRowData<T>(fn: () => Promise<T[]>, deps: unknown[] = []) {
   return { items: data ?? [], pending: loading && !data, failed: !!error };
 }
 
-function ContinueRow({ row }: { row: HomeRow }) {
+/* With Next up mixed in, the titles in progress keep their card (and its menu) and the next episodes theirs. */
+function ContinueRow({ row, withNextUp }: { row: HomeRow; withNextUp: boolean }) {
   const title = row.title ?? t('Continue watching');
   const changed = useStore(watchChanged);
-  const { items, pending } = useRowData(() => getResume(16).then((r) => r.Items), [changed]);
+  const { items, pending } = useRowData(() => (withNextUp ? getWatching(16) : getResume(16)).then((r) => r.Items), [changed, withNextUp]);
   if (pending) return <RowSkeleton title={title} width={340} />;
   if (!items.length) return null;
   return (
-    <Row title={title} seeAll="/list/continue" label={title}>
-      {items.map((it) => <Slot key={it.Id} id={it.Id} kind={row.kind}><ResumeCard item={it} width={340} origin={row.kind} /></Slot>)}
+    <Row title={title} seeAll={withNextUp ? '/list/continue?next=1' : '/list/continue'} label={title}>
+      {items.map((it) => (
+        <Slot key={it.Id} id={inProgress(it) ? it.Id : it.SeriesId ?? it.Id} kind={row.kind}>
+          {inProgress(it) ? <ResumeCard item={it} width={340} origin={row.kind} /> : <NextUpCard item={it} width={340} origin={row.kind} />}
+        </Slot>
+      ))}
     </Row>
   );
 }

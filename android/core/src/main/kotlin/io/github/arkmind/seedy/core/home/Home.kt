@@ -10,6 +10,7 @@ import io.github.arkmind.seedy.core.seedy.FeaturedEntry
 import io.github.arkmind.seedy.core.seedy.HomeRow
 import io.github.arkmind.seedy.core.seedy.Top10Entry
 import io.github.arkmind.seedy.core.session.UserSession
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -35,6 +36,10 @@ class Home(private val session: UserSession) {
     private val api get() = session.api
     private val userId: UUID get() = session.userId
 
+    /** Settings · Home screen › Show Next up in Continue watching, as [rows] last found it: Continue watching mixes in Next up. */
+    @Volatile
+    private var withNextUp = false
+
     suspend fun libraries(): List<BaseItemDto> = io {
         api.userViewApi.getUserViews(userId = userId).content.items
     }
@@ -45,7 +50,7 @@ class Home(private val session: UserSession) {
         val rows = fromSeedy ?: defaultRows(libraries)
         val me = session.seedy
         val excludes = session.user.configuration?.latestItemsExcludes.orEmpty().map { it.toString() }
-        rows.filter { r ->
+        val visible = rows.filter { r ->
             when {
                 r.kind == "latest" && r.libraryId != null && r.libraryId in excludes -> false
                 me != null && r.id in me.prefs.hiddenRows -> false
@@ -55,6 +60,10 @@ class Home(private val session: UserSession) {
                 else -> r.kind in Supported
             }
         }
+        // One row, when Next up is on at all.
+        val combine = (me?.prefs?.custom?.get(CombineNextUp) as? JsonPrimitive)?.booleanOrNull == true
+        withNextUp = combine && visible.any { it.kind == "nextup" }
+        if (withNextUp) visible.filter { it.kind != "nextup" } else visible
     }
 
     /** The hero's titles: Seedy's picks, or the newest titles with backdrops. */
@@ -82,7 +91,7 @@ class Home(private val session: UserSession) {
     /** A row's titles (empty rows are hidden by the screens). */
     suspend fun items(row: HomeRow, libraries: List<BaseItemDto>): List<BaseItemDto> = io {
         when (row.kind) {
-            "continue" -> session.continueWatching(limit = 16, fields = CardFields)
+            "continue" -> if (withNextUp) watching(limit = 16) else session.continueWatching(limit = 16, fields = CardFields)
             "nextup" -> nextUp(limit = 16)
             "because" -> uuidOf(row.seedId)?.let { seed ->
                 api.libraryApi.getSimilarItems(itemId = seed, userId = userId, limit = 16, fields = CardFields).content.items
@@ -125,6 +134,19 @@ class Home(private val session: UserSession) {
         }
     }
 
+    /**
+     * Continue watching with Next up mixed in, the title watched last first. A plugin from before that list gives
+     * Continue watching, then the next episodes of the other shows.
+     */
+    private suspend fun watching(limit: Int): List<BaseItemDto> {
+        session.seedyApi?.let { s ->
+            runCatching { s.watching(limit, CardFields + ItemFields.DATE_LAST_MEDIA_ADDED) }.getOrNull()?.let { return it }
+        }
+        val resume = session.continueWatching(limit = limit, fields = CardFields)
+        val shows = resume.mapNotNull { it.seriesId }.toSet()
+        return (resume + nextUp(limit).filter { it.seriesId !in shows }).take(limit)
+    }
+
     /** Next up, following Settings · Home screen: shows dropped after N days, rewatches included or not. */
     internal suspend fun nextUp(limit: Int, seriesId: UUID? = null): List<BaseItemDto> {
         val custom = session.seedy?.prefs?.custom.orEmpty()
@@ -145,6 +167,9 @@ class Home(private val session: UserSession) {
             }
 
     companion object {
+        /** prefs.custom key for Settings · Home screen › Show Next up in Continue watching. */
+        const val CombineNextUp = "home.combineNextUp"
+
         /** Row kinds the apps show (all of Seedy's). */
         val Supported = setOf(
             "featured", "continue", "nextup", "top10", "because", "genres", "mymedia", "latest", "collections", "upcomingShows",

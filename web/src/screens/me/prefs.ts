@@ -27,6 +27,8 @@ export const CUSTOM = {
   opensOn: 'home.opensOn',
   nextUpDays: 'home.nextUpDays',
   rewatching: 'home.rewatching',
+  /* Next up's titles in Continue watching, one row ordered by what was watched last (Settings · Home screen). */
+  combineNextUp: 'home.combineNextUp',
   episodeImages: 'home.episodeImages',
   dismissedArrivals: 'home.dismissedArrivals',
   dismissedMediaArrivals: 'home.dismissedMediaArrivals'
@@ -43,6 +45,7 @@ const CUSTOM_DEFAULTS = {
   [CUSTOM.opensOn]: {} as Record<string, string>,
   [CUSTOM.nextUpDays]: 365,
   [CUSTOM.rewatching]: false,
+  [CUSTOM.combineNextUp]: false,
   [CUSTOM.episodeImages]: true,
   [CUSTOM.dismissedArrivals]: [] as number[],
   [CUSTOM.dismissedMediaArrivals]: [] as string[]

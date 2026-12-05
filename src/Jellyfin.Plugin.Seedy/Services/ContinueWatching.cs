@@ -13,6 +13,7 @@ using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.MediaSegments;
 using MediaBrowser.Controller.Session;
+using MediaBrowser.Controller.TV;
 using MediaBrowser.Model.Dto;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.Querying;
@@ -41,6 +42,7 @@ public sealed class ContinueWatching : IHostedService
     private readonly IDtoService _dto;
     private readonly IMediaSegmentManager _segments;
     private readonly ISessionManager _sessions;
+    private readonly ITVSeriesManager _tv;
     private readonly ILogger<ContinueWatching> _logger;
 
     /// <summary>
@@ -51,14 +53,16 @@ public sealed class ContinueWatching : IHostedService
     /// <param name="dto">DTO service.</param>
     /// <param name="segments">Media segment manager.</param>
     /// <param name="sessions">Session manager.</param>
+    /// <param name="tv">TV series manager.</param>
     /// <param name="logger">Logger.</param>
-    public ContinueWatching(ILibraryManager library, IUserDataManager userData, IDtoService dto, IMediaSegmentManager segments, ISessionManager sessions, ILogger<ContinueWatching> logger)
+    public ContinueWatching(ILibraryManager library, IUserDataManager userData, IDtoService dto, IMediaSegmentManager segments, ISessionManager sessions, ITVSeriesManager tv, ILogger<ContinueWatching> logger)
     {
         _library = library;
         _userData = userData;
         _dto = dto;
         _segments = segments;
         _sessions = sessions;
+        _tv = tv;
         _logger = logger;
     }
 
@@ -142,6 +146,66 @@ public sealed class ContinueWatching : IHostedService
         }
 
         return picked;
+    }
+
+    /// <summary>
+    /// Continue watching with Next up mixed in (Settings · Home screen › Show Next up in Continue watching): each title
+    /// once, the one watched last first. A next episode counts from when its show was last played.
+    /// </summary>
+    /// <param name="user">The person.</param>
+    /// <param name="limit">How many to return.</param>
+    /// <param name="nextUpDays">Shows not played for this many days leave Next up (0: never).</param>
+    /// <param name="rewatching">Next up includes shows being watched again.</param>
+    /// <param name="options">Fields for the items.</param>
+    /// <returns>The titles.</returns>
+    public async Task<QueryResult<BaseItemDto>> WithNextUpListAsync(User user, int limit, int nextUpDays, bool rewatching, DtoOptions options)
+        => new(_dto.GetBaseItemDtos(await WithNextUpAsync(user, limit, nextUpDays, rewatching).ConfigureAwait(false), options, user));
+
+    private async Task<List<BaseItem>> WithNextUpAsync(User user, int limit, int nextUpDays, bool rewatching)
+    {
+        var resume = await ItemsAsync(user, Guid.Empty, limit).ConfigureAwait(false);
+        var resumeData = _userData.GetUserDataBatch(resume, user);
+        var entries = resume.Select(i => (Item: i, At: LastPlayed(resumeData, i))).ToList();
+
+        // As the apps ask Jellyfin for Next up: no episode in progress (those are in Continue watching).
+        var next = _tv.GetNextUp(
+            new NextUpQuery
+            {
+                User = user,
+                Limit = limit,
+                EnableResumable = false,
+                EnableRewatching = rewatching,
+                EnableTotalRecordCount = false,
+                NextUpDateCutoff = nextUpDays > 0 ? DateTime.UtcNow.AddDays(-nextUpDays) : DateTime.MinValue
+            },
+            new DtoOptions(false)).Items.OfType<Episode>();
+        var shows = resume.OfType<Episode>().Select(e => e.SeriesId).ToHashSet();
+        foreach (var ep in next)
+        {
+            if (shows.Add(ep.SeriesId))
+            {
+                entries.Add((ep, ShowLastPlayed(user, ep.SeriesId)));
+            }
+        }
+
+        // A stable sort: titles never played (a first episode) keep Next up's order, at the end.
+        return entries.OrderByDescending(e => e.At).Take(limit).Select(e => e.Item).ToList();
+    }
+
+    // When any episode of a show was last played.
+    private DateTime ShowLastPlayed(User user, Guid seriesId)
+    {
+        var last = _library.GetItemList(new InternalItemsQuery(user)
+        {
+            AncestorIds = [seriesId],
+            IncludeItemTypes = [BaseItemKind.Episode],
+            IsVirtualItem = false,
+            Recursive = true,
+            OrderBy = [(ItemSortBy.DatePlayed, SortOrder.Descending)],
+            Limit = 1,
+            DtoOptions = new DtoOptions(false)
+        });
+        return last.Count > 0 && _userData.GetUserData(user, last[0])?.LastPlayedDate is { } at ? at : DateTime.MinValue;
     }
 
     // The libraries the person shows in Continue watching: Jellyfin's resume list leaves out the ones they hid from
