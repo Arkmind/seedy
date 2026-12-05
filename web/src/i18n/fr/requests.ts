@@ -152,7 +152,14 @@ const fr: Record<string, string> = {
   'Seerr has more titles to look through.': 'Seerr a encore des titres à parcourir.',
   'Look further': 'Chercher plus loin',
   'By you': 'Par vous',
-  'By {name}': 'Par {name}'
+  'By {name}': 'Par {name}',
+
+  // Offered right after a request (lib/push.ts)
+  'Get a notification when it’s ready?': 'Être prévenu quand ce sera prêt ?',
+  'Even with Seedy closed. Your browser asks first.': 'Même Seedy fermé. Votre navigateur vous demandera d’abord.',
+  'Turn on': 'Activer',
+  'Notifications are on in this browser': 'Notifications activées dans ce navigateur',
+  'Couldn’t turn on notifications': 'Impossible d’activer les notifications'
 };
 
 export default fr;

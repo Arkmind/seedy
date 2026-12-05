@@ -17,6 +17,7 @@ import { SignIn } from './screens/SignIn';
 import { NotFound } from './screens/NotFound';
 import { Unreachable } from './screens/Unreachable';
 import { startReadyWatch } from './screens/requests/ready';
+import { listenForPush, syncPush } from './lib/push';
 import { MeduToastHost } from './ui/medu-toast';
 import { PartyHost } from './party/PartyHost';
 import { MeProfile } from './screens/me/Profile';
@@ -154,7 +155,8 @@ export function App() {
   const state = useStore(bootState);
   const loc = useLocation();
   const me = useStore(meStore);
-  useEffect(() => { if (state === 'ready') startReadyWatch(); }, [state]);
+  useEffect(() => { if (state === 'ready') { startReadyWatch(); syncPush(); } }, [state]);
+  useEffect(listenForPush, []);
 
   if (state === 'booting') return <div class="boot"><div class="spinner" /></div>;
   if (state === 'signedOut') return <><SignIn /><ToastHost /><PartyHost /></>;

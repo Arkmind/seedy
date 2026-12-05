@@ -19,6 +19,8 @@ make build       # full build: web app, plugin, package
 - **Text is translated.** Write UI text in English and wrap it: `t('Text')`, `tn(n, '{n} movie', '{n} movies')`, or
   `tx('Text with {part}', { part: <Element /> })` from `web/src/lib/i18n.ts`. The English text is the key; add the
   French to a file in `web/src/i18n/fr/`. Never call `t()` at module load (translate where text is rendered).
+  What the server writes itself (browser notifications) uses `Words.T()` with the same English keys; the build copies
+  the French dictionaries to `i18n/fr.json` for it (`web/vite/words.ts`).
   New languages: a folder `web/src/i18n/<code>/` plus an entry in `LANGS`.
 - **Dates and numbers** go through `web/src/lib/format.ts` and `formatNumber()`, so they follow the language.
 - **Jellyfin 12:** send `Accept: application/json` (PascalCase JSON); query-string auth is `ApiKey=`, once per URL.

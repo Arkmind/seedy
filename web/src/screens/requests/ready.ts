@@ -3,6 +3,7 @@ import { requestList, type SeerrRequest } from '../../api/seedy';
 import { currentUserId, meStore, viewsStore } from '../../lib/app-state';
 import { t } from '../../lib/i18n';
 import { navigate } from '../../lib/router';
+import { pushStore } from '../../lib/push';
 import { safeLocal, saveLocal } from '../../lib/store';
 import { seerrTarget } from '../../ui/cards';
 import { meduToast } from '../../ui/medu-toast';
@@ -71,6 +72,8 @@ async function look() {
   if (!fresh.length) return;
   fresh.forEach((r) => seen.add(r.requestId));
   saveSeen(seen);
+  // This browser shows the server's notification for it instead (Settings · Profile › Notifications in this browser).
+  if (pushStore.get() === 'on') return;
   // One at a time: the newest. The rest are on the My requests page.
   announce(fresh[0]);
 }

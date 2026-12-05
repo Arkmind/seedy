@@ -42,7 +42,8 @@ tries hard not to make your server convert anything it doesn't have to.
 - **Requests through Seerr** (Jellyseerr and Overseerr work too). Trending, popular and upcoming titles, your own
   requests with their download progress, and everyone's requests for the people allowed to approve them. Requests
   are made as the signed-in person, so their Seerr limits and auto-approval apply. The API key never leaves the
-  server.
+  server. When something you asked for is approved or arrives, your browser tells you, even with Seedy closed
+  (browsers allow this on an https address).
 - **Music and book requests**, straight to [Lidarr](https://lidarr.audio) for artists and albums, and to
   [Shelfarr](https://github.com/Pedro-Revez-Silva/shelfarr) or [Librarr](https://github.com/JeremiahM37/librarr) (or
   an app speaking Readarr's API) for ebooks, audiobooks and comics. New releases from artists you play, trending
