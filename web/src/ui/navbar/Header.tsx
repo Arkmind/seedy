@@ -17,12 +17,13 @@ import { CastTargets, useCastSessions } from '../cast-menu';
 import './navbar.css';
 import { t } from '../../lib/i18n';
 
-/* The navigation bar (Navigation bar board): brand; Home, Libraries and Favorites; a real search box in the
+/* The navigation bar (Navigation bar board): brand; Home, Libraries and Watchlist; a real search box in the
    middle; Requests, cast and the account menu on the right. Over the Home banner and a details hero it sits on the
    art with glass controls; elsewhere it uses the solid controls and a hairline under it. When the box no longer fits
    in the middle (under 1240 px) it becomes the phone's search button by cast, opening the full-screen search; the
    Search page keeps its box, on a row under the bar. On phones (as in the Android app): brand, then search, cast and
-   avatar on one row (the Search page adds its box under them), and a tab bar at the bottom. */
+   avatar on one row (the Search page adds its box under them), and a tab bar at the bottom. Favorites live in the
+   account menu (Watchlist took their place in the bar); a plugin without watchlists keeps them in the bar. */
 
 export function BrandMark({ size = 34 }: { size?: number }) {
   const b = useStore(brandingStore);
@@ -47,7 +48,7 @@ export function Brand({ small }: { small?: boolean }) {
   );
 }
 
-export type HeaderActive = 'home' | 'favorites' | 'history' | 'search' | 'settings' | 'requests' | { viewId: string } | { collectionType: string } | null;
+export type HeaderActive = 'home' | 'watchlist' | 'favorites' | 'history' | 'search' | 'settings' | 'requests' | { viewId: string } | { collectionType: string } | null;
 
 function useMedia(query: string): boolean {
   const [hit, setHit] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(query).matches);
@@ -111,7 +112,7 @@ export function Header({ variant = 'plain', active }: { variant?: 'overlay' | 'p
   const searchButton = compact && !pageMode;
   const placeholder = searchPlaceholder(useStore(viewsStore), active);
   // The bar re-measures on each render, so it follows what changes its width: Requests appearing, the brand's name.
-  useStore(meStore);
+  const watchlist = !!useStore(meStore).watchlist;
   useStore(brandingStore);
   useFitBar(ref, !phone, compact && pageMode);
   return (
@@ -135,7 +136,9 @@ export function Header({ variant = 'plain', active }: { variant?: 'overlay' | 'p
             <nav aria-label={t('Main')} class="nb-nav">
               <NavLink to="/" icon="home" label={t('Home')} current={active === 'home'} glass={glass} />
               <LibrariesButton active={active} glass={glass} />
-              <NavLink to="/favorites" icon="heart" label={t('Favorites')} current={active === 'favorites'} glass={glass} />
+              {watchlist
+                ? <NavLink to="/watchlist" icon="bookmark" label={t('Watchlist')} current={active === 'watchlist'} glass={glass} />
+                : <NavLink to="/favorites" icon="heart" label={t('Favorites')} current={active === 'favorites'} glass={glass} />}
             </nav>
             {!searchButton && <SearchBox glass={glass} pageMode={pageMode} placeholder={placeholder} />}
             <HeaderActions glass={glass} active={active} searchButton={searchButton} />
@@ -193,7 +196,7 @@ function HeaderActions({ glass, active, searchButton }: { glass?: boolean; activ
   );
 }
 
-/* ── Phone tab bar: Home, Libraries, Favorites, Requests ── */
+/* ── Phone tab bar: Home, Libraries, Watchlist, Requests ── */
 
 function TabBar({ active }: { active: HeaderActive }) {
   const me = useStore(meStore);
@@ -219,7 +222,9 @@ function TabBar({ active }: { active: HeaderActive }) {
         <button type="button" class="nb-tab" aria-haspopup="dialog" aria-expanded={libs ? 'true' : 'false'} aria-current={inLibrary ? 'page' : undefined} onClick={() => setLibs(true)}>
           {tab('grid', 'Libraries')}
         </button>
-        <Link to="/favorites" class="nb-tab" aria-current={active === 'favorites' ? 'page' : undefined}>{tab('heart', 'Favorites')}</Link>
+        {me.watchlist
+          ? <Link to="/watchlist" class="nb-tab" aria-current={active === 'watchlist' ? 'page' : undefined}>{tab('bookmark', 'Watchlist')}</Link>
+          : <Link to="/favorites" class="nb-tab" aria-current={active === 'favorites' ? 'page' : undefined}>{tab('heart', 'Favorites')}</Link>}
         {requests && <Link to={requests} class="nb-tab" aria-current={active === 'requests' ? 'page' : undefined}>{tab('request', 'Requests')}</Link>}
       </nav>
       <LibrariesSheet open={libs} onClose={() => setLibs(false)} active={active} />
@@ -318,6 +323,7 @@ export function AccountButton({ highlighted, variant = 'circle', glass }: { high
             <span class="two"><span class="menu-who-name">{user?.Name}</span><span class="sub">{me.isAdmin ? t('Administrator') : t('Profile')}</span></span>
           </div>
           <div class="menu-sep" />
+          {me.watchlist && <MenuItem icon="heart" label={t('Favorites')} onSelect={() => { close(); navigate('/favorites'); }} />}
           {me.historyEnabled && <MenuItem icon="history" label={t('Viewing history')} onSelect={() => { close(); navigate('/history'); }} />}
           <MenuItem icon="sliders" label={t('Settings')} onSelect={() => { close(); navigate('/settings'); }} />
           {me.isAdmin && <MenuItem icon="shield" label={t('Admin')} onSelect={() => { close(); navigate('/admin'); }} />}

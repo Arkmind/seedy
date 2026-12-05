@@ -15,6 +15,8 @@ const ICONS = {
   playRound: { w: 0, fill: true, body: p('M8 5v14l11-7z') },
   info: { w: 2, body: <><circle cx="12" cy="12" r="9" />{p('M12 11v5')}{p('M12 8h.01')}</> },
   heart: { w: 2, body: p('M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z') },
+  /* The watchlist: a bookmark (the Requests results board's "Add to watchlist"). */
+  bookmark: { w: 2, body: p('M6 4h12v17l-6-4-6 4z') },
   check: { w: 2.2, body: p('M5 12.5l4.5 4.5L19 7.5') },
   chevronLeft: { w: 2, body: p('M15 5l-7 7 7 7') },
   chevronRight: { w: 2, body: p('M9 5l7 7-7 7') },

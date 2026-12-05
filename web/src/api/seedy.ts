@@ -83,6 +83,8 @@ export interface Me {
   pluginVersion: string;
   /** The sign-in belongs to another app or device (Jellyfin's web app): trade it with ownToken(). Older plugins leave it out. */
   borrowedToken?: boolean;
+  /** This Seedy keeps watchlists; older plugins leave it out. */
+  watchlist?: boolean;
 }
 
 export type RowKind =
@@ -384,6 +386,18 @@ export const getHistoryOptions = (type: 'all' | 'movies' | 'shows') => get<{ yea
 export const hideHistoryTitle = (titleId: string, hidden: boolean) => post<void>(`/Seedy/Plays/Titles/${titleId}/Hidden`, { hidden });
 export const removeHistoryEntry = (id: string) => del<void>(`/Seedy/Plays/${id}`);
 export const clearHistory = () => del<void>('/Seedy/Plays');
+
+/* The watchlist: library titles (`item`) and titles from Requests not on the server yet (`title`), newest first.
+   A movie leaves it once watched, a show once every episode is. */
+export interface WatchlistEntry { key: string; addedAt: string; item?: BaseItem; title?: SeerrItem }
+export const getWatchlist = () => get<{ items: WatchlistEntry[] }>('/Seedy/Me/Watchlist');
+/* What's on it, for the bookmarks: item ids, and every TMDB title as "movie:123" / "tv:123" (library ones too). */
+export const getWatchlistKeys = () => get<{ itemIds: string[]; titles: string[] }>('/Seedy/Me/Watchlist/Keys');
+export const addToWatchlist = (itemId: string) => post<{ key: string }>(`/Seedy/Me/Watchlist/Items/${itemId}`);
+export const removeFromWatchlist = (itemId: string) => del<void>(`/Seedy/Me/Watchlist/Items/${itemId}`);
+export const addTitleToWatchlist = (t: Pick<SeerrItem, 'mediaType' | 'tmdbId' | 'title' | 'year' | 'posterPath'>) =>
+  post<{ key: string }>(`/Seedy/Me/Watchlist/Titles/${t.mediaType}/${t.tmdbId}`, { title: t.title, year: t.year, posterPath: t.posterPath });
+export const removeTitleFromWatchlist = (mediaType: 'movie' | 'tv', tmdbId: number) => del<void>(`/Seedy/Me/Watchlist/Titles/${mediaType}/${tmdbId}`);
 
 export const seerrDiscover = (page = 1) => get<{ results: SeerrItem[] }>('/Seedy/Requests/Discover', { page });
 export const seerrSearch = (query: string, page = 1) => get<{ results: SeerrItem[]; total: number }>('/Seedy/Requests/Search', { query, page });

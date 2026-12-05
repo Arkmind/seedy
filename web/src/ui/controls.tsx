@@ -148,7 +148,7 @@ export function Stepper({ label, valueLabel, onDec, onInc, decLabel, incLabel, d
    A square holding the icon (`size="md"`: the 48 px square of the music and book pages), or a button when given `text`.
    The labels are English keys. */
 export function ToggleButton({ icon, on, onLabel, offLabel, text, size, disabled, onClick }: {
-  icon: 'check' | 'heart'; on: boolean; onLabel: string; offLabel: string; text?: string; size?: 'md'; disabled?: boolean; onClick: () => void;
+  icon: 'check' | 'heart' | 'bookmark'; on: boolean; onLabel: string; offLabel: string; text?: string; size?: 'md'; disabled?: boolean; onClick: () => void;
 }) {
   const px = text ? 18 : size === 'md' ? 20 : 22;
   return (
@@ -160,7 +160,7 @@ export function ToggleButton({ icon, on, onLabel, offLabel, text, size, disabled
       disabled={disabled}
       onClick={onClick}
     >
-      {icon === 'heart' ? <Icon name="heart" size={px} filled={on} /> : <Icon name="check" size={px} stroke={on && !text ? 2.6 : 2.2} />}
+      {icon === 'check' ? <Icon name="check" size={px} stroke={on && !text ? 2.6 : 2.2} /> : <Icon name={icon} size={px} filled={on} />}
       {text}
     </button>
   );

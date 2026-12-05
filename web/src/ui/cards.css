@@ -89,6 +89,17 @@ html.seedy-tv .card-tool { display: none; }
   font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center;
 }
 .poster-more:hover { background: var(--seedy-inverse); color: var(--seedy-ink-inverse); }
+.poster-hover-row { display: flex; gap: 6px; }
+.poster-hover-row .poster-more { flex: 1; min-width: 0; }
+/* The watchlist bookmark beside More info (Requests results board). */
+.poster-mark {
+  flex: 0 0 36px; height: 36px; display: flex; align-items: center; justify-content: center; border: 0; padding: 0;
+  border-radius: var(--r-btn-sm); background: rgba(31, 31, 31, 0.9); color: var(--seedy-text); cursor: pointer;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+.poster-mark:hover { background: var(--seedy-inverse); color: var(--seedy-ink-inverse); }
+.poster-mark[aria-pressed='true'] { color: var(--seedy-accent); }
+.poster-mark[aria-pressed='true']:hover { color: var(--seedy-ink-inverse); }
 .requested-by {
   display: flex; align-items: center; justify-content: center; height: 44px; border-radius: var(--r-card);
   background: var(--seedy-surface); color: var(--seedy-text-2); font-size: 13px; font-weight: 600; text-align: center; padding: 0 8px;

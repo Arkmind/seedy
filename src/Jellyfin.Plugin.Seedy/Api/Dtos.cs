@@ -199,6 +199,9 @@ public sealed class MeDto
     /// <summary>Gets or sets a value indicating whether the request's token belongs to another app or device (Seedy
     /// picked up Jellyfin web's sign-in): the web app then trades it through POST /Seedy/Me/Token.</summary>
     [JsonPropertyName("borrowedToken")] public bool BorrowedToken { get; set; }
+
+    /// <summary>Gets a value indicating whether this Seedy keeps watchlists (/Seedy/Me/Watchlist); older plugins leave it out.</summary>
+    [JsonPropertyName("watchlist")] public bool Watchlist { get; } = true;
 }
 
 public sealed class HomeRowDto
@@ -274,6 +277,42 @@ public sealed class LoadedDto
     [JsonPropertyName("itemId")] public string ItemId { get; set; } = string.Empty;
     [JsonPropertyName("start")] public double Start { get; set; }
     [JsonPropertyName("end")] public double End { get; set; }
+}
+
+public sealed class WatchlistDto
+{
+    [JsonPropertyName("items")] public List<WatchlistEntryDto> Items { get; set; } = [];
+}
+
+/// <summary>A watchlist entry: a library title (`item`), or a title from Requests that isn't on the server yet (`title`).</summary>
+public sealed class WatchlistEntryDto
+{
+    /// <summary>Gets or sets the entry's key: the item id, or "movie:123" / "tv:123".</summary>
+    [JsonPropertyName("key")] public string Key { get; set; } = string.Empty;
+    [JsonPropertyName("addedAt")] public DateTime AddedAt { get; set; }
+    [JsonPropertyName("item")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public BaseItemDto? Item { get; set; }
+    [JsonPropertyName("title")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public SeerrItemDto? Title { get; set; }
+}
+
+/// <summary>What's on a watchlist, for lighting bookmarks: library item ids, and every TMDB title as "movie:123" / "tv:123".</summary>
+public sealed class WatchlistKeysDto
+{
+    [JsonPropertyName("itemIds")] public List<string> ItemIds { get; set; } = [];
+    [JsonPropertyName("titles")] public List<string> Titles { get; set; } = [];
+}
+
+/// <summary>What a title from Requests shows on the watchlist until it reaches the server.</summary>
+public sealed class WatchlistTitleBody
+{
+    [JsonPropertyName("title")] public string? Title { get; set; }
+    [JsonPropertyName("year")] public string? Year { get; set; }
+    [JsonPropertyName("posterPath")] public string? PosterPath { get; set; }
+}
+
+/// <summary>Where an added title went on the watchlist.</summary>
+public sealed class WatchlistAddedDto
+{
+    [JsonPropertyName("key")] public string Key { get; set; } = string.Empty;
 }
 
 public sealed class HistoryEntryDto

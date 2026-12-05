@@ -2,7 +2,10 @@ import type { RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { setFavorite, setPlayed } from '../../api/jellyfin';
 import type { BaseItem } from '../../api/types';
-import { isAdmin } from '../../lib/app-state';
+import { addToWatchlist, removeFromWatchlist } from '../../api/seedy';
+import { isAdmin, meStore } from '../../lib/app-state';
+import { useStore } from '../../lib/store';
+import { canWatchlist, loadWatchlist } from '../../lib/watchlist';
 import { t, tn } from '../../lib/i18n';
 import { Icon, type IconName } from '../../ui/icons';
 import { MenuItem, Popover, toast } from '../../ui/overlay';
@@ -103,6 +106,8 @@ export function SelectionBar({ sel, total, onSelectAll, onChanged }: {
   const moreRef = useRef<HTMLButtonElement>(null);
   const n = sel.items.length;
   const none = n === 0;
+  // Movies and shows go on the watchlist (not music, books…).
+  const listable = !!useStore(meStore).watchlist && sel.items.some(canWatchlist);
 
   const run = async (key: string, fn: (id: string) => Promise<unknown>, done: (n: number) => string) => {
     setPicker(null);
@@ -144,6 +149,8 @@ export function SelectionBar({ sel, total, onSelectAll, onChanged }: {
       <Popover anchor={moreRef as RefObject<HTMLElement>} open={picker === 'more'} onClose={() => setPicker(null)} width={260}>
         <div class="menu" role="menu">
           <MenuItem icon="check" label={t('Mark unwatched')} onSelect={() => void run('watched', (id) => setPlayed(id, false), (k) => tn(k, 'Marked {n} title as unwatched', 'Marked {n} titles as unwatched'))} />
+          {listable && <MenuItem icon="bookmark" label={t('Add to watchlist')} onSelect={() => void run('list', (id) => addToWatchlist(id), (k) => tn(k, 'Added {n} title to your watchlist', 'Added {n} titles to your watchlist')).then(loadWatchlist)} />}
+          {listable && <MenuItem icon="bookmark" label={t('Remove from watchlist')} onSelect={() => void run('list', (id) => removeFromWatchlist(id), (k) => tn(k, 'Removed {n} title from your watchlist', 'Removed {n} titles from your watchlist')).then(loadWatchlist)} />}
           <MenuItem icon="heart" label={t('Add to favorites')} onSelect={() => void run('fav', (id) => setFavorite(id, true), (k) => tn(k, 'Added {n} title to favorites', 'Added {n} titles to favorites'))} />
           <MenuItem icon="heart" label={t('Remove from favorites')} onSelect={() => void run('fav', (id) => setFavorite(id, false), (k) => tn(k, 'Removed {n} title from favorites', 'Removed {n} titles from favorites'))} />
           <div class="menu-sep" />

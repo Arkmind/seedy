@@ -20,7 +20,7 @@ import { ToggleButton } from '../../ui/controls';
 import { playPath } from '../../ui/cards';
 import {
   CardGrid, EmptyPlaylist, EmptyState, episodeLabel, ErrorState, findView, GRID_FIELDS, GridSkeleton, playRandom, resolvePlayable,
-  seasonsLabel, toggleFavorite, togglePlayed, useItemList, yearOf
+  seasonsLabel, toggleFavorite, togglePlayed, useItemList, WatchlistToggle, yearOf
 } from './parts';
 import {
   CastRow, DetailsHero, DetailsSkeleton, MetaLine, MoreActions, SeasonEpisodes, SimilarRow, StartOverButton, TrailerButton,
@@ -271,6 +271,7 @@ function SeriesPage({ item: initial, onChanged }: { item: BaseItem; onChanged: (
             <button type="button" class="btn btn-square" aria-label={t('Shuffle episodes')} onClick={shuffle}>
               <Icon name="shuffle" size={22} />
             </button>
+            <WatchlistToggle item={item} />
             <ToggleButton
               icon="check"
               on={!!item.UserData?.Played}
@@ -453,6 +454,7 @@ function MoviePage({ item: initial }: { item: BaseItem }) {
             </button>
             {resume && <StartOverButton item={item} />}
             <TrailerButton item={item} />
+            <WatchlistToggle item={item} />
             <ToggleButton icon="check" on={played} onLabel="Watched. Mark as not watched" offLabel="Mark as watched" onClick={() => togglePlayed(item, setItem)} />
             <ToggleButton icon="heart" on={!!item.UserData?.IsFavorite} onLabel="Remove from favorites" offLabel="Add to favorites" onClick={() => toggleFavorite(item, setItem)} />
             <MoreActions item={item} />

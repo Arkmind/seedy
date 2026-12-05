@@ -1012,6 +1012,23 @@ public sealed partial class SeerrService
         ForgetRequests(null, null);
     }
 
+    /// <summary>A title as a card: poster, year and where its request is (at most a minute old).</summary>
+    /// <param name="mediaType">movie or tv.</param>
+    /// <param name="tmdbId">TMDB id.</param>
+    /// <param name="me">The viewer's Seerr id, to flag their own request.</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>The title, or null when Seerr doesn't know it.</returns>
+    public async Task<SeerrItemDto?> TitleAsync(string mediaType, int tmdbId, int? me, CancellationToken ct)
+    {
+        var item = MapResult(await Cached(TitlePath(mediaType, tmdbId), TimeSpan.FromMinutes(1), ct).ConfigureAwait(false), me, mediaType);
+        if (item is not null)
+        {
+            await Enrich([item], me, ct).ConfigureAwait(false);
+        }
+
+        return item;
+    }
+
     /// <summary>What deleting a title from the server means in Seerr: whether Seerr tracks it (so it can be cleared and
     /// requested again) and whether Sonarr or Radarr still monitors it (and may download it again).</summary>
     /// <param name="mediaType">movie or tv.</param>
