@@ -4,6 +4,7 @@ import { mediaCreate, mediaOptions, musicArtist, type MediaOptions, type MusicAr
 import { dayOf, fmtDate } from '../../lib/format';
 import { t, tn } from '../../lib/i18n';
 import { useAsync } from '../../lib/store';
+import { offerPush } from '../../lib/push';
 import { Switch } from '../../ui/controls';
 import { Icon } from '../../ui/icons';
 import { Sheet, toast } from '../../ui/overlay';
@@ -142,6 +143,7 @@ function Body({ data, opts, preselect, imageUrl, onClose }: { data: MusicArtist;
         albumCount: units
       });
       toast(res.status === 'pending' ? t('Requested. An admin approves it first.') : t('Requested. Lidarr is on it.'));
+      offerPush();
       noteRequest(res);
       void refreshMediaSummary();
       onClose();

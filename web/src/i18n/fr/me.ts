@@ -142,6 +142,9 @@ const fr: Record<string, string> = {
   '{name} opens on': '{name} s’ouvre sur',
   'All collections': 'Toutes les collections',
   'Next up and Continue watching': 'À suivre et Reprendre la lecture',
+  'Show Next up in Continue watching': 'Afficher À suivre dans Reprendre la lecture',
+  'One row, what you watched last first': 'Une seule rangée, ce que vous avez regardé en dernier d’abord',
+  'Shown in Continue watching': 'Affiché dans Reprendre la lecture',
   'Drop a show from Next up after': 'Retirer une série d’À suivre après',
   'Days since you last watched it': 'Jours depuis votre dernier visionnage',
   'days': 'jours',
@@ -516,7 +519,15 @@ const fr: Record<string, string> = {
   'Signs out your other device, {device} playing {title}. You stay signed in here.': 'Déconnecte votre autre appareil, {device} qui lit {title}. Vous restez connecté ici.',
   'Signs out all {n} other devices, including {device} playing {title}. You stay signed in here.': 'Déconnecte vos {n} autres appareils, dont {device} qui lit {title}. Vous restez connecté ici.',
   'Signs out all {n} other devices, including the {playing} playing right now. You stay signed in here.': 'Déconnecte vos {n} autres appareils, dont les {playing} en lecture en ce moment. Vous restez connecté ici.',
-  'Your admin can see these devices too, and sign them out from Admin › Devices.': 'Votre administrateur voit aussi ces appareils et peut les déconnecter depuis Admin › Appareils.'
+  'Your admin can see these devices too, and sign them out from Admin › Devices.': 'Votre administrateur voit aussi ces appareils et peut les déconnecter depuis Admin › Appareils.',
+
+  // Profile › Requests › Notifications in this browser
+  'Notifications in this browser': 'Notifications dans ce navigateur',
+  'When something you asked for is approved or arrives, even with Seedy closed': 'Quand une demande est approuvée ou arrive, même Seedy fermé',
+  'Blocked by this browser. Allow notifications for this site in its settings.': 'Bloquées par ce navigateur. Autorisez les notifications de ce site dans ses réglages.',
+  'Browsers only allow notifications on a secure (https) address': 'Les navigateurs n’autorisent les notifications que sur une adresse sécurisée (https)',
+  'This browser can’t show notifications from Seedy': 'Ce navigateur ne peut pas afficher les notifications de Seedy',
+  'Couldn’t turn off notifications': 'Impossible de désactiver les notifications'
 };
 
 export default fr;

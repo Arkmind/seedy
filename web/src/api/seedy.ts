@@ -352,6 +352,11 @@ export const passwordState = () => get<{ changedAt: string | null }>('/Seedy/Me/
 export const myDevices = () => get<{ devices: MyDevice[] }>('/Seedy/Me/Devices');
 export const signOutDevice = (id: string) => del<void>('/Seedy/Me/Devices', { id });
 export const signOutOtherDevices = () => post<{ signedOut: number }>('/Seedy/Me/Devices/SignOutOthers');
+
+/* Notifications in this browser (lib/push.ts): Seedy's key to subscribe with, and this browser's subscription. */
+export const pushKey = () => get<{ publicKey: string }>('/Seedy/Me/Push');
+export const savePushSubscription = (body: { endpoint: string; p256dh: string; auth: string; lang: string }) => post<void>('/Seedy/Me/Push', body);
+export const removePushSubscription = (endpoint: string) => del<void>('/Seedy/Me/Push', { endpoint });
 export const savePrefs = (prefs: Partial<UserPrefs>) => post<UserPrefs>('/Seedy/Me/Prefs', prefs);
 
 export const getHome = () => get<{ rows: HomeRow[] }>('/Seedy/Home');

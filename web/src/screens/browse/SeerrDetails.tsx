@@ -17,6 +17,7 @@ import { titleOnWatchlist, toggleWatchlistTitle, watchlistStore } from '../../li
 import './seerr.css';
 import { t } from '../../lib/i18n';
 import { useTitle } from '../../lib/title';
+import { offerPush } from '../../lib/push';
 
 /* A title that is not (fully) on the server yet, from Seerr. Same hero and info panel as the Details board. */
 
@@ -140,6 +141,7 @@ export function SeerrDetails({ mediaType, tmdbId }: { mediaType: 'movie' | 'tv';
       const r = await seerrRequest({ mediaType: d.mediaType, tmdbId: d.tmdbId, ...(opts.is4k ? { is4k: true } : {}) });
       setD((prev) => prev && (opts.is4k ? { ...prev, status4k: r.status } : { ...prev, status: r.status, requestedByMe: true, requestedBy: undefined }));
       toast(opts.is4k ? t('Requested {title} in 4K', { title: d.title }) : t('Requested {title}', { title: d.title }));
+      offerPush();
     } catch (e) {
       toast(e instanceof ApiError && e.status === 403 ? t("Your profile can't request titles") : t("Couldn't request {title}", { title: d.title }), 'error');
     } finally {

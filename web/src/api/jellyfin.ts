@@ -137,6 +137,14 @@ export function getItems(q: ItemsQuery, signal?: AbortSignal) {
 export const getResume = (limit = 16, parentId?: string) =>
   get<ItemsResult>('/Seedy/Home/Continue', { limit, parentId, fields: CARD_FIELDS.join(',') });
 
+/* Continue watching with Next up mixed in, the title watched last first (Settings · Home screen › Show Next up in
+   Continue watching). The server applies the person's Next up settings. */
+export const getWatching = (limit = 16) =>
+  get<ItemsResult>('/Seedy/Home/Watching', { limit, fields: [...CARD_FIELDS, 'DateLastMediaAdded'].join(',') });
+
+/* A title in progress (Continue watching's), rather than a next episode not started. */
+export const inProgress = (item: BaseItem) => (item.UserData?.PlaybackPositionTicks ?? 0) > 0;
+
 export const getNextUp = (limit = 16, seriesId?: string, parentId?: string) =>
   get<ItemsResult>('/Shows/NextUp', {
     userId: currentUserId(), limit, seriesId, parentId, enableUserData: true, imageTypeLimit: 1, enableResumable: false,

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { bookCover, bookDetails, mediaCreate, mediaOptions, type BookCard, type BookFormat, type MediaOptions } from '../../api/media';
 import { getLang, t, tn, tx } from '../../lib/i18n';
 import { useAsync } from '../../lib/store';
+import { offerPush } from '../../lib/push';
 import { Icon, type IconName } from '../../ui/icons';
 import { Sheet, toast } from '../../ui/overlay';
 import type { BookTarget } from './RequestsBooks';
@@ -95,6 +96,7 @@ function Body({ book, opts, row, loading, error, retry, onClose, onDone }: {
         language: lang || undefined
       });
       toast(res.status === 'pending' ? t('Requested. An admin approves it first.') : t('Requested. {app} is on it.', { app: SERVICE_NAMES[res.service] }));
+      offerPush();
       noteRequest(res);
       void refreshMediaSummary();
       onDone?.();

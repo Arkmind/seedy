@@ -62,6 +62,7 @@ import coil3.compose.AsyncImage
 import io.github.arkmind.seedy.core.feature.HomeViewModel
 import io.github.arkmind.seedy.core.format.cardTitle
 import io.github.arkmind.seedy.core.format.episodeShort
+import io.github.arkmind.seedy.core.format.inProgress
 import io.github.arkmind.seedy.core.format.join
 import io.github.arkmind.seedy.core.format.progress
 import io.github.arkmind.seedy.core.format.rating
@@ -328,7 +329,7 @@ private fun TvRow(
                     onFocus = { onFocus(item) },
                     onClick = { onOpen(item) },
                     onPlay = { onPlay(item) },
-                    onMenu = onMenu?.let { { it(item) } },
+                    onMenu = onMenu?.takeIf { item.inProgress }?.let { { it(item) } },
                 )
             }
         }

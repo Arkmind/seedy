@@ -48,6 +48,13 @@ class SeedyApi(private val api: ApiClient) {
             queryParameters = mapOf("limit" to limit, "parentId" to parentId?.toString(), "fields" to fields.joinToString(",") { it.serialName }),
         ).content.items
 
+    /** Continue watching with Next up mixed in, the title watched last first (Settings · Home screen); older plugins answer 404. */
+    suspend fun watching(limit: Int, fields: List<ItemFields> = emptyList()): List<BaseItemDto> =
+        api.get<BaseItemDtoQueryResult>(
+            "/Seedy/Home/Watching",
+            queryParameters = mapOf("limit" to limit, "fields" to fields.joinToString(",") { it.serialName }),
+        ).content.items
+
     /** Takes a title out of Continue watching (see core/browse/Continue.kt). */
     suspend fun removeFromContinue(id: UUID) {
         api.delete<Unit>("/Seedy/Home/Continue/{id}", mapOf("id" to id))

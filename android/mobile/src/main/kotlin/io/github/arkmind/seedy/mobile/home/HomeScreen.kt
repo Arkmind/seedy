@@ -385,7 +385,7 @@ private fun HomeRowView(
             if (items == null) {
                 items(3) { Box(Modifier.width(232.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(SeedyColors.Surface)) }
             } else {
-                items(items, key = { it.id }) { item -> LandscapeCard(item, row.row.kind, onOpen, onMenu) }
+                items(items, key = { it.id }) { item -> LandscapeCard(item, row.row.kind, onOpen, onMenu?.takeIf { item.inProgress }) }
             }
         }
     }

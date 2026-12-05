@@ -32,6 +32,8 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<LoadedRanges>();
         serviceCollection.AddSingleton<RemoteStates>();
         serviceCollection.AddSingleton<RemoteControlGuard>();
+        serviceCollection.AddSingleton<WebPush>();
+        serviceCollection.AddSingleton<RequestAlerts>();
         serviceCollection.Configure<MvcOptions>(o => o.Filters.AddService<RemoteControlGuard>());
         serviceCollection.AddSingleton<Services.Media.ServiceHttp>();
         serviceCollection.AddSingleton<Services.Media.LidarrClient>();
@@ -49,6 +51,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddHostedService(sp => sp.GetRequiredService<WatchlistService>());
         serviceCollection.AddHostedService(sp => sp.GetRequiredService<DeviceTracker>());
         serviceCollection.AddHostedService(sp => sp.GetRequiredService<LoadedRanges>());
+        serviceCollection.AddHostedService(sp => sp.GetRequiredService<RequestAlerts>());
         serviceCollection.AddTransient<IStartupFilter, RootRedirectStartupFilter>();
         serviceCollection.AddTransient<IStartupFilter, LoadedRangesStartupFilter>();
     }

@@ -208,6 +208,7 @@ public sealed partial class SeedyDatabase : IDisposable
         MigrateStats(c);
         MigrateDevices(c);
         MigrateWrapped(c);
+        MigratePush(c);
         MigrateWatchlist(c);
     }
 
