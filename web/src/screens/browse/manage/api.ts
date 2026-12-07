@@ -22,7 +22,9 @@ export type ItemDto = BaseItem & Record<string, unknown> & {
   Path?: string;
 };
 
-export const getFullItem = (id: string, signal?: AbortSignal) => get<ItemDto>(`/Users/${currentUserId()}/Items/${id}`, undefined, signal);
+/* As the library has it: the editor saves back what it loads, so never the titles in the profile's language. */
+export const getFullItem = (id: string, signal?: AbortSignal) =>
+  request<ItemDto>('GET', `/Users/${currentUserId()}/Items/${id}`, { signal, original: true });
 export const updateItem = (dto: ItemDto) => post<void>(`/Items/${dto.Id}`, dto);
 
 export interface ExternalIdInfo { Name: string; Key: string; Type?: string | null; UrlFormatString?: string | null }
