@@ -13,7 +13,7 @@ import { NbIcon } from '../navbar/icons';
 import { addRecent } from './recent';
 import { editable, moveFocusFrom, tvActive } from '../../screens/me/effects';
 import { bestMeta, bestPlay, pick, rowMeta, rowTitle, type BestPlay, type Hit } from './engine';
-import { Marked, moveChip, PersonLine, SEARCH_MIN, SEARCH_PAUSE, SearchIdle, Thumb, useSearchResults, useSeerrSearch } from './parts';
+import { Marked, moveChip, PersonLine, SEARCH_MIN, SEARCH_PAUSE, SearchIdle, Thumb, useSearchResults } from './parts';
 import { PhoneSearch } from './PhoneSearch';
 import './search.css';
 import { t, tn } from '../../lib/i18n';
@@ -225,7 +225,6 @@ function Dropdown({ text, panel, setText, close, keysRef, input }: {
   const loading = !idle && (!state || state.q !== query || (!state.data && !state.error) || query !== term);
   const failed = !idle && state?.error && state.q === term;
 
-  const seerr = useSeerrSearch();
   const me = useStore(meStore);
   const shown = useMemo(() => (data ? pick(data) : null), [data]);
   const canRequestHere = me.requests.connected && me.requests.requestInSearch;
@@ -240,8 +239,6 @@ function Dropdown({ text, panel, setText, close, keysRef, input }: {
     if (shown.best) { const it = shown.best.item; add(() => go(detailsPath(it))); }
     for (const g of shown.groups) for (const h of g.hits) { const it = h.item; add(() => go(detailsPath(it))); }
     if (data.hits.length || canRequestHere) add(() => go(allPath));
-    // Seerr opens in a new tab: Enter clicks the link itself.
-    if (seerr) { const id = optId(opts.length); add(() => document.getElementById(id)?.click()); }
   }
   const activeId = active >= 0 && active < opts.length ? opts[active].id : undefined;
   useLayoutEffect(() => {
@@ -344,16 +341,11 @@ function Dropdown({ text, panel, setText, close, keysRef, input }: {
         {opts.length > 0 && <div aria-hidden="true" class="nb-drop-sep" />}
         {(!empty || canRequestHere) && (
           <a href={href(allPath)} tabIndex={-1} {...optProps(() => go(allPath))} class={'nb-drop-all ' + (active === i - 1 ? (via === 'key' ? 'is-active' : 'is-hover') : '')}>
-            <span class="nb-drop-line"><Icon name="search" size={17} stroke={2.2} />{empty ? t('Request “{q}”', { q: data.q }) : tn(data.total, 'All {n} result for “{q}”', 'All {n} results for “{q}”', { q: data.q })}</span>
+            <span class="nb-drop-line">
+              {empty ? <NbIcon name="request" size={17} /> : <Icon name="search" size={17} stroke={2.2} />}
+              {empty ? t('Request “{q}”', { q: data.q }) : tn(data.total, 'All {n} result for “{q}”', 'All {n} results for “{q}”', { q: data.q })}
+            </span>
             <kbd class="nb-kbd is-enter" aria-hidden="true">↵</kbd>
-          </a>
-        )}
-        {seerr && (
-          <a href={seerr(term)} target="_blank" rel="noreferrer" tabIndex={-1} {...optProps(() => undefined)}
-            onClick={() => { addRecent(term); }}
-            class={'nb-drop-seerr ' + (active === i - 1 ? (via === 'key' ? 'is-active' : 'is-hover') : '')}>
-            <span class="nb-drop-line"><NbIcon name="request" size={17} />Not here? Find “{term}” on Seerr</span>
-            <NbIcon name="out" size={14} stroke={2.4} class="nb-out" />
           </a>
         )}
         {opts.length > 0 && <div aria-hidden="true" class="nb-hints">

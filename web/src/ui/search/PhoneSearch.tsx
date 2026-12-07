@@ -1,12 +1,14 @@
 import { createPortal } from 'preact/compat';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { meStore } from '../../lib/app-state';
 import { href, navigate } from '../../lib/router';
+import { useStore } from '../../lib/store';
 import { detailsPath } from '../cards';
 import { Icon } from '../icons';
 import { NbIcon } from '../navbar/icons';
 import { addRecent } from './recent';
 import { bestPlay, phoneMeta, rowTitle, type Hit, type Kind } from './engine';
-import { Marked, PersonLine, SEARCH_MIN, SearchIdle, Thumb, useSearchResults, useSeerrSearch } from './parts';
+import { Marked, PersonLine, SEARCH_MIN, SearchIdle, Thumb, useSearchResults } from './parts';
 import { t } from '../../lib/i18n';
 
 /* Phone search (Navigation bar board, "Phone, searching"): full screen over the page and its tab bar, with type
@@ -24,7 +26,9 @@ export function PhoneSearch({ onClose }: { onClose: () => void }) {
   const [text, setText] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const input = useRef<HTMLInputElement>(null);
-  const seerr = useSeerrSearch();
+  const me = useStore(meStore);
+  // Requests go through the Search page's "Request it" section, like the bar's "Request “q”".
+  const canRequestHere = me.requests.connected && me.requests.requestInSearch;
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const term = text.trim();
@@ -122,9 +126,10 @@ export function PhoneSearch({ onClose }: { onClose: () => void }) {
               {list.map((h) => <PhoneRow key={h.item.Id} hit={h} onOpen={() => go(detailsPath(h.item))} />)}
             </div>
           )}
-          {seerr && (
-            <a class="nb-pseerr" href={seerr(term)} target="_blank" rel="noreferrer" onClick={() => addRecent(term)}>
-              <NbIcon name="request" size={17} />Not here? Find it on Seerr
+          {canRequestHere && (
+            <a class="nb-prequest" href={href(`/search?q=${encodeURIComponent(term)}`)}
+              onClick={(e) => { if (e.button === 0 && !e.metaKey && !e.ctrlKey) { e.preventDefault(); go(`/search?q=${encodeURIComponent(term)}`); } }}>
+              <NbIcon name="request" size={17} />{t('Not here? Request it')}
             </a>
           )}
         </>

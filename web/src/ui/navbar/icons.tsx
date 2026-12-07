@@ -3,8 +3,6 @@
 const PATHS = {
   // Requests: a tray with a down arrow.
   request: ['M12 3v10', 'M8 9l4 4 4-4', 'M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4'],
-  // The small ↗ after "Requests" and "Find it on Seerr".
-  out: ['M14 4h6v6', 'M20 4l-9 9'],
   // Library kinds, as in the board's libraries menu.
   film: ['M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4'],
   tv: ['M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM8 21h8M9 2l3 4 3-4'],

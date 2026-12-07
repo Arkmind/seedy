@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { cardArt, personImageUrl } from '../../api/images';
 import type { BaseItem } from '../../api/types';
-import { meStore } from '../../lib/app-state';
-import { useStore } from '../../lib/store';
 import { Icon } from '../icons';
 import { cached, loadGenres, marks, personLine, personMeta, search, type GenreInfo, type PersonInfo, type Results, type Size } from './engine';
 import { clearRecent, useRecent } from './recent';
@@ -10,14 +8,6 @@ import { t } from '../../lib/i18n';
 import { initials } from '../../lib/format';
 
 /* Pieces shared by the bar's dropdown, the phone's full-screen search and the Search page. */
-
-/* Seerr's own search, in a new tab ("Not here? Find “north” on Seerr"). Only when this person has Seerr. */
-export function useSeerrSearch(): ((q: string) => string) | null {
-  const me = useStore(meStore);
-  const base = me.requests.connected ? me.requests.seerrUrl?.trim().replace(/\/+$/, '') : '';
-  if (!base) return null;
-  return (q: string) => `${base}/search?query=${encodeURIComponent(q.trim())}`;
-}
 
 /* The name with the matched part in the accent colour. */
 export function Marked({ text, query }: { text: string; query: string }) {

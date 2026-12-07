@@ -17,6 +17,7 @@ const fr: Record<string, string> = {
   "Nothing in your library for “{q}”": "Rien dans votre bibliothèque pour « {q} »",
   "Nothing matched “{q}” exactly. These are close.": "Rien ne correspond exactement à « {q} ». Voici des résultats proches.",
   "Not what you’re searching for? Request it": "Ce n’est pas ce que vous cherchez ? Demandez-le",
+  "Not here? Request it": "Pas ici ? Demandez-le",
   "From Seerr · {count}": "Depuis Seerr · {count}",
   "Seerr doesn’t know “{q}” either. Check the spelling, or try the original title.": "Seerr ne connaît pas non plus « {q} ». Vérifiez l’orthographe, ou essayez le titre original.",
   "Main": "Principal",
