@@ -4,6 +4,7 @@ import io.github.arkmind.seedy.core.admin.AdminException
 import io.github.arkmind.seedy.core.admin.AdminHttp
 import io.github.arkmind.seedy.core.admin.ItemsResult
 import io.github.arkmind.seedy.core.admin.SeedyJson
+import io.github.arkmind.seedy.core.session.TitleLanguage
 import io.github.arkmind.seedy.core.session.UserSession
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
@@ -192,7 +193,8 @@ class ManageApi(private val session: UserSession) {
 
     /* ── Metadata, identify, images ── */
 
-    suspend fun item(id: String): JsonObject = http.getObject("/Users/$uid/Items/$id")
+    /** As the library has it, never in the profile's language: the editor saves back what it loads. */
+    suspend fun item(id: String): JsonObject = http.getObject("/Users/$uid/Items/$id", mapOf(TitleLanguage.ORIGINAL to "1"))
 
     suspend fun editorInfo(id: String): JsonObject = http.getObject("/Items/$id/MetadataEditor")
 
