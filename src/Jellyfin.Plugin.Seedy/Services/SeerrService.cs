@@ -210,7 +210,7 @@ public sealed partial class SeerrService
 
     /* A title's details path. Every lookup of a title goes through it, so they all share one cached answer. */
     private static string TitlePath(string mediaType, int tmdbId) =>
-        (mediaType == "tv" ? "/tv/" : "/movie/") + tmdbId.ToString(CultureInfo.InvariantCulture) + "?language=en";
+        (mediaType == "tv" ? "/tv/" : "/movie/") + tmdbId.ToString(CultureInfo.InvariantCulture) + "?language=" + TitleLanguages.SeerrLanguage;
 
     /* `changedAt`: when the title last changed in Seerr; a cached answer older than that is fetched again. */
     private Task<JsonNode?> CachedTitle(string mediaType, int tmdbId, CancellationToken ct, DateTime? changedAt = null) =>
@@ -618,7 +618,7 @@ public sealed partial class SeerrService
     {
         var results = new List<SeerrItemDto>();
         {
-            var node = await Cached($"/discover/trending?page={Math.Max(1, page)}&language=en", ListTtl, ct).ConfigureAwait(false);
+            var node = await Cached($"/discover/trending?page={Math.Max(1, page)}&language={TitleLanguages.SeerrLanguage}", ListTtl, ct).ConfigureAwait(false);
             foreach (var r in node?["results"]?.AsArray() ?? [])
             {
                 var item = MapResult(r, me);
@@ -650,7 +650,7 @@ public sealed partial class SeerrService
     /// <returns>Titles and the total count.</returns>
     public async Task<(List<SeerrItemDto> Items, int Total)> SearchAsync(string query, int? me, int page, CancellationToken ct)
     {
-        var node = await Cached($"/search?query={Uri.EscapeDataString(query.Trim())}&page={Math.Max(1, page)}&language=en", ListTtl, ct).ConfigureAwait(false);
+        var node = await Cached($"/search?query={Uri.EscapeDataString(query.Trim())}&page={Math.Max(1, page)}&language={TitleLanguages.SeerrLanguage}", ListTtl, ct).ConfigureAwait(false);
         var list = new List<SeerrItemDto>();
         foreach (var r in node?["results"]?.AsArray() ?? [])
         {
@@ -1167,7 +1167,7 @@ public sealed partial class SeerrService
             result.Results.AddRange(await UpcomingSeasonsAsync(me, ct).ConfigureAwait(false));
         }
 
-        var node = await Cached(string.Create(CultureInfo.InvariantCulture, $"{row.Path}?page={Math.Max(1, page)}&language=en"), ListTtl, ct).ConfigureAwait(false);
+        var node = await Cached(string.Create(CultureInfo.InvariantCulture, $"{row.Path}?page={Math.Max(1, page)}&language={TitleLanguages.SeerrLanguage}"), ListTtl, ct).ConfigureAwait(false);
         result.Pages = J.Int(node?["totalPages"]) ?? 1;
         foreach (var r in node?["results"]?.AsArray() ?? [])
         {

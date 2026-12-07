@@ -391,7 +391,7 @@ public sealed partial class SeerrService
     {
         if (q.View == "trending")
         {
-            return [new BrowseSource(null, "/discover/trending?language=en")];
+            return [new BrowseSource(null, "/discover/trending?language=" + TitleLanguages.SeerrLanguage)];
         }
 
         var (movieGenres, tvGenres) = q.Genres.Count > 0 ? await GenreListsAsync(ct).ConfigureAwait(false) : (new Dictionary<int, string>(), new Dictionary<int, string>());

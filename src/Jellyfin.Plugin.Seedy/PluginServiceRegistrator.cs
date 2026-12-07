@@ -34,7 +34,14 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<RemoteControlGuard>();
         serviceCollection.AddSingleton<WebPush>();
         serviceCollection.AddSingleton<RequestAlerts>();
-        serviceCollection.Configure<MvcOptions>(o => o.Filters.AddService<RemoteControlGuard>());
+        serviceCollection.AddSingleton<TitleLanguages>();
+        serviceCollection.AddSingleton<TitleLanguagesFetch>();
+        serviceCollection.AddSingleton<TitleLanguageFilter>();
+        serviceCollection.Configure<MvcOptions>(o =>
+        {
+            o.Filters.AddService<RemoteControlGuard>();
+            o.Filters.AddService<TitleLanguageFilter>();
+        });
         serviceCollection.AddSingleton<Services.Media.ServiceHttp>();
         serviceCollection.AddSingleton<Services.Media.LidarrClient>();
         serviceCollection.AddSingleton<Services.Media.ShelfarrClient>();
@@ -52,6 +59,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddHostedService(sp => sp.GetRequiredService<DeviceTracker>());
         serviceCollection.AddHostedService(sp => sp.GetRequiredService<LoadedRanges>());
         serviceCollection.AddHostedService(sp => sp.GetRequiredService<RequestAlerts>());
+        serviceCollection.AddHostedService(sp => sp.GetRequiredService<TitleLanguagesFetch>());
         serviceCollection.AddTransient<IStartupFilter, RootRedirectStartupFilter>();
         serviceCollection.AddTransient<IStartupFilter, LoadedRangesStartupFilter>();
     }
