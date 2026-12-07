@@ -62,7 +62,9 @@ tries hard not to make your server convert anything it doesn't have to.
   personality, with a card to share. It shows up on Home during December and stays in Settings afterwards. It's built
   from the play log (1 January to 30 November) and kept for good: trimming or clearing the play log doesn't remove a
   past year's Wrapped.
-- **English and French.** "Auto" follows the device, and each profile can choose.
+- **English and French.** "Auto" follows the device, and each profile can choose. Movie, show and episode titles and
+  descriptions follow too: Seedy gets them from TMDB in the other language (Jellyfin keeps one per library), and search
+  finds a title by its name in either.
 
 ### In the browser
 
@@ -356,7 +358,7 @@ Issues and pull requests are welcome. For anything big, open an issue first so w
 spend a weekend on it. [CONTRIBUTING.md](CONTRIBUTING.md) has the conventions.
 
 Seedy speaks English and French. The English text is the key, so on the web a new language is a folder under
-`web/src/i18n/` plus one entry in `LANGS`.
+`web/src/i18n/` plus one entry in `LANGS`, and titles in it need its code in `TitleLanguages.Languages` on the server.
 
 ## Credits
 
