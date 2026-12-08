@@ -45,10 +45,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.entryProvider
-import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
-import androidx.navigation3.ui.NavDisplay
 import io.github.arkmind.seedy.core.SeedyCore
 import io.github.arkmind.seedy.core.format.Images
 import io.github.arkmind.seedy.core.format.episodeShort
@@ -75,6 +72,8 @@ import io.github.arkmind.seedy.mobile.details.OfflineChip
 import io.github.arkmind.seedy.mobile.details.SavedUi
 import io.github.arkmind.seedy.mobile.nav.LocalMobileNav
 import io.github.arkmind.seedy.mobile.nav.MobileNav
+import io.github.arkmind.seedy.mobile.nav.PhonePages
+import io.github.arkmind.seedy.mobile.nav.stayPut
 import io.github.arkmind.seedy.mobile.nav.Route
 import io.github.arkmind.seedy.mobile.parts.HeaderButton
 import io.github.arkmind.seedy.mobile.parts.Tab
@@ -139,10 +138,9 @@ fun OfflineApp(core: SeedyCore, session: UserSession, appVersion: String) {
         OfflineEngineWatch.reconnect(context, core) { stack.lastOrNull() is Route.Player }
     }
     CompositionLocalProvider(LocalViewer provides viewer, LocalSession provides session, LocalCore provides core, LocalMobileNav provides nav) {
-        NavDisplay(
+        PhonePages(
             backStack = stack,
             onBack = { nav.back() },
-            entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
             entryProvider = entryProvider {
                 entry<OfflineTabs> {
                     Frame(tabs, tab, nav) {
@@ -170,7 +168,7 @@ private fun Frame(tabs: List<Tab>, current: Tab, nav: MobileNav, content: @Compo
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(SeedyColors.Bg)) {
             Box(Modifier.weight(1f)) { CompositionLocalProvider(LocalOverlayHost provides overlay, content = content) }
-            TabBar(tabs, current, nav::toTab, disabled = setOf(Tab.Requests))
+            TabBar(tabs, current, nav::toTab, Modifier.stayPut("tab-bar"), disabled = setOf(Tab.Requests))
         }
         overlay.content?.invoke()
     }

@@ -31,10 +31,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.entryProvider
-import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
-import androidx.navigation3.ui.NavDisplay
 import io.github.arkmind.seedy.core.SeedyCore
 import io.github.arkmind.seedy.core.offline.OfflineSync
 import io.github.arkmind.seedy.core.browse.Browse
@@ -73,7 +70,9 @@ import io.github.arkmind.seedy.mobile.music.MusicRoute
 import io.github.arkmind.seedy.mobile.music.NowPlayingRoute
 import io.github.arkmind.seedy.mobile.nav.LocalMobileNav
 import io.github.arkmind.seedy.mobile.nav.MobileNav
+import io.github.arkmind.seedy.mobile.nav.PhonePages
 import io.github.arkmind.seedy.mobile.nav.Route
+import io.github.arkmind.seedy.mobile.nav.stayPut
 import io.github.arkmind.seedy.mobile.notify.RequestLink
 import io.github.arkmind.seedy.mobile.notify.RequestLinks
 import io.github.arkmind.seedy.mobile.parts.Tab
@@ -164,10 +163,9 @@ private data object AddServerKey
 private fun SignInFlow(core: SeedyCore, server: SavedServer, quickConnectFirst: Boolean, onFinderQuickConnect: () -> Unit, onQuickConnectOpened: () -> Unit) {
     val stack = remember(server.id) { mutableStateListOf<Any>(ProfilesKey) }
     val brand = server.seedy?.name ?: "Seedy"
-    NavDisplay(
+    PhonePages(
         backStack = stack,
         onBack = { stack.removeLastOrNull() },
-        entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
         entryProvider = entryProvider {
             entry<ProfilesKey> {
                 val vm = viewModel { ProfilesViewModel(core, server) }
@@ -252,6 +250,9 @@ private fun Unreachable(core: SeedyCore, server: SavedServer, onFinderQuickConne
 
 private data object TabsKey
 
+private const val TabBarKey = "tab-bar"
+private const val MiniPlayerKey = "mini-player"
+
 @Composable
 private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) {
     val scope = rememberCoroutineScope()
@@ -270,6 +271,7 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
     val tabs = phoneTabs(watchlist, viewer.requests)
     // Settings · Playback › Ask before using mobile data: a video asks for its quality first (board "Android · Mobile data prompt").
     var asking by remember { mutableStateOf<Route.Player?>(null) }
+    val shellOverlay = remember { OverlayHost() }
     // "Browse here, watch there": while the phone is a remote, a video starts on the screen it controls.
     val remote = remember(session) { RemoteControl.of(session) }
     val remoteState by remote.state.collectAsStateWithLifecycle()
@@ -315,10 +317,9 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
     CompositionLocalProvider(LocalViewer provides viewer, LocalSession provides session, LocalCore provides core, LocalMobileNav provides nav, LocalAudio provides audio) {
         AudioScope {
             Box(Modifier.fillMaxSize()) {
-                NavDisplay(
+                PhonePages(
                     backStack = stack,
                     onBack = { nav.back() },
-                    entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
                     entryProvider = entryProvider {
                         entry<TabsKey> {
                             val overlay = remember { OverlayHost() }
@@ -354,8 +355,8 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
                                         Tab.Requests -> RequestsTab()
                                     }
                                 }
-                                AudioMiniBar(Modifier.align(Alignment.BottomCenter).padding(bottom = barHeight() + 8.dp))
-                                TabBar(tabs, tab, { tab = it }, Modifier.align(Alignment.BottomCenter))
+                                AudioMiniBar(Modifier.align(Alignment.BottomCenter).padding(bottom = barHeight() + 8.dp).stayPut(MiniPlayerKey))
+                                TabBar(tabs, tab, { tab = it }, Modifier.align(Alignment.BottomCenter).stayPut(TabBarKey))
                                 overlay.content?.invoke()
                             }
                         }
@@ -365,14 +366,14 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
                         entry<Route.Music> { WithTabBar(tabs, tab, nav) { MusicRoute(it.id) } }
                         entry<Route.Album> { WithTabBar(tabs, tab, nav) { AlbumRoute(it.id) } }
                         entry<Route.Artist> { WithTabBar(tabs, tab, nav) { ArtistRoute(it.id) } }
-                        entry<Route.NowPlaying> { WithOverlay { NowPlayingRoute() } }
+                        entry<Route.NowPlaying> { NowPlayingRoute() }
                         entry<Route.Books> { WithTabBar(tabs, tab, nav) { BooksRoute(it.id, it.view, it.focus) } }
                         entry<Route.Book> { WithTabBar(tabs, tab, nav) { BookRoute(it.id) } }
                         entry<Route.Photos> { WithTabBar(tabs, tab, nav) { PhotosRoute(it.id) } }
                         entry<Route.PhotoFolder> { WithTabBar(tabs, tab, nav) { PhotoFolderRoute(it.id, it.photo) } }
-                        entry<Route.PhotoViewer> { WithOverlay { PhotoViewerRoute(it.id, it.play) } }
-                        entry<Route.Reader> { WithOverlay { ReaderRoute(it.id, it.percent) } }
-                        entry<Route.AudiobookPlayer> { WithOverlay { AudiobookPlayerRoute() } }
+                        entry<Route.PhotoViewer> { PhotoViewerRoute(it.id, it.play) }
+                        entry<Route.Reader> { ReaderRoute(it.id, it.percent) }
+                        entry<Route.AudiobookPlayer> { AudiobookPlayerRoute() }
                         entry<Route.Search> { SearchRoute() }
                         entry<Route.LiveTv> { LiveTvRoute() }
                         entry<Route.Settings> { WithTabBar(tabs, tab, nav, reserve = true) { SettingsRoute(appVersion) } }
@@ -389,23 +390,26 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
                         entry<Route.SeerrTitles> { WithTabBar(tabs, tab, nav, reserve = true) { SeerrTitlesRoute(it.kind) } }
                         entry<Route.MediaRequestsSearch> { WithTabBar(tabs, tab, nav, reserve = true) { MediaSearchRoute(it.music) } }
                         entry<Route.MediaRequestsRow> { WithTabBar(tabs, tab, nav, reserve = true) { MediaRowRoute(it.music, it.row) } }
-                        entry<Route.Admin> { WithOverlay { AdminRoute(it.page, it.id) } }
+                        entry<Route.Admin> { AdminRoute(it.page, it.id) }
                         entry<Route.Remote> { RemoteRoute() }
                         entry<Route.Wrapped> { WrappedRoute(it.year) }
                     },
                 )
-                asking?.let { r ->
-                    val device by core.device.flow.collectAsStateWithLifecycle()
-                    MobileDataSheet(
-                        r.id, device,
-                        onPlay = { choice, never ->
-                            if (never) core.device.update { it.copy(askMobileData = false, qualityMobile = choice.bitrate) }
-                            asking = null
-                            nav.go(r.copy(maxBitrate = choice.bitrate))
-                        },
-                        onWait = { asking = null },
-                    )
+                CompositionLocalProvider(LocalOverlayHost provides shellOverlay) {
+                    asking?.let { r ->
+                        val device by core.device.flow.collectAsStateWithLifecycle()
+                        MobileDataSheet(
+                            r.id, device,
+                            onPlay = { choice, never ->
+                                if (never) core.device.update { it.copy(askMobileData = false, qualityMobile = choice.bitrate) }
+                                asking = null
+                                nav.go(r.copy(maxBitrate = choice.bitrate))
+                            },
+                            onWait = { asking = null },
+                        )
+                    }
                 }
+                shellOverlay.content?.invoke()
                 // Board "Android · Back online": what the server got of what was watched offline.
                 BackOnlineNote(Modifier.align(Alignment.BottomCenter).padding(bottom = barHeight() + 12.dp))
                 // Board "Android · Update ready": a newer Seedy, offered from the top of the tabs (not on a return to a player).
@@ -413,16 +417,6 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
                 UpdatePrompt(visible = rememberUpdateAllowed(atTop = stack.size == 1, inPlayer = playing))
             }
         }
-    }
-}
-
-/** A page without the tab bar whose sheets still go over everything. */
-@Composable
-private fun WithOverlay(content: @Composable () -> Unit) {
-    val overlay = remember { OverlayHost() }
-    Box(Modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalOverlayHost provides overlay, content = content)
-        overlay.content?.invoke()
     }
 }
 
@@ -439,9 +433,9 @@ private fun WithTabBar(tabs: List<Tab>, current: Tab, nav: MobileNav, reserve: B
         Column(Modifier.fillMaxSize().background(SeedyColors.Bg)) {
             Box(Modifier.weight(1f)) {
                 Box(Modifier.fillMaxSize().padding(bottom = strip)) { CompositionLocalProvider(LocalOverlayHost provides overlay, content = content) }
-                AudioMiniBar(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
+                AudioMiniBar(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).stayPut(MiniPlayerKey))
             }
-            TabBar(tabs, current, nav::toTab)
+            TabBar(tabs, current, nav::toTab, Modifier.stayPut(TabBarKey))
         }
         overlay.content?.invoke()
     }

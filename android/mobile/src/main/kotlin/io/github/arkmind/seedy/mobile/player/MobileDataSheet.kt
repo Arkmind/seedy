@@ -1,14 +1,11 @@
 package io.github.arkmind.seedy.mobile.player
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -38,6 +35,8 @@ import io.github.arkmind.seedy.core.format.ticksToSeconds
 import io.github.arkmind.seedy.core.i18n.formatNumber
 import io.github.arkmind.seedy.core.i18n.t
 import io.github.arkmind.seedy.core.settings.Choices
+import io.github.arkmind.seedy.mobile.parts.SheetLayer
+import io.github.arkmind.seedy.ui.components.Overlay
 import io.github.arkmind.seedy.mobile.parts.blockTaps
 import io.github.arkmind.seedy.mobile.parts.tap
 import io.github.arkmind.seedy.mobile.settings.OffRing
@@ -102,7 +101,7 @@ private fun estimate(c: DataChoice, seconds: Double?): String {
  * mobile data). [id] is the video; [item] skips loading it (screenshot tests).
  */
 @Composable
-fun BoxScope.MobileDataSheet(id: UUID, device: DeviceSettings, onPlay: (DataChoice, Boolean) -> Unit, onWait: () -> Unit, item: BaseItemDto? = null) {
+fun MobileDataSheet(id: UUID, device: DeviceSettings, onPlay: (DataChoice, Boolean) -> Unit, onWait: () -> Unit, item: BaseItemDto? = null) = Overlay {
     val session = if (item == null) currentSession() else null
     var loaded by remember(id) { mutableStateOf(item) }
     LaunchedEffect(id) {
@@ -115,72 +114,72 @@ fun BoxScope.MobileDataSheet(id: UUID, device: DeviceSettings, onPlay: (DataChoi
     var never by remember { mutableStateOf(false) }
     val accent = LocalAccent.current
     val seconds = loaded?.runTimeTicks?.let(::ticksToSeconds)?.takeIf { it > 0 }
-    BackHandler(onBack = onWait)
 
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f)).tap(onClick = onWait))
-    Column(
-        Modifier.align(Alignment.BottomCenter).fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(Color(0xFF161616))
-            .blockTaps().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 30.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF3A3A3A)))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(44.dp).clip(RoundedCornerShape(13.dp)).background(Amber.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-                SIcon(Bars, size = 22.dp, color = Amber)
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                SText(t("You’re on mobile data"), size = 20.sp, weight = 800, color = SeedyColors.White)
-                loaded?.let { SText(join(it.name, it.runtime), size = 13.sp, color = SeedyColors.Text2, maxLines = 1) }
-            }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            choices.forEachIndexed { i, c ->
-                val on = i == picked
-                val shape = RoundedCornerShape(14.dp)
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape).background(if (on) SeedyColors.Surface else Color(0xFF1A1A1A))
-                        .then(if (on) Modifier.border(2.dp, accent, shape) else Modifier)
-                        .tap(role = Role.RadioButton) { picked = i }.padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(
-                        Modifier.size(20.dp).clip(CircleShape)
-                            .then(if (on) Modifier.background(accent).padding(6.dp).background(Color(0xFF1E1E1E), CircleShape) else Modifier.border(2.dp, OffRing, CircleShape)),
-                    )
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        SText(c.name, size = 15.sp, weight = 700, color = SeedyColors.White, maxLines = 1)
-                        SText(c.sub, size = 12.sp, color = SeedyColors.Text3, maxLines = 1)
-                    }
-                    SText(estimate(c, seconds), size = 13.sp, weight = 700, color = if (on) SeedyColors.White else SeedyColors.Text2, maxLines = 1)
+    SheetLayer(onWait, scrim = Color.Black.copy(alpha = 0.62f)) { motion ->
+        Column(
+            motion.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(Color(0xFF161616))
+                .blockTaps().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 30.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF3A3A3A)))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(44.dp).clip(RoundedCornerShape(13.dp)).background(Amber.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+                    SIcon(Bars, size = 22.dp, color = Amber)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    SText(t("You’re on mobile data"), size = 20.sp, weight = 800, color = SeedyColors.White)
+                    loaded?.let { SText(join(it.name, it.runtime), size = 13.sp, color = SeedyColors.Text2, maxLines = 1) }
                 }
             }
-        }
-        val choice = choices[picked]
-        Row(
-            Modifier.fillMaxWidth().tap(role = Role.Switch) { never = !never }.padding(horizontal = 4.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                SText(t("Don’t ask again"), size = 14.sp, weight = 700, color = SeedyColors.White)
-                SText(t("Plays at {quality} on mobile data from now on", "quality" to choice.name), size = 12.sp, color = SeedyColors.Text3)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                choices.forEachIndexed { i, c ->
+                    val on = i == picked
+                    val shape = RoundedCornerShape(14.dp)
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape).background(if (on) SeedyColors.Surface else Color(0xFF1A1A1A))
+                            .then(if (on) Modifier.border(2.dp, accent, shape) else Modifier)
+                            .tap(role = Role.RadioButton) { picked = i }.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            Modifier.size(20.dp).clip(CircleShape)
+                                .then(if (on) Modifier.background(accent).padding(6.dp).background(Color(0xFF1E1E1E), CircleShape) else Modifier.border(2.dp, OffRing, CircleShape)),
+                        )
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            SText(c.name, size = 15.sp, weight = 700, color = SeedyColors.White, maxLines = 1)
+                            SText(c.sub, size = 12.sp, color = SeedyColors.Text3, maxLines = 1)
+                        }
+                        SText(estimate(c, seconds), size = 13.sp, weight = 700, color = if (on) SeedyColors.White else SeedyColors.Text2, maxLines = 1)
+                    }
+                }
             }
-            Box(Modifier.size(44.dp, 26.dp).clip(CircleShape).background(if (never) accent else SeedyColors.Surface2)) {
-                Box(Modifier.padding(start = if (never) 21.dp else 3.dp, top = 3.dp).size(20.dp).background(if (never) Color(0xFF1E1E1E) else SeedyColors.Text3, CircleShape))
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(15.dp)).background(Color(0xFF262626)).tap(onClick = onWait), contentAlignment = Alignment.Center) {
-                SText(t("Wait for Wi-Fi"), size = 15.sp, weight = 700, color = SeedyColors.White, maxLines = 1)
-            }
+            val choice = choices[picked]
             Row(
-                Modifier.weight(1.4f).height(52.dp).clip(RoundedCornerShape(15.dp)).background(SeedyColors.Inverse).tap { onPlay(choice, never) },
+                Modifier.fillMaxWidth().tap(role = Role.Switch) { never = !never }.padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                SIcon(WebIcons.Play, size = 20.dp, color = SeedyColors.InkInverse)
-                SText(t("Play at {quality}", "quality" to choice.name), size = 15.sp, weight = 800, color = SeedyColors.InkInverse, maxLines = 1)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    SText(t("Don’t ask again"), size = 14.sp, weight = 700, color = SeedyColors.White)
+                    SText(t("Plays at {quality} on mobile data from now on", "quality" to choice.name), size = 12.sp, color = SeedyColors.Text3)
+                }
+                Box(Modifier.size(44.dp, 26.dp).clip(CircleShape).background(if (never) accent else SeedyColors.Surface2)) {
+                    Box(Modifier.padding(start = if (never) 21.dp else 3.dp, top = 3.dp).size(20.dp).background(if (never) Color(0xFF1E1E1E) else SeedyColors.Text3, CircleShape))
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(15.dp)).background(Color(0xFF262626)).tap(onClick = onWait), contentAlignment = Alignment.Center) {
+                    SText(t("Wait for Wi-Fi"), size = 15.sp, weight = 700, color = SeedyColors.White, maxLines = 1)
+                }
+                Row(
+                    Modifier.weight(1.4f).height(52.dp).clip(RoundedCornerShape(15.dp)).background(SeedyColors.Inverse).tap { onPlay(choice, never) },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                ) {
+                    SIcon(WebIcons.Play, size = 20.dp, color = SeedyColors.InkInverse)
+                    SText(t("Play at {quality}", "quality" to choice.name), size = 15.sp, weight = 800, color = SeedyColors.InkInverse, maxLines = 1)
+                }
             }
         }
     }

@@ -1,15 +1,10 @@
 package io.github.arkmind.seedy.mobile.remote
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -19,8 +14,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
@@ -31,7 +26,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -44,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
 import io.github.arkmind.seedy.core.admin.people.DeviceKind
+import io.github.arkmind.seedy.mobile.parts.SheetLayer
 import io.github.arkmind.seedy.mobile.parts.blockTaps
 import io.github.arkmind.seedy.mobile.parts.tap
 import io.github.arkmind.seedy.ui.components.Overlay
@@ -180,24 +175,19 @@ internal fun TickBox(on: Boolean) {
 
 /**
  * The picker's sheet (board "Android · Control a screen"): over the page dimmed to 62 % black, 28 px top corners, the
- * grabber; Back or a tap on the dimmed page closes it.
+ * grabber; Back, a tap on the dimmed page or a swipe down closes it.
  */
 @Composable
 internal fun RemoteSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Overlay {
-    BackHandler(onBack = onDismiss)
-    val shown = remember { MutableTransitionState(false).apply { targetState = true } }
-    Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().background(Color(0x9E000000)).tap(onClick = onDismiss))
-        AnimatedVisibility(shown, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it / 3 } + fadeIn()) {
-            val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-            Column(
-                Modifier.fillMaxWidth().padding(top = 96.dp).shadow(40.dp, shape, ambientColor = Color.Black, spotColor = Color.Black).clip(shape)
-                    .background(RemoteColors.Sheet).blockTaps().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = max(30.dp, footInset() + 4.dp)),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 5.dp).clip(RoundedCornerShape(3.dp)).background(RemoteColors.Dim))
-                content()
-            }
+    SheetLayer(onDismiss, scrim = Color(0x9E000000)) { motion ->
+        val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        Column(
+            motion.fillMaxWidth().heightIn(max = maxHeight - 96.dp).shadow(40.dp, shape, ambientColor = Color.Black, spotColor = Color.Black).clip(shape)
+                .background(RemoteColors.Sheet).blockTaps().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = max(30.dp, footInset() + 4.dp)),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 5.dp).clip(RoundedCornerShape(3.dp)).background(RemoteColors.Dim))
+            content()
         }
     }
 }
