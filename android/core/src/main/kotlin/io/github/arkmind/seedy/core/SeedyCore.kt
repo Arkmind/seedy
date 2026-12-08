@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import io.github.arkmind.seedy.core.data.AppStore
 import io.github.arkmind.seedy.core.data.DevicePrefs
+import io.github.arkmind.seedy.core.offline.OfflineIndex
 import io.github.arkmind.seedy.core.server.Servers
 import io.github.arkmind.seedy.core.session.Sessions
 import io.github.arkmind.seedy.core.session.SignIn
@@ -29,7 +30,9 @@ class SeedyCore(context: Context, appVersion: String) {
     /** Settings marked "This phone" / "This TV". */
     val device = DevicePrefs.get(context)
     val servers = Servers(jellyfin, store)
-    val sessions = Sessions(context.applicationContext, jellyfin, store)
+    /** The titles each profile keeps for offline viewing. */
+    val offline = OfflineIndex(context.applicationContext)
+    val sessions = Sessions(context.applicationContext, jellyfin, store, offline)
     val signIn = SignIn(sessions)
 }
 

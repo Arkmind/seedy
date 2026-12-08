@@ -28,6 +28,7 @@ import {
   fallbackLibraryName, heroArt, names, orderSeasons, peopleOf, seriesChip, seriesStatus, useView, watchedChip, type InfoRow, type MissingSeason
 } from './details-parts';
 import { RequestSeasonsDialog, markRequested, seasonList } from './request-seasons';
+import { DownloadButton } from '../offline/DownloadButton';
 import { techBadges, techLines } from './media-info';
 import './details.css';
 import { MusicAlbumPage } from '../music/Album';
@@ -227,11 +228,11 @@ function SeriesPage({ item: initial, onChanged }: { item: BaseItem; onChanged: (
     const eps = (await getEpisodes(item.Id, season.Id, { fields: 'CanDownload', isMissing: false }).catch(() => null))?.Items;
     const files = eps?.filter((e) => isVideoFile(e) && mayDownload(e)) ?? [];
     if (!files.length) {
-      toast(eps ? t('Nothing to download in {name}', { name: season.Name ?? '' }) : t('Couldn’t download {name}', { name: season.Name ?? '' }), 'error');
+      toast(eps ? t('Nothing to save in {name}', { name: season.Name ?? '' }) : t('Couldn’t save {name}', { name: season.Name ?? '' }), 'error');
       return;
     }
     downloadItems(files.map((e) => e.Id));
-    toast(tn(files.length, 'Downloading {n} episode', 'Downloading {n} episodes'));
+    toast(tn(files.length, 'Saving {n} episode', 'Saving {n} episodes'));
   };
   const shuffle = async () => {
     const ep = await playRandom({ parentId: item.Id, includeItemTypes: ['Episode'], isMissing: false }).catch(() => undefined);
@@ -274,6 +275,7 @@ function SeriesPage({ item: initial, onChanged }: { item: BaseItem; onChanged: (
               <Icon name="shuffle" size={22} />
             </button>
             <WatchlistToggle item={item} />
+            {list.length > 0 && <DownloadButton item={item} seasonId={selected} />}
             <ToggleButton
               icon="check"
               on={!!item.UserData?.Played}
@@ -287,7 +289,7 @@ function SeriesPage({ item: initial, onChanged }: { item: BaseItem; onChanged: (
                 <>
                   {list.length > 0 && <MenuItem icon="restart" label={t('Play from the first episode')} onSelect={() => { close(); void playFirst(); }} />}
                   {shownSeason && canDownload() && (
-                    <MenuItem icon="download" label={t('Download {name}', { name: shownSeason.Name ?? t('season') })} onSelect={() => { close(); void downloadSeason(shownSeason); }} />
+                    <MenuItem icon="saveFile" label={t("Save {name}'s files", { name: shownSeason.Name ?? t('season') })} onSelect={() => { close(); void downloadSeason(shownSeason); }} />
                   )}
                 </>
               )}
@@ -458,6 +460,7 @@ function MoviePage({ item: initial }: { item: BaseItem }) {
             {resume && <StartOverButton item={item} />}
             <TrailerButton item={item} />
             <WatchlistToggle item={item} />
+            {isVideoFile(item) && <DownloadButton item={item} />}
             <ToggleButton icon="check" on={played} onLabel="Watched. Mark as not watched" offLabel="Mark as watched" onClick={() => togglePlayed(item, setItem)} />
             <ToggleButton icon="heart" on={!!item.UserData?.IsFavorite} onLabel="Remove from favorites" offLabel="Add to favorites" onClick={() => toggleFavorite(item, setItem)} />
             <MoreActions item={item} />
@@ -517,6 +520,7 @@ function EpisodePage({ item: initial, onChanged }: { item: BaseItem; onChanged: 
               {`${played ? t('Play again') : resume ? t('Resume') : t('Play')} ${episodeLabel(item)}`.trim()}
             </button>
             {resume && <StartOverButton item={item} />}
+            {isVideoFile(item) && <DownloadButton item={item} />}
             <ToggleButton icon="check" on={played} onLabel="Watched. Mark as not watched" offLabel="Mark as watched" onClick={() => togglePlayed(item, setItem).then(changed)} />
             <ToggleButton icon="heart" on={!!item.UserData?.IsFavorite} onLabel="Remove from favorites" offLabel="Add to favorites" onClick={() => toggleFavorite(item, setItem)} />
             <MoreActions item={item}>

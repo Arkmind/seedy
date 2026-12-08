@@ -97,4 +97,8 @@ object WebIcons {
     val DevicePhone = IconDef(2.2f, listOf(IconPart("M7.5 2.5h9a1 1 0 0 1 1 1v17a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-17a1 1 0 0 1 1-1z"), IconPart("M11 18.5h2")))
     val DeviceTablet = IconDef(2.2f, listOf(IconPart("M5.5 3h13a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"), IconPart("M11 17.5h2")))
     val PlayLine = IconDef(3f, listOf(IconPart("M7 4.5v15l12-7.5z")))
+    val SaveFile = IconDef(2.2f, listOf(IconPart("M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"), IconPart("M14 3v5h5"), IconPart("M12 11v6"), IconPart("M9 14l3 3 3-3")))
+    val Sparkle = IconDef(2.2f, listOf(IconPart("M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z")))
+    val AppWindow = IconDef(2.2f, listOf(IconPart("M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"), IconPart("M3 9h18")))
+    val CloudOff = IconDef(2.2f, listOf(IconPart("M7 18h10a4 4 0 0 0 .8-7.9A6 6 0 0 0 6.3 9.2 4.5 4.5 0 0 0 7 18z"), IconPart("M4 4l16 16")))
 }

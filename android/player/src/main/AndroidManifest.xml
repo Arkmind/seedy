@@ -5,6 +5,8 @@
     <!-- Music and audiobooks keep playing with the screen off (AudioService). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Titles saved for offline viewing keep downloading with the app closed (offline/DownloadWork.kt). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Network.onMobileData: whether the stream goes over mobile data. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -29,5 +31,10 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>
         </service>
+        <!-- Downloads for offline viewing, with their progress notification. -->
+        <service
+            android:name=".offline.DownloadsService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
     </application>
 </manifest>

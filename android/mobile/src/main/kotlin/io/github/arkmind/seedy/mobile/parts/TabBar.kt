@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -62,7 +63,7 @@ private fun bottomInset(): Dp = max(26.dp, WindowInsets.navigationBars.asPadding
 
 /** Board "Android · Home" bottom bar: a light pill behind the current place's icon. */
 @Composable
-fun TabBar(tabs: List<Tab>, current: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier) {
+fun TabBar(tabs: List<Tab>, current: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier, disabled: Set<Tab> = emptySet()) {
     Row(
         modifier.fillMaxWidth().background(SeedyColors.Panel)
             .drawBehind { drawLine(SeedyColors.Line, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }
@@ -70,8 +71,10 @@ fun TabBar(tabs: List<Tab>, current: Tab, onSelect: (Tab) -> Unit, modifier: Mod
     ) {
         for (tab in tabs) {
             val on = tab == current
+            // Offline, Requests stays in its place, greyed out.
+            val off = tab in disabled
             Column(
-                Modifier.weight(1f).tap(role = Role.Tab) { onSelect(tab) },
+                Modifier.weight(1f).tap(role = Role.Tab, enabled = !off) { onSelect(tab) }.alpha(if (off) 0.35f else 1f),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {

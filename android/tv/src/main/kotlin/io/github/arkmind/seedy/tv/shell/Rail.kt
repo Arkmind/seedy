@@ -61,6 +61,8 @@ enum class TvPlace(val label: String, val icon: IconDef) {
     Watchlist("Watchlist", WebIcons.Bookmark),
     Favorites("Favorites", WebIcons.Heart),
     Requests("Requests", AppIcons.Requests),
+    /** What's saved on this TV: a quiet place once there's something, and offline's second place. */
+    Downloads("Downloads", WebIcons.Download),
 }
 
 /** The rail's places: Requests only when Seerr is set up for this person; Watchlist in Favorites' spot when the server keeps them. */
@@ -69,12 +71,14 @@ fun tvPlaces(watchlist: Boolean, requests: Boolean): List<TvPlace> = TvPlace.ent
         TvPlace.Watchlist -> watchlist
         TvPlace.Favorites -> !watchlist
         TvPlace.Requests -> requests
+        TvPlace.Downloads -> false
         else -> true
     }
 }
 
-/** The places drawn quietly above Settings: Favorites, once the Watchlist has its spot. */
-fun tvQuietPlaces(watchlist: Boolean): List<TvPlace> = if (watchlist) listOf(TvPlace.Favorites) else emptyList()
+/** The places drawn quietly above Settings: Favorites, once the Watchlist has its spot; Downloads once something is saved. */
+fun tvQuietPlaces(watchlist: Boolean, downloads: Boolean = false): List<TvPlace> =
+    listOfNotNull(TvPlace.Favorites.takeIf { watchlist }, TvPlace.Downloads.takeIf { downloads })
 
 
 /** How far the page starts from the left edge, past the collapsed rail (boards: 176 px). */

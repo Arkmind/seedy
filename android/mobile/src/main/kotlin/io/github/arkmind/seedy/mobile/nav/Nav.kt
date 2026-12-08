@@ -23,6 +23,8 @@ sealed interface Route {
     data object Settings : Route
     /** A settings page: "profile", "home", "playback", "subtitles", "display", "gestures", "about"… */
     data class SettingsPage(val page: String) : Route
+    /** Board "Android · Downloads": what's saved on this phone and what's downloading. */
+    data object Downloads : Route
     /** Viewing history (web History board, built with the settings kit). */
     data object History : Route
     /** Favorites as a page, from the account menu, when the Watchlist has their tab. */

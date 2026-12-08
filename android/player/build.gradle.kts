@@ -18,5 +18,7 @@ dependencies {
     api(libs.media3.exoplayer)
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.session)
+    // Downloads keep going with the app closed (offline/DownloadWork.kt), and Smart Download runs in the background.
+    implementation(libs.androidx.work.runtime)
     testImplementation(libs.junit)
 }

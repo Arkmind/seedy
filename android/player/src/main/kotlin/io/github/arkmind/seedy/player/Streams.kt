@@ -38,6 +38,7 @@ fun problemText(code: String): Pair<String, String> = when (code) {
     "network" -> t("Can't reach the server") to t("The stream stopped loading. Check your connection and try again.")
     "media" -> t("Playback stopped") to t("The video couldn't be decoded on this device.")
     "serverError" -> t("Couldn't start playback") to t("The server couldn't prepare this title for playback. Try again in a moment.")
+    "offline" -> t("Not on this device") to t("This title isn't downloaded. It plays once you're back online.")
     "liveUnavailable" -> t("This channel isn't available right now") to t("The server couldn't open the channel's stream. Try another channel or come back later.")
     else -> t("Couldn't start playback") to code
 }
@@ -76,6 +77,8 @@ data class ActiveStream(
     /** The server draws the chosen subtitle into the picture. */
     val burnIn: Boolean,
     val options: StreamOptions,
+    /** A download played from the device (reported to the server as played as it is). */
+    val local: Boolean = false,
 ) {
     val audioStreams: List<MediaStream> get() = source.mediaStreams.orEmpty().filter { it.type == MediaStreamType.AUDIO }
     val subtitleStreams: List<MediaStream> get() = source.mediaStreams.orEmpty().filter { it.type == MediaStreamType.SUBTITLE }

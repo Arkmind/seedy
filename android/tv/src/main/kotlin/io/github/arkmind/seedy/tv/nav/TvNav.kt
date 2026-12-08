@@ -17,6 +17,8 @@ sealed interface TvRoute {
     data class SeerrTitle(val mediaType: String, val tmdbId: Int) : TvRoute
     /** Seedy Wrapped for [year] (board "Seedy Wrapped · TV"). */
     data class Wrapped(val year: Int) : TvRoute
+    /** What's saved on this TV, over the page that opened it. */
+    data object Downloads : TvRoute
 }
 
 /** Moves between pages; every TV screen reaches it through [LocalTvNav]. */

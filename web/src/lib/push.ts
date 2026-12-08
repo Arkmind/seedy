@@ -1,4 +1,5 @@
 import { APP_BASE } from '../api/client';
+import { swRegistration } from '../offline/register';
 import { pushKey, removePushSubscription, savePushSubscription } from '../api/seedy';
 import { meStore } from './app-state';
 import { getLang, t } from './i18n';
@@ -9,7 +10,7 @@ import { toast } from '../ui/overlay';
 
 /* Settings · Profile › Notifications in this browser: "Tell me when a request is ready" as browser notifications,
    like the Android app's. The server looks at the profile's requests every 5 minutes and pushes one when a request is
-   approved or ready (Services/RequestAlerts.cs); public/sw.js shows it, Seedy open or not, and a click opens Seedy
+   approved or ready (Services/RequestAlerts.cs); the service worker (src/sw/sw.ts) shows it, Seedy open or not, and a click opens Seedy
    where it leads.
    Whether this browser wants them is kept on the device: turned on or off in Settings, or undecided. Undecided, a
    browser that already allows Seedy's notifications gets them (the Android default), and one that was never asked is
@@ -34,21 +35,8 @@ function currentState(): PushState {
 export const pushStore = createStore<PushState>(currentState());
 const refresh = () => pushStore.set(currentState());
 
-let registering: Promise<ServiceWorkerRegistration> | null = null;
-
-/* The worker lives at /seedy/sw.js, so Seedy's pages at the server address are outside its scope and never get
-   `navigator.serviceWorker.ready`: wait for this registration's own worker instead (subscribing needs it active). */
-function registration(): Promise<ServiceWorkerRegistration> {
-  registering ??= navigator.serviceWorker.register(new URL('sw.js', document.baseURI).href).then((r) => {
-    const worker = r.installing ?? r.waiting;
-    if (r.active || !worker) return r;
-    return new Promise<ServiceWorkerRegistration>((resolve) => {
-      worker.addEventListener('statechange', () => { if (worker.state === 'activated' || r.active) resolve(r); });
-    });
-  });
-  registering.catch(() => { registering = null; });
-  return registering;
-}
+/* Seedy's one worker registration (offline/register.ts). */
+const registration = swRegistration;
 
 const fromB64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 

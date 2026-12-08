@@ -6,6 +6,7 @@ import androidx.media3.extractor.text.SubtitleParser
 import androidx.media3.extractor.text.webvtt.WebvttParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -23,7 +24,6 @@ class TextSubtitles(private val lines: List<Line>) {
     }
 
     companion object {
-        @OptIn(UnstableApi::class)
         suspend fun load(url: String): TextSubtitles = withContext(Dispatchers.IO) {
             val bytes = (URL(url).openConnection() as HttpURLConnection).run {
                 connectTimeout = 15_000
@@ -34,6 +34,14 @@ class TextSubtitles(private val lines: List<Line>) {
                     disconnect()
                 }
             }
+            parse(bytes)
+        }
+
+        /** A subtitle saved with a download. */
+        suspend fun load(file: File): TextSubtitles = withContext(Dispatchers.IO) { parse(file.readBytes()) }
+
+        @OptIn(UnstableApi::class)
+        private fun parse(bytes: ByteArray): TextSubtitles {
             val lines = mutableListOf<Line>()
             WebvttParser().parse(bytes, SubtitleParser.OutputOptions.allCues()) { cues ->
                 val start = cues.startTimeUs / 1000
@@ -41,7 +49,7 @@ class TextSubtitles(private val lines: List<Line>) {
                 val text = cues.cues.mapNotNull { it.text }.joinToString("\n")
                 if (text.isNotBlank()) lines += Line(start, end, text)
             }
-            TextSubtitles(lines.sortedBy { it.startMs })
+            return TextSubtitles(lines.sortedBy { it.startMs })
         }
     }
 }

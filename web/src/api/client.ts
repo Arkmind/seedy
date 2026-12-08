@@ -170,6 +170,13 @@ export function lastSeen(): number | null {
   try { return Number(window.localStorage.getItem(SEEN_KEY)) || null; } catch { return seenAt || null; }
 }
 
+/* Offline mode (offline/mode.ts) answers requests from what's saved in this browser instead of the server. */
+type OfflineHandler = (method: string, path: string, query?: Query, body?: unknown) => Promise<unknown>;
+let offlineHandler: OfflineHandler | null = null;
+export function setOfflineHandler(fn: OfflineHandler | null) {
+  offlineHandler = fn;
+}
+
 let onUnauthorized: ((token: string | null | undefined) => void) | null = null;
 export function setUnauthorizedHandler(fn: (token: string | null | undefined) => void) {
   onUnauthorized = fn;
@@ -186,6 +193,7 @@ export async function request<T>(
     original?: boolean;
   } = {}
 ): Promise<T> {
+  if (offlineHandler) return offlineHandler(method, path, opts.query, opts.body) as Promise<T>;
   const headers: Record<string, string> = { Authorization: authHeader(opts.token), Accept: 'application/json' };
   // Seedy shows titles (names, descriptions) in this language when it has them; see TitleLanguages on the server.
   if (!opts.original) headers['X-Seedy-Language'] = getLang();
@@ -235,6 +243,7 @@ export const downloadUrl = (id: string) => withApiKey(`/Items/${id}/Download`);
 
 /* A request that must survive the tab closing (playback stops, encoder cleanup). */
 export function keepalive(method: 'POST' | 'DELETE', path: string, body?: unknown) {
+  if (offlineHandler) return offlineHandler(method, path, undefined, body).catch(() => undefined);
   try {
     return fetch(SERVER_URL + path, {
       method,

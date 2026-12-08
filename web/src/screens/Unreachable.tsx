@@ -2,7 +2,8 @@ import { useEffect, useState } from 'preact/hooks';
 import { getPublicInfo } from '../api/jellyfin';
 import { SERVER_URL, lastSeen } from '../api/client';
 import { boot, serverNameStore } from '../lib/app-state';
-import { t } from '../lib/i18n';
+import { t, tn } from '../lib/i18n';
+import { enterOffline, savedCount } from '../offline/mode';
 import { useStore } from '../lib/store';
 import { Icon } from '../ui/icons';
 import { Medu } from '../ui/medu';
@@ -42,6 +43,9 @@ function Seabed() {
 
 export function Unreachable() {
   const name = useStore(serverNameStore);
+  // Titles saved in this browser play without the server (offline mode).
+  const [saved, setSaved] = useState(0);
+  useEffect(() => { void savedCount().then(setSaved); }, []);
   const host = new URL(SERVER_URL).host;
   const [tries, setTries] = useState(0);
   const [left, setLeft] = useState(WAITS[0]);
@@ -87,6 +91,11 @@ export function Unreachable() {
         </p>
         <div class="nf-actions un-actions">
           <button type="button" class="btn btn-primary medu-actions-btn" disabled={back} onClick={check}><Icon name="refresh" size={18} />{t('Try again')}</button>
+          {saved > 0 && !back && (
+            <button type="button" class="btn btn-secondary medu-actions-btn" onClick={() => void enterOffline()}>
+              <Icon name="download" size={18} />{tn(saved, 'Watch your download', 'Watch your {n} downloads')}
+            </button>
+          )}
         </div>
         <div class="un-status" role="status">
           <span class="un-status-server"><span class={'un-dot' + (back ? ' is-ok' : '')} aria-hidden="true" />{name ? `${name} · ` : ''}<span class="un-mono">{host}</span></span>

@@ -65,12 +65,20 @@ fun SettingsRoute(appVersion: String) {
     val vm = viewModel { SettingsViewModel(core, session) }
     val state by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.load("home") }
+    val all by core.offline.entries.collectAsStateWithLifecycle()
+    val device by core.device.flow.collectAsStateWithLifecycle()
+    val saved = all[io.github.arkmind.seedy.core.offline.OfflineSync.keyOf(session)].orEmpty().filter { it.done }
     SettingsHomeScreen(
         state = state,
         appVersion = appVersion,
         actions = vm,
         nav = settingsNav(nav),
         requests = LocalViewer.current.requests,
+        downloads = listOfNotNull(
+            if (saved.isEmpty()) t("Watch without a connection") else tn(saved.size, "{n} title", "{n} titles"),
+            saved.takeIf { it.isNotEmpty() }?.let { io.github.arkmind.seedy.core.offline.OfflineText.size(it.sumOf { e -> e.size }) },
+            if (device.smartDownload) t("Smart Download on") else null,
+        ).joinToString(" · "),
     )
 }
 
@@ -85,7 +93,7 @@ internal fun settingsNav(nav: MobileNav) = SettingsNav(
 )
 
 @Composable
-fun SettingsHomeScreen(state: SettingsState, appVersion: String, actions: SettingsActions, nav: SettingsNav, requests: Boolean) {
+fun SettingsHomeScreen(state: SettingsState, appVersion: String, actions: SettingsActions, nav: SettingsNav, requests: Boolean, downloads: String? = null) {
     val sheet = rememberSheet()
     val accent = LocalAccent.current
     var years by remember { mutableStateOf(false) }
@@ -109,6 +117,7 @@ fun SettingsHomeScreen(state: SettingsState, appVersion: String, actions: Settin
                 item(t("Subtitles"), state.subtitlesSummary(), SettingsIcons.Subtitles, ink = accent) { nav.open("subtitles") }
             }
             Group(t("This app")) {
+                if (downloads != null) item(t("Downloads"), downloads, io.github.arkmind.seedy.ui.icons.WebIcons.Download) { nav.open("downloads") }
                 item(t("Display"), state.displaySummary(), SettingsIcons.Display) { nav.open("display") }
                 item(t("Gestures"), state.gesturesSummary(), SettingsIcons.Gesture) { nav.open("gestures") }
             }

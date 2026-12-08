@@ -31,7 +31,9 @@ export const CUSTOM = {
   combineNextUp: 'home.combineNextUp',
   episodeImages: 'home.episodeImages',
   dismissedArrivals: 'home.dismissedArrivals',
-  dismissedMediaArrivals: 'home.dismissedMediaArrivals'
+  dismissedMediaArrivals: 'home.dismissedMediaArrivals',
+  /* Settings · Downloads rows that follow the profile (offline/model.ts ProfileSettings). */
+  downloads: 'downloads.profile'
 } as const;
 
 const CUSTOM_DEFAULTS = {
@@ -48,7 +50,8 @@ const CUSTOM_DEFAULTS = {
   [CUSTOM.combineNextUp]: false,
   [CUSTOM.episodeImages]: true,
   [CUSTOM.dismissedArrivals]: [] as number[],
-  [CUSTOM.dismissedMediaArrivals]: [] as string[]
+  [CUSTOM.dismissedMediaArrivals]: [] as string[],
+  [CUSTOM.downloads]: {} as Record<string, unknown>
 };
 
 type CustomKey = keyof typeof CUSTOM_DEFAULTS;

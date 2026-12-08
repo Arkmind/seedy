@@ -37,6 +37,7 @@ import io.github.arkmind.seedy.mobile.manage.rememberManageSheets
 import io.github.arkmind.seedy.mobile.nav.LocalMobileNav
 import io.github.arkmind.seedy.mobile.nav.MobileNav
 import io.github.arkmind.seedy.mobile.nav.Route
+import io.github.arkmind.seedy.mobile.offline.rememberSaved
 import io.github.arkmind.seedy.mobile.parts.SaveFile
 import io.github.arkmind.seedy.mobile.parts.Toast
 import io.github.arkmind.seedy.mobile.parts.downloadFiles
@@ -69,6 +70,7 @@ fun DetailsRoute(id: UUID) {
     LaunchedEffect(Unit) { vm.refresh() }
     // The seasons the request sheet starts with ticked (empty: every open one); null while it's closed.
     var ask by rememberSaveable { mutableStateOf<List<Int>?>(null) }
+    val offline = rememberSaved(session, state, say = bulk::say)
     Box(Modifier.fillMaxSize()) {
         val item = state.item
         DetailsScreen(
@@ -97,6 +99,7 @@ fun DetailsRoute(id: UUID) {
                 }) else null,
                 watchlisted = item != null && keys?.value?.has(item) == true,
                 onShuffle = { vm.shuffle(nav::play) },
+                saved = offline.ui,
                 onSeason = vm::selectSeason,
                 onRequest = { ask = it },
                 onMore = if (item != null && item.type != BaseItemKind.PERSON) ({
@@ -119,16 +122,16 @@ fun DetailsRoute(id: UUID) {
                 downloadFiles(context, list.map { SaveFile(session.api.withApiKey("/Items/${it.id}/Download"), Downloads.path(it), it.name.orEmpty()) }, Environment.DIRECTORY_MOVIES)
             }
             val download = Download(
-                item = { bulk.say(if (save(listOf(item)) > 0) t("Downloading {name}", "name" to item.name.orEmpty()) else t("Couldn’t download {name}", "name" to item.name.orEmpty())) },
+                item = { bulk.say(if (save(listOf(item)) > 0) t("Saving {name}", "name" to item.name.orEmpty()) else t("Couldn’t save {name}", "name" to item.name.orEmpty())) },
                 season = if (session.user.policy?.enableContentDownloading == true) ({
                     vm.seasonFiles { season, files ->
                         val name = season.name.orEmpty()
                         val n = files?.let(save) ?: 0
                         bulk.say(
                             when {
-                                n > 0 -> tn(n, "Downloading {n} episode", "Downloading {n} episodes")
-                                files?.isEmpty() == true -> t("Nothing to download in {name}", "name" to name)
-                                else -> t("Couldn’t download {name}", "name" to name)
+                                n > 0 -> tn(n, "Saving {n} episode", "Saving {n} episodes")
+                                files?.isEmpty() == true -> t("Nothing to save in {name}", "name" to name)
+                                else -> t("Couldn’t save {name}", "name" to name)
                             },
                         )
                     }
@@ -136,10 +139,14 @@ fun DetailsRoute(id: UUID) {
             )
             ItemMenuSheet(item.name.orEmpty(), menuEntries(state, item, perms, bulkState.deleteSub, nav, vm, bulk, download, onSheet = { sheets.show(it, add, item.status == "Continuing") }), { menu = false })
         }
+        offline.Sheets()
         ManageSheetHost(sheets, say = { bulk.say(it) }, onDeleted = { _, _ -> nav.back() })
         Toast(bulkState.message, bulk::messageShown, Modifier.align(Alignment.BottomCenter))
     }
 }
+
+/** Saving a file to the phone: a file with an arrow into it. */
+private val SaveFileIcon = io.github.arkmind.seedy.ui.icons.IconDef(2.2f, "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z", "M14 3v5h5", "M12 11v6", "M9 14l3 3 3-3")
 
 /** Saving files from the More menu: the page's movie or episode, and the open season's episodes (when this profile may). */
 private class Download(val item: () -> Unit, val season: (() -> Unit)?)
@@ -158,18 +165,21 @@ private fun menuEntries(
 ): List<MenuEntry> = buildList {
     val series = item.type == BaseItemKind.SERIES
     if (series) add(MenuEntry(ManageIcons.PlayFromStart, t("Play from the first episode"), run = { bulk.firstEpisode(item.id, nav::play) }))
+    // The action row's Download took Shuffle's place.
+    if (series) add(MenuEntry(WebIcons.Shuffle, t("Shuffle"), run = { vm.shuffle(nav::play) }))
     state.selectedSeason?.let { season ->
         val eps = state.shownEpisodes.orEmpty().filter { !it.isVirtual }
         val all = eps.isNotEmpty() && eps.all { it.userData?.played == true }
         val name = season.name.orEmpty()
         add(MenuEntry(WebIcons.Check, if (all) t("Mark {name} unwatched", "name" to name) else t("Mark {name} watched", "name" to name), run = vm::toggleSeasonPlayed))
-        if (download.season != null && Downloads.hasEpisodes(season)) add(MenuEntry(WebIcons.Download, t("Download {name}", "name" to name), run = download.season))
+        if (download.season != null && Downloads.hasEpisodes(season)) add(MenuEntry(SaveFileIcon, t("Save {name}'s files", "name" to name), t("To the phone's Movies folder"), run = download.season))
     }
     if (playlistable(item)) add(MenuEntry(ManageIcons.PlaylistAdd, t("Add to playlist"), more = true, run = { onSheet("playlist") }))
     if (perms.collections && item.type != BaseItemKind.BOX_SET && item.type != BaseItemKind.PLAYLIST) {
         add(MenuEntry(ManageIcons.Collection, t("Add to collection"), more = true, run = { onSheet("collection") }))
     }
-    if (item.canDownload == true && Downloads.isVideoFile(item)) add(MenuEntry(WebIcons.Download, t("Download"), Downloads.sub(item), run = download.item))
+    // The file itself, in the phone's Movies (the action row's Download keeps titles for offline viewing in Seedy).
+    if (item.canDownload == true && Downloads.isVideoFile(item)) add(MenuEntry(SaveFileIcon, t("Save the file"), Downloads.sub(item), run = download.item))
     if (perms.admin) {
         val id = item.id.toString()
         add(MenuEntry(ManageIcons.Edit, t("Edit metadata"), group = t("Manage"), line = isNotEmpty(), run = { nav.go(Route.Admin("metadata", id)) }))

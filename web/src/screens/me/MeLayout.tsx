@@ -8,7 +8,7 @@ import { Header } from '../../ui/navbar/Header';
 import { useWrappedStatus } from '../wrapped/banner';
 import './me.css';
 
-type MePage = 'profile' | 'devices' | 'home' | 'playback' | 'subtitles' | 'display' | 'controls';
+type MePage = 'profile' | 'devices' | 'home' | 'playback' | 'subtitles' | 'display' | 'controls' | 'downloads';
 
 /* Personal settings, grouped as on the Settings boards. They follow the profile to every device unless a row
    carries the "This device" tag. */
@@ -32,7 +32,8 @@ const ME_NAV: { label: string; items: { id: MePage; path: string; label: string 
     label: 'This app',
     items: [
       { id: 'display', path: '/settings/display', label: 'Display' },
-      { id: 'controls', path: '/settings/controls', label: 'Controls' }
+      { id: 'controls', path: '/settings/controls', label: 'Controls' },
+      { id: 'downloads', path: '/settings/downloads', label: 'Downloads' }
     ]
   }
 ];

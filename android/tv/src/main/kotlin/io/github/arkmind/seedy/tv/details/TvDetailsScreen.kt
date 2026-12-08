@@ -109,6 +109,8 @@ class TvDetailsActions(
     val onStartOver: () -> Unit = {},
     val onSeason: (UUID) -> Unit = {},
     val onRequest: (List<Int>) -> Unit = {},
+    /** Downloads: the Download button and the episodes' marks (null: none here); offline, what's saved. */
+    val saved: io.github.arkmind.seedy.tv.offline.TvSavedUi? = null,
 )
 
 /**
@@ -217,7 +219,8 @@ private fun Hero(
                 HeroButton(label, if (state.again) WebIcons.Restart else WebIcons.Play, actions.onPlay, Modifier.focusRequester(playFocus), primary = true)
                 if (!isSeries && !isList && !played && item.inProgress) HeroButton(t("Start over"), WebIcons.Restart, actions.onStartOver)
                 if (isSeries) HeroButton(t("Episodes"), AppIcons.Episodes, onEpisodes)
-                if (state.hasTrailer) HeroButton(t("Trailer"), WebIcons.Trailer, actions.onTrailer)
+                if (state.hasTrailer && actions.saved?.offline != true) HeroButton(t("Trailer"), WebIcons.Trailer, actions.onTrailer)
+                actions.saved?.let { s -> HeroButton(s.label, s.icon, s.onClick) }
                 if (isSeries && canRequest && gaps.open.isNotEmpty()) {
                     HeroButton(tn(gaps.open.size, "Request {n} season", "Request {n} seasons"), WebIcons.Request, { actions.onRequest(emptyList()) })
                 }
@@ -230,6 +233,7 @@ private fun Hero(
                 HeroButton(null, if (fav) AppIcons.HeartFilled else WebIcons.Heart, actions.onFavorite, on = fav)
             }
             Progress(state, item, canRequest)
+            actions.saved?.note?.let { SText(it, size = 18.bsp, color = SeedyColors.Text2, maxLines = 1) }
         }
     }
 }
@@ -333,7 +337,7 @@ private fun Episodes(state: DetailsViewModel.State, actions: TvDetailsActions, f
         horizontalArrangement = Arrangement.spacedBy(32.bp),
     ) {
         itemsIndexed(eps, key = { _, it -> it.id }) { i, ep ->
-            EpisodeCard(ep, today, { actions.onEpisode(ep) }, if (i == start) Modifier.focusRequester(focus) else Modifier)
+            EpisodeCard(ep, today, { actions.onEpisode(ep) }, if (i == start) Modifier.focusRequester(focus) else Modifier, actions.saved)
         }
     }
 }
@@ -399,11 +403,13 @@ private fun Modifier.dashed(width: Dp, radius: Dp, color: Color): Modifier = thi
 
 /** An episode: its picture (Watched or New, progress), "2 · The Pass" and "52 min · 34 min left". */
 @Composable
-private fun EpisodeCard(ep: BaseItemDto, today: LocalDate, onPlay: () -> Unit, modifier: Modifier) {
+private fun EpisodeCard(ep: BaseItemDto, today: LocalDate, onPlay: () -> Unit, modifier: Modifier, saved: io.github.arkmind.seedy.tv.offline.TvSavedUi? = null) {
     val viewer = LocalViewer.current
     val accent = LocalAccent.current
     val upcoming = ep.isVirtual
-    TvPressable(onPlay, modifier.width(372.bp)) { focused ->
+    val download = saved?.episode?.invoke(ep)
+    // Offline, only what's on this TV plays: the rest is faded.
+    TvPressable(onPlay, modifier.width(372.bp).alpha(io.github.arkmind.seedy.tv.offline.offlineAlpha(download, saved?.offline == true))) { focused ->
         Column(verticalArrangement = Arrangement.spacedBy(12.bp)) {
             Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).focusRing(focused, radius = 18.bp, gap = 4.bp, ring = 5.bp).clip(RoundedCornerShape(18.bp)).background(SeedyColors.Surface)) {
                 Artwork(viewer.images?.landscape(ep, 640, viewer.episodeImages), Modifier.matchParentSize().alpha(if (upcoming) 0.35f else 1f))
@@ -419,6 +425,7 @@ private fun EpisodeCard(ep: BaseItemDto, today: LocalDate, onPlay: () -> Unit, m
                         size = 16.bsp, weight = 700, color = badge.second,
                     )
                 }
+                if (download != null) io.github.arkmind.seedy.tv.offline.TvSavedMark(download.first, download.second, Modifier.align(Alignment.TopEnd).padding(14.bp))
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.bp)) {
                 SText(join(ep.episodeNumber, ep.name), size = 20.bsp, weight = 700, color = if (upcoming) SeedyColors.Text2 else SeedyColors.White, maxLines = 1)

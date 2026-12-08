@@ -1,5 +1,6 @@
 import { SERVER_URL, getSession } from './client';
 import type { BaseItem, User } from './types';
+import { artAddress } from '../offline/model';
 import { t } from '../lib/i18n';
 
 type ImageType = 'Primary' | 'Backdrop' | 'Thumb' | 'Logo' | 'Banner' | 'Art' | 'Chapter';
@@ -10,8 +11,14 @@ export function imageUrl(itemId: string, type: ImageType, opts: { tag?: string; 
   if (opts.maxWidth) params.set('maxWidth', String(Math.round(opts.maxWidth * (window.devicePixelRatio > 1 ? 1.5 : 1))));
   params.set('quality', String(opts.quality ?? 90));
   const idx = opts.index !== undefined ? `/${opts.index}` : '';
-  return `${SERVER_URL}/Items/${itemId}/Images/${type}${idx}?${params.toString()}`;
+  const src = `${SERVER_URL}/Items/${itemId}/Images/${type}${idx}?${params.toString()}`;
+  // Offline, art saved with a download (whatever size it was saved at).
+  return offlineArt ? artAddress(SERVER_URL, src) : src;
 }
+
+let offlineArt = false;
+/* Offline mode: pictures come from what downloads saved. */
+export function setSavedArt(on: boolean) { offlineArt = on; }
 
 export function backdropUrl(item: BaseItem, maxWidth = 1920): string | undefined {
   if (item.BackdropImageTags?.length) return imageUrl(item.Id, 'Backdrop', { tag: item.BackdropImageTags[0], maxWidth, index: 0 });
@@ -80,7 +87,7 @@ export function personImageUrl(person: { Id: string; PrimaryImageTag?: string },
 }
 
 export function userImageUrl(user: Pick<User, 'Id' | 'PrimaryImageTag'>, maxWidth = 120): string | undefined {
-  if (!user.PrimaryImageTag) return undefined;
+  if (!user.PrimaryImageTag || offlineArt) return undefined;
   return `${SERVER_URL}/Users/${user.Id}/Images/Primary?tag=${user.PrimaryImageTag}&maxWidth=${maxWidth}&quality=90`;
 }
 
