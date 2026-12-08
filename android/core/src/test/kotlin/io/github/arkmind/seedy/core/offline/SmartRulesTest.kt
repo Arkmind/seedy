@@ -2,6 +2,7 @@ package io.github.arkmind.seedy.core.offline
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.util.UUID
 
 class SmartRulesTest {
     private val a = (1..4).map { episode(showA, 1, it) }
@@ -22,6 +23,13 @@ class SmartRulesTest {
         val watched = a[0].copy(userData = a[0].userData?.copy(played = true))
         val c = SmartRules.candidates(listOf(SmartRules.Show(showA.toString(), listOf(watched) + a.drop(1))), ahead = 1, new = listOf(a[1]), watchlist = listOf(movie(1, played = true)))
         assertEquals(listOf(a[1].id), c.map { it.item.id })
+    }
+
+    @Test
+    fun onlyTheMostRecentlyWatchedShowsCount() {
+        val shows = (1..SmartRules.MAX_SHOWS + 2).map { n -> SmartRules.Show("show$n", listOf(episode(UUID(10L + n, 0), 1, 1))) }
+        val c = SmartRules.candidates(shows, ahead = 2)
+        assertEquals(shows.take(SmartRules.MAX_SHOWS).map { it.episodes[0].id }, c.map { it.item.id })
     }
 
     @Test
