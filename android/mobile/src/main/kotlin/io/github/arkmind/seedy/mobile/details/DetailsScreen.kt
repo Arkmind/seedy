@@ -116,7 +116,7 @@ class DetailsActions(
 
 /**
  * Board "Android · Series details": the backdrop with the back, cast and menu buttons on it; the title, its facts and
- * formats; Play and the progress under it; Trailer, Watched, Favorite and Shuffle; the overview; the missing seasons
+ * formats; Play and the progress under it; Watchlist, Trailer, Watched, Favorite and Shuffle; the overview; the missing seasons
  * card; the season picker and its episodes. A movie is the same page without seasons; collections and people list
  * their titles.
  */
@@ -324,15 +324,15 @@ private fun ActionGrid(state: DetailsViewModel.State, item: BaseItemDto, actions
     val fav = item.userData?.isFavorite == true
     val video = item.type == BaseItemKind.MOVIE || item.type == BaseItemKind.EPISODE || item.type == BaseItemKind.VIDEO
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (video || item.type == BaseItemKind.SERIES) {
-            Action(WebIcons.Trailer, t("Trailer"), actions.onTrailer, Modifier.weight(1f), enabled = state.hasTrailer)
-        }
-        if (video && !played && item.inProgress) Action(WebIcons.Restart, t("Start over"), actions.onStartOver, Modifier.weight(1f))
-        // Watchlist, Watched and Favorite (as the web's Movie details · watched board): a light disc behind the icon once on.
+        // Watchlist first (board WatchlistAdd), then Watched and Favorite: a light disc behind the icon once on.
         if (actions.onWatchlist != null && (item.type == BaseItemKind.MOVIE || item.type == BaseItemKind.SERIES)) {
             val on = actions.watchlisted
             Action(if (on) AppIcons.BookmarkFilled else WebIcons.Bookmark, t("Watchlist"), actions.onWatchlist, Modifier.weight(1f), on = on)
         }
+        if (video || item.type == BaseItemKind.SERIES) {
+            Action(WebIcons.Trailer, t("Trailer"), actions.onTrailer, Modifier.weight(1f), enabled = state.hasTrailer)
+        }
+        if (video && !played && item.inProgress) Action(WebIcons.Restart, t("Start over"), actions.onStartOver, Modifier.weight(1f))
         Action(WebIcons.Check, t("Watched"), actions.onPlayed, Modifier.weight(1f), stroke = if (played) 2.6f else 2.2f, on = played)
         Action(if (fav) AppIcons.HeartFilled else WebIcons.Heart, t("Favorite"), actions.onFavorite, Modifier.weight(1f), on = fav)
         if (item.type == BaseItemKind.SERIES || item.type == BaseItemKind.BOX_SET || item.type == BaseItemKind.PLAYLIST || item.type == BaseItemKind.FOLDER) {
