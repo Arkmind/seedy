@@ -18,14 +18,15 @@ import { ItemCard, LibraryCard, SkeletonCards, WatchedCheck, Progress, Art, deta
 import { Icon, type IconName } from '../../ui/icons';
 import { MeduState } from '../../ui/medu';
 import { openSearch } from '../../ui/search/open';
-import { MenuItem, Popover, toast } from '../../ui/overlay';
+import { Popover, toast } from '../../ui/overlay';
 import { withEpisodeArt } from '../me/prefs';
 import './browse.css';
 import { formatNumber, t } from '../../lib/i18n';
 import { offerPush } from '../../lib/push';
 import { RequestSeasonsDialog } from './request-seasons';
 import { ToggleButton } from '../../ui/controls';
-import { canWatchlist, toggleWatchlist, useOnWatchlist } from '../../lib/watchlist';
+import { canWatchlist, toggleWatchlist, useOnWatchlist, watchlistTarget } from '../../lib/watchlist';
+import { PlaylistPicker, SidePanel } from './manage/menu';
 
 /* ───────── Item helpers ───────── */
 
@@ -482,8 +483,7 @@ export function CardGrid({ items, onReplace, origin, gridRef, select }: {
             meta={libraryMeta(it)}
             runtimeLabel={runtimeLabel(it)}
             origin={origin}
-            onToggleWatched={() => togglePlayed(it, onReplace)}
-            onToggleFavorite={() => toggleFavorite(it, onReplace)}
+            tools={<CardMenu item={it} onReplace={onReplace} />}
             select={select && { active: select.active, selected: select.has(it.Id), toggle: (shift) => select.toggle(it, i, shift) }}
           />
         </div>
@@ -575,55 +575,12 @@ export function ResumeCard({ item, width, origin, onOpen }: { item: BaseItem; wi
       width={width}
       tag={item.Type === 'Episode' ? episodeTag(item) : t('Movie')}
       progress={progressFraction(item)}
+      watched={false}
       meta={resumeMeta(item)}
       origin={origin}
       onOpen={onOpen}
-      hoverTools={<ResumeMenu item={item} />}
+      hoverTools={cardMenu(true)}
     />
-  );
-}
-
-/* The card's ⋯ button, top right of the art (on hover and focus, always on touch screens; a right-click or long press
-   on the card opens it too): mark the title watched, or drop it from Continue watching without marking it. */
-function ResumeMenu({ item }: { item: BaseItem }) {
-  const ref = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
-  const close = () => setOpen(false);
-  const name = item.Type === 'Episode' && item.SeriesName ? `${item.SeriesName}, ${item.Name ?? ''}` : item.Name ?? '';
-  useEffect(() => {
-    const card = ref.current?.closest('.card');
-    if (!card) return;
-    const onMenu = (e: Event) => { e.preventDefault(); setOpen(true); };
-    card.addEventListener('contextmenu', onMenu);
-    return () => card.removeEventListener('contextmenu', onMenu);
-  }, []);
-  const act = async (run: () => Promise<unknown>, done: string, failed: string) => {
-    close();
-    try {
-      await run();
-      watchChanged.set((n) => n + 1);
-      toast(done);
-    } catch {
-      toast(failed, 'error');
-    }
-  };
-  return (
-    <>
-      <button
-        ref={ref} type="button" class={'card-tool' + (open ? ' is-open' : '')} aria-label={t('More actions for {name}', { name })}
-        aria-haspopup="menu" aria-expanded={open ? 'true' : 'false'} onClick={() => setOpen((o) => !o)}
-      >
-        <Icon name="more" size={18} />
-      </button>
-      <Popover anchor={ref as RefObject<HTMLElement>} open={open} onClose={close} align="end" width={300}>
-        <div class="menu" role="menu" aria-label={t('More actions for {name}', { name })}>
-          <MenuItem icon="check" label={t('Mark as watched')}
-            onSelect={() => void act(() => setPlayed(item.Id, true), t('Marked as watched'), t('Couldn’t mark it as watched'))} />
-          <MenuItem icon="close" label={t('Remove from Continue watching')} sub={t('Starts from the beginning next time')}
-            onSelect={() => void act(() => clearResume(item.Id), t('Removed from Continue watching'), t('Couldn’t remove it'))} />
-        </div>
-      </Popover>
-    </>
   );
 }
 
@@ -634,13 +591,116 @@ export function NextUpCard({ item, width, origin, onOpen }: { item: BaseItem; wi
       width={width}
       tag={episodeTag(item)}
       isNew={isNewEpisode(item)}
+      watched={false}
       meta={join(episodeTag(item), item.Name)}
       origin={origin}
       onOpen={onOpen}
+      hoverTools={cardMenu()}
     />
   );
 }
 
+/* ───────── A card's ⋯ menu ───────── */
+
+/* For an ItemCard's or Top10Card's tools. */
+export const cardMenu = (continuing?: boolean) => (item: BaseItem, replace: (next: BaseItem) => void) =>
+  <CardMenu item={item} onReplace={replace} continuing={continuing} />;
+
+/* What can be marked watched. */
+const WATCHABLE = new Set(['Movie', 'Series', 'Season', 'Episode', 'Video', 'MusicVideo', 'BoxSet']);
+
+/* Home and library cards' ⋯ (Main board): top right of the art on hover and focus (always on touch screens); a right-click or a
+   long press on the card opens it too. Add to watchlist first (the movie or show, an episode's show), Mark as watched,
+   Add to favorites, Add to a playlist (its side menu), then Go to details. Continue watching cards can also leave the
+   row without being marked watched. */
+export function CardMenu({ item, onReplace, continuing }: { item: BaseItem; onReplace: (next: BaseItem) => void; continuing?: boolean }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const [sub, setSub] = useState(false);
+  const close = () => { setOpen(false); setSub(false); };
+  const target = useStore(meStore).watchlist ? watchlistTarget(item) : null;
+  const listed = useOnWatchlist(target);
+  const name = item.Type === 'Episode' && item.SeriesName ? `${item.SeriesName}, ${item.Name ?? ''}` : item.Name ?? '';
+  const played = !!item.UserData?.Played;
+  const fav = !!item.UserData?.IsFavorite;
+  useEffect(() => {
+    // Top 10's link covers its card, so the right-click lands on the outer box.
+    const card = ref.current?.closest('.top10') ?? ref.current?.closest('.card');
+    if (!card) return;
+    // Shift keeps the browser's own menu (open in a new tab…); a library card's long press (picking) already used it.
+    const onMenu = (e: MouseEvent) => { if (e.shiftKey || e.defaultPrevented) return; e.preventDefault(); setOpen(true); };
+    card.addEventListener('contextmenu', onMenu as EventListener);
+    return () => card.removeEventListener('contextmenu', onMenu as EventListener);
+  }, []);
+  const run = (fn: () => unknown) => () => { close(); fn(); };
+  const reload = () => watchChanged.set((n) => n + 1);
+  const leave = async () => {
+    try {
+      await clearResume(item.Id);
+      reload();
+      toast(t('Removed from Continue watching'));
+    } catch {
+      toast(t('Couldn’t remove it'), 'error');
+    }
+  };
+  return (
+    <>
+      <button
+        ref={ref} type="button" class={'card-tool' + (open ? ' is-open' : '')} aria-label={t('More actions for {name}', { name })}
+        aria-haspopup="menu" aria-expanded={open ? 'true' : 'false'} onClick={() => (open ? close() : setOpen(true))}
+      >
+        <Icon name="more" size={18} />
+      </button>
+      <Popover anchor={ref as RefObject<HTMLElement>} open={open} onClose={close} align="end" width={continuing ? 300 : 240}>
+        <div class={'im-menu-wrap' + (sub ? ' has-sub' : '')}>
+          <div class="menu card-menu" role="menu" aria-label={t('More actions for {name}', { name })}>
+            {target && (
+              <CardEntry icon="bookmark" filled={listed} label={listed ? t('Remove from watchlist') : t('Add to watchlist')}
+                onSelect={run(() => toggleWatchlist(target, !listed))} />
+            )}
+            {WATCHABLE.has(item.Type) && (
+              <CardEntry icon="check" stroke={2.4} label={played ? t('Mark as unwatched') : t('Mark as watched')}
+                onSelect={run(() => togglePlayed(item, onReplace).then(reload))} />
+            )}
+            <CardEntry icon="heart" filled={fav} label={fav ? t('Remove from favorites') : t('Add to favorites')}
+              onSelect={run(() => toggleFavorite(item, onReplace))} />
+            {item.Type !== 'Person' && (
+              <CardEntry icon="playlistPlay" label={t('Add to a playlist')} sub="playlist" open={sub} onSelect={() => setSub(true)} />
+            )}
+            {continuing && (
+              <CardEntry icon="close" label={t('Remove from Continue watching')} note={t('Starts from the beginning next time')} onSelect={run(leave)} />
+            )}
+            <div role="separator" class="card-menu-sep" />
+            <CardEntry icon="info" label={t('Go to details')} onSelect={run(() => navigate(detailsPath(item)))} />
+          </div>
+          {sub && (
+            <SidePanel anchorSel='[data-sub="playlist"]'>
+              <PlaylistPicker items={[item]} onDone={close} onBack={() => setSub(false)} />
+            </SidePanel>
+          )}
+        </div>
+      </Popover>
+    </>
+  );
+}
+
+/* A line of the ⋯ menu; `sub` names the side menu it opens (on hover too, with a mouse). */
+function CardEntry({ icon, label, note, filled, stroke, sub, open, onSelect }: {
+  icon: IconName; label: string; note?: string; filled?: boolean; stroke?: number; sub?: string; open?: boolean; onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button" role="menuitem" class={'menu-item' + (open ? ' is-open' : '')} data-sub={sub}
+      aria-haspopup={sub ? 'menu' : undefined} aria-expanded={sub ? (open ? 'true' : 'false') : undefined}
+      onClick={onSelect}
+      onPointerEnter={sub ? (e) => { if (e.pointerType === 'mouse') onSelect(); } : undefined}
+      onKeyDown={sub ? (e) => { if (e.key === 'ArrowRight') { e.preventDefault(); onSelect(); } } : undefined}
+    >
+      <Icon name={icon} size={18} stroke={stroke} filled={filled} />
+      {note ? <span class="card-menu-two"><span>{label}</span><span class="card-menu-note">{note}</span></span> : <span>{label}</span>}
+    </button>
+  );
+}
 
 /* Seerr requests: optimistic "Requested" with a toast. A series always opens the seasons dialog first;
    render `dialog` once in the page. */

@@ -241,14 +241,18 @@ export function ConfirmHost() {
 
 /* ── Toasts ── */
 
-interface ToastItem { id: number; text: string; tone?: 'ok' | 'error' | 'pending' }
+/* `action`: a button on the toast (Undo), which dismisses it; `icon` replaces the tone's tick (a filled bookmark). */
+interface ToastOpts { icon?: IconName; filled?: boolean; action?: { label: string; run: () => void } }
+interface ToastItem extends ToastOpts { id: number; text: string; tone?: 'ok' | 'error' | 'pending' }
 const toastStore = createStore<ToastItem[]>([]);
 let toastId = 0;
 
-export function toast(text: string, tone: ToastItem['tone'] = 'ok', ms = 3600) {
+const dropToast = (id: number) => toastStore.set((list) => list.filter((t) => t.id !== id));
+
+export function toast(text: string, tone: ToastItem['tone'] = 'ok', ms = 3600, opts: ToastOpts = {}) {
   const id = ++toastId;
-  toastStore.set((list) => [...list.slice(-2), { id, text, tone }]);
-  window.setTimeout(() => toastStore.set((list) => list.filter((t) => t.id !== id)), ms);
+  toastStore.set((list) => [...list.slice(-2), { id, text, tone, ...opts }]);
+  window.setTimeout(() => dropToast(id), ms);
 }
 
 /* "Couldn’t save. <the server's message>", as an error toast. */
@@ -259,9 +263,13 @@ export function ToastHost() {
   return (
     <div class="toasts" role="status" aria-live="polite">
       {list.map((item) => (
-        <div key={item.id} class="toast">
-          {item.tone === 'error' ? <span class="dot is-danger" /> : item.tone === 'pending' ? <span class="dot is-pending" /> : <Icon name="check" size={16} stroke={2.6} color="var(--seedy-ok)" />}
+        <div key={item.id} class={'toast' + (item.action ? ' has-action' : '')}>
+          {item.icon ? <span class="toast-icon"><Icon name={item.icon} size={16} stroke={2.1} filled={item.filled} /></span>
+            : item.tone === 'error' ? <span class="dot is-danger" /> : item.tone === 'pending' ? <span class="dot is-pending" /> : <Icon name="check" size={16} stroke={2.6} color="var(--seedy-ok)" />}
           {item.text}
+          {item.action && (
+            <button type="button" class="toast-action" onClick={() => { dropToast(item.id); item.action!.run(); }}>{item.action.label}</button>
+          )}
         </div>
       ))}
     </div>

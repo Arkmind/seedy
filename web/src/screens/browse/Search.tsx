@@ -152,7 +152,7 @@ function LibraryResults({ q }: { q: string }) {
         <Section title={t('Movies & shows')} count={titles.length}>
           <div class="search-grid">
             {titles.map((it) => (
-              <ItemCard key={it.Id} item={it} meta={titleMeta(it)} titleSize={14} titleWeight={600} artWidth={520} watched={!!it.UserData?.Played} />
+              <ItemCard key={it.Id} item={it} meta={titleMeta(it)} titleSize={14} titleWeight={600} artWidth={520} />
             ))}
           </div>
         </Section>
@@ -175,7 +175,6 @@ function LibraryResults({ q }: { q: string }) {
                 titleSize={14}
                 titleWeight={600}
                 artWidth={520}
-                watched={!!it.UserData?.Played}
                 progress={!it.UserData?.Played && it.RunTimeTicks ? (it.UserData?.PlaybackPositionTicks ?? 0) / it.RunTimeTicks : undefined}
                 barSize={6}
               />
@@ -316,7 +315,7 @@ function GenreResults({ genre }: { genre: string }) {
       {(items.length > 0 || (loading && page === 0)) && (
         <div class="search-grid">
           {items.map((it) => (
-            <ItemCard key={it.Id} item={it} meta={titleMeta(it)} titleSize={14} titleWeight={600} artWidth={520} watched={!!it.UserData?.Played} />
+            <ItemCard key={it.Id} item={it} meta={titleMeta(it)} titleSize={14} titleWeight={600} artWidth={520} />
           ))}
           {loading && <SkeletonCards count={page === 0 ? 12 : 4} />}
         </div>

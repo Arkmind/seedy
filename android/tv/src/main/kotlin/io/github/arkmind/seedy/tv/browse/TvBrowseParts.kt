@@ -57,7 +57,10 @@ import org.jellyfin.sdk.model.api.BaseItemDto
 
 /* Pieces the TV's browse pages share (a library, Favorites, Search, Details). Sizes are the boards' px (.bp). */
 
-/** Board "Android TV · Movies library" card: 16:9 art with the title on it, the white ring when focused, title and line. */
+/**
+ * Board "Android TV · Movies library" card: 16:9 art with the title on it, the white ring when focused, title and
+ * line. Held OK opens the title's short menu.
+ */
 @Composable
 fun TvGridCard(
     item: BaseItemDto,
@@ -67,7 +70,7 @@ fun TvGridCard(
     onFocus: () -> Unit = {},
 ) {
     val viewer = LocalViewer.current
-    TvPressable(onClick, modifier.onFocusChanged { if (it.isFocused) onFocus() }) { focused ->
+    TvPressable(onClick, modifier.onFocusChanged { if (it.isFocused) onFocus() }.tvQuickHold(item)) { focused ->
         Column(verticalArrangement = Arrangement.spacedBy(12.bp)) {
             Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).focusRing(focused, radius = 16.bp, gap = 4.bp, ring = 5.bp).clip(RoundedCornerShape(16.bp))) {
                 val progress = item.inProgress
@@ -156,9 +159,9 @@ fun TvSidePanel(title: String, onDismiss: () -> Unit, width: Dp = 620.bp, conten
     LaunchedEffect(Unit) { first.focusSoon() }
 }
 
-/** One choice in a [TvSidePanel]: a check when it's on. */
+/** One choice in a [TvSidePanel]: a check when it's on; an [icon] before the label (a title's short menu). */
 @Composable
-fun TvChoice(label: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, sub: String? = null) {
+fun TvChoice(label: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, sub: String? = null, icon: IconDef? = null) {
     TvPressable(onClick, modifier) { focused ->
         Row(
             Modifier.fillMaxWidth().height(if (sub != null) 76.bp else 64.bp).focusRing(focused, radius = 18.bp, gap = 3.bp, ring = 4.bp, gapColor = Color(0xFF141414))
@@ -166,6 +169,7 @@ fun TvChoice(label: String, on: Boolean, onClick: () -> Unit, modifier: Modifier
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.bp),
         ) {
             val ink = if (focused) SeedyColors.InkInverse else SeedyColors.White
+            if (icon != null) SIcon(icon, size = 28.bp, color = ink)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.bp)) {
                 SText(label, size = 21.bsp, weight = if (on || focused) 800 else 600, color = ink, maxLines = 1)
                 if (sub != null) SText(sub, size = 16.bsp, color = if (focused) Color(0xFF5A5A5A) else SeedyColors.Text3, maxLines = 1)

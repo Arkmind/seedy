@@ -463,6 +463,17 @@ a.btn-primary:hover, a.btn-square:hover { color: var(--seedy-text); }
   background: var(--seedy-surface); box-shadow: inset 0 0 0 1px var(--seedy-surface-2), 0 12px 32px rgba(0, 0, 0, 0.5);
   font-size: 14px; font-weight: 600; color: var(--seedy-text); pointer-events: auto; animation: pop-in 160ms ease-out;
 }
+/* With a button (Adding to the watchlist board: "Halcyon is on your watchlist · Undo"). */
+.toast.has-action {
+  gap: 12px; padding: 8px 8px 8px 14px; border-radius: 14px; background: var(--seedy-surface);
+  box-shadow: 0 0 0 1px var(--seedy-surface-2), 0 14px 30px rgba(0, 0, 0, 0.55); font-size: 13px; color: #ffffff; white-space: nowrap;
+}
+.toast-icon { display: flex; color: #ffffff; }
+.toast-action {
+  height: 30px; padding: 0 12px; border: 0; border-radius: 9px; background: var(--seedy-inverse); color: var(--seedy-ink-inverse);
+  font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+.toast-action:hover { background: var(--seedy-bg); color: var(--seedy-text); box-shadow: inset 0 0 0 1px var(--seedy-surface-2); }
 
 /* Empty / error states. */
 .empty {

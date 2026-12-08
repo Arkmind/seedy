@@ -82,6 +82,7 @@ import io.github.arkmind.seedy.core.format.yearRange
 import io.github.arkmind.seedy.core.i18n.t
 import io.github.arkmind.seedy.core.seedy.SeerrItem
 import io.github.arkmind.seedy.core.seedy.tmdbImage
+import io.github.arkmind.seedy.tv.browse.tvQuickHold
 import io.github.arkmind.seedy.tv.browse.TvTab
 import io.github.arkmind.seedy.tv.browse.ringRoom
 import io.github.arkmind.seedy.tv.nav.LocalTvNav
@@ -300,7 +301,7 @@ private fun Results(state: SearchViewModel.State, actions: TvSearchActions) {
 private fun TopHit(hit: Hit, top: SearchViewModel.TopPlay?, actions: TvSearchActions) {
     val viewer = LocalViewer.current
     val item = hit.item
-    TvPressable({ actions.onOpen(item) }, Modifier.width(560.bp)) { focused ->
+    TvPressable({ actions.onOpen(item) }, Modifier.width(560.bp).tvQuickHold(item)) { focused ->
         LaunchedEffect(focused) { if (focused) actions.onFocus(item) }
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).focusRing(focused, radius = 22.bp, gap = 4.bp, ring = 5.bp).clip(RoundedCornerShape(22.bp)).background(Color(0xFF1A232E))) {
             viewer.images?.backdrop(item, 1280)?.let { AsyncImage(it, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
@@ -348,7 +349,7 @@ fun sideMeta(item: BaseItemDto): String {
 private fun SideRow(hit: Hit, state: SearchViewModel.State, actions: TvSearchActions) {
     val viewer = LocalViewer.current
     val item = hit.item
-    TvPressable({ actions.onOpen(item) }) { focused ->
+    TvPressable({ actions.onOpen(item) }, if (hit.kind == HitKind.Person || hit.kind == HitKind.Channel) Modifier else Modifier.tvQuickHold(item)) { focused ->
         LaunchedEffect(focused) { if (focused && hit.kind != HitKind.Person) actions.onFocus(item) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.bp)) {
             val person = hit.kind == HitKind.Person
@@ -374,7 +375,7 @@ private fun SmallCard(hit: Hit, actions: TvSearchActions) {
     val viewer = LocalViewer.current
     val item = hit.item
     val channel = hit.kind == HitKind.Channel
-    TvPressable({ actions.onOpen(item) }, Modifier.width(280.bp)) { focused ->
+    TvPressable({ actions.onOpen(item) }, Modifier.width(280.bp).then(if (channel) Modifier else Modifier.tvQuickHold(item))) { focused ->
         LaunchedEffect(focused) { if (focused) actions.onFocus(item) }
         Column(verticalArrangement = Arrangement.spacedBy(10.bp)) {
             Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).focusRing(focused, radius = 18.bp, gap = 4.bp, ring = 4.bp).clip(RoundedCornerShape(18.bp)).background(if (channel) Color(0xFF2F4A7A) else Color(0xFF1F3A3C))) {

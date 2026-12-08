@@ -12,9 +12,7 @@ import io.github.arkmind.seedy.ui.components.Medu
 import io.github.arkmind.seedy.ui.components.MeduMood
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,10 +52,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
@@ -75,8 +71,9 @@ import io.github.arkmind.seedy.core.format.yearRange
 import io.github.arkmind.seedy.core.i18n.t
 import io.github.arkmind.seedy.core.requests.SeerrTitle
 import io.github.arkmind.seedy.core.seedy.FeaturedEntry
-import io.github.arkmind.seedy.mobile.manage.ItemMenuSheet
 import io.github.arkmind.seedy.mobile.manage.MenuEntry
+import io.github.arkmind.seedy.mobile.manage.QuickExtras
+import io.github.arkmind.seedy.mobile.manage.quickPress
 import io.github.arkmind.seedy.mobile.parts.HeaderButton
 import io.github.arkmind.seedy.mobile.parts.Toast
 import io.github.arkmind.seedy.mobile.parts.tap
@@ -85,6 +82,7 @@ import io.github.arkmind.seedy.mobile.wrapped.WrappedBanner
 import io.github.arkmind.seedy.ui.components.Artwork
 import io.github.arkmind.seedy.ui.components.BrandMark
 import io.github.arkmind.seedy.ui.components.ProfileSquare
+import io.github.arkmind.seedy.ui.components.WatchedMark
 import io.github.arkmind.seedy.ui.icons.IconDef
 import io.github.arkmind.seedy.ui.icons.SIcon
 import io.github.arkmind.seedy.ui.icons.WebIcons
@@ -115,7 +113,7 @@ fun HomeScreen(
     bottomPadding: Dp,
     listState: LazyListState = rememberLazyListState(),
     onSeerr: (SeerrTitle) -> Unit = {},
-    /** A Continue watching card's menu (long press): mark watched (true) or take out of the row (false); says whether it worked. */
+    /** A Continue watching card's quick sheet (long press): mark watched (true) or take out of the row (false); says whether it worked. */
     onFinish: ((BaseItemDto, Boolean, (Boolean) -> Unit) -> Unit)? = null,
     /** Pull to refresh (board "Android · Pull to refresh"); null turns it off. */
     onRefresh: (() -> Unit)? = null,
@@ -126,8 +124,24 @@ fun HomeScreen(
     /** December's Seedy Wrapped banner (board "Android · Home · Wrapped"): opens that year. */
     onWrapped: (Int) -> Unit = {},
 ) {
-    var menuFor by remember { mutableStateOf<BaseItemDto?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    // Continue watching's own lines in a card's quick sheet.
+    val continuing: ((BaseItemDto) -> QuickExtras)? = onFinish?.let { finish ->
+        { item ->
+            fun done(watched: Boolean) = finish(item, watched) { ok ->
+                message = when {
+                    !ok && watched -> t("Couldn’t mark it as watched")
+                    !ok -> t("Couldn’t remove it")
+                    watched -> t("Marked as watched")
+                    else -> t("Removed from Continue watching")
+                }
+            }
+            QuickExtras(
+                watched = { done(true) },
+                more = listOf(MenuEntry(WebIcons.Close, t("Remove from Continue watching"), sub = t("Starts from the beginning next time"), run = { done(false) })),
+            )
+        }
+    }
     val threshold = PullThreshold
     Box(
         Modifier.fillMaxSize().background(SeedyColors.Bg)
@@ -153,25 +167,12 @@ fun HomeScreen(
                 item(key = "wrapped") { WrappedBanner(teaser, { onWrapped(teaser.year) }, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) }
             }
             for (row in state.visibleRows) {
-                val onMenu: ((BaseItemDto) -> Unit)? = if (row.row.kind == "continue" && onFinish != null) { item -> menuFor = item } else null
-                item(key = row.row.id) { HomeRowView(row, onOpen, onSeeAll, onSeerr, onMenu) }
+                item(key = row.row.id) { HomeRowView(row, onOpen, onSeeAll, onSeerr, continuing.takeIf { row.row.kind == "continue" }) }
             }
         }
         // The header stays put (as the web's): clear over the banner, on the page's colour once the page moves.
         val stuck by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 } }
         Header(account, onSearch, stuck, onCast, controlling)
-        }
-        menuFor?.let { item ->
-            ItemMenuSheet(item.cardTitle, continueEntries { watched ->
-                onFinish?.invoke(item, watched) { ok ->
-                    message = when {
-                        !ok && watched -> t("Couldn’t mark it as watched")
-                        !ok -> t("Couldn’t remove it")
-                        watched -> t("Marked as watched")
-                        else -> t("Removed from Continue watching")
-                    }
-                }
-            }) { menuFor = null }
         }
         Toast(message, { message = null }, Modifier.align(Alignment.BottomCenter).padding(bottom = bottomPadding))
     }
@@ -208,12 +209,6 @@ private fun PullMedu(pull: PullToRefreshState, refreshing: Boolean, threshold: D
         )
     }
 }
-
-/** A Continue watching card's menu: mark the title watched, or take it out of the row without marking it. */
-private fun continueEntries(finish: (Boolean) -> Unit): List<MenuEntry> = listOf(
-    MenuEntry(WebIcons.Check, t("Mark as watched"), run = { finish(true) }),
-    MenuEntry(WebIcons.Close, t("Remove from Continue watching"), sub = t("Starts from the beginning next time"), run = { finish(false) }),
-)
 
 @Composable
 private fun Header(account: AccountActions, onSearch: () -> Unit, stuck: Boolean, onCast: (() -> Unit)?, controlling: Boolean) {
@@ -359,7 +354,7 @@ private fun HomeRowView(
     onOpen: (BaseItemDto) -> Unit,
     onSeeAll: (HomeViewModel.Row) -> Unit,
     onSeerr: (SeerrTitle) -> Unit,
-    onMenu: ((BaseItemDto) -> Unit)? = null,
+    continuing: ((BaseItemDto) -> QuickExtras)? = null,
 ) {
     Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -385,28 +380,21 @@ private fun HomeRowView(
             if (items == null) {
                 items(3) { Box(Modifier.width(232.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(SeedyColors.Surface)) }
             } else {
-                items(items, key = { it.id }) { item -> LandscapeCard(item, row.row.kind, onOpen, onMenu?.takeIf { item.inProgress }) }
+                items(items, key = { it.id }) { item -> LandscapeCard(item, row.row.kind, onOpen, continuing?.takeIf { item.inProgress }?.invoke(item)) }
             }
         }
     }
 }
 
-/** The board's 232 px landscape card: art with a tag and a progress bar, the title and a line under it. [onMenu]: a long press. */
-@OptIn(ExperimentalFoundationApi::class)
+/**
+ * The board's 232 px landscape card: art with a tag and a progress bar, the title and a line under it. A long press
+ * opens its quick sheet, with Continue watching's own lines ([extras]).
+ */
 @Composable
-private fun LandscapeCard(item: BaseItemDto, kind: String, onOpen: (BaseItemDto) -> Unit, onMenu: ((BaseItemDto) -> Unit)? = null) {
+private fun LandscapeCard(item: BaseItemDto, kind: String, onOpen: (BaseItemDto) -> Unit, extras: QuickExtras? = null) {
     val viewer = LocalViewer.current
     val progress = item.progress
-    val haptics = LocalHapticFeedback.current
-    val press = if (onMenu != null) {
-        Modifier.combinedClickable(
-            interactionSource = null, indication = null, onClick = { onOpen(item) },
-            onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onMenu(item) },
-        )
-    } else {
-        Modifier.tap { onOpen(item) }
-    }
-    Column(Modifier.width(232.dp).then(press), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.width(232.dp).quickPress(item, { onOpen(item) }, extras), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))) {
             Artwork(viewer.images?.landscape(item, 480, viewer.episodeImages), Modifier.matchParentSize())
             val tag = cardTag(item)
@@ -417,6 +405,8 @@ private fun LandscapeCard(item: BaseItemDto, kind: String, onOpen: (BaseItemDto)
                     size = 11.sp, weight = 700, color = SeedyColors.Text, maxLines = 1,
                 )
             }
+            // The library cards' ✓, except on Continue watching and Next up.
+            if (item.userData?.played == true && kind != "continue" && kind != "nextup") WatchedMark(size = 22.dp, inset = 6.dp, check = 12.dp, stroke = 3.2f)
             if (item.inProgress) {
                 Box(Modifier.align(Alignment.BottomCenter).padding(8.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.24f))) {
                     Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(SeedyColors.White))

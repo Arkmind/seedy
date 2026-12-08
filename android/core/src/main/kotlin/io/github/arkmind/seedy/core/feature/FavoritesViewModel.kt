@@ -3,7 +3,9 @@ package io.github.arkmind.seedy.core.feature
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.arkmind.seedy.core.browse.Browse
+import io.github.arkmind.seedy.core.browse.ItemMarks
 import io.github.arkmind.seedy.core.browse.ItemsQuery
+import io.github.arkmind.seedy.core.browse.marked
 import io.github.arkmind.seedy.core.session.UserSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -51,6 +53,13 @@ class FavoritesViewModel(private val session: UserSession) : ViewModel() {
 
     init {
         load()
+        // Marks set from a card's menu or another page: a title whose heart came off leaves.
+        viewModelScope.launch {
+            session.marks.changes.collect { c ->
+                val gone = c.kind == ItemMarks.Kind.Favorite && c.item.userData?.isFavorite == false
+                _state.update { s -> s.copy(groups = s.groups.mapValues { (_, list) -> if (gone) list.filter { it.id != c.item.id } else list.marked(c.item) }) }
+            }
+        }
     }
 
     fun load() {
