@@ -434,6 +434,9 @@ export class PlaybackSession {
   private pendingAt = 0;
   /* Where the stream hls.js is loading starts: the element reads 0 until it plays. */
   private hlsStartAt = 0;
+  /* Where playback stood when the session stopped: taking the stream down sends the element back to 0, and
+     "Try again" starts from here. */
+  private stoppedAt: number | null = null;
 
   constructor(public item: BaseItem, media: MediaBridge | HTMLVideoElement, private events: SessionEvents, opts: StreamOptions) {
     this.media = media instanceof MediaBridge ? media : new MediaBridge(media);
@@ -457,9 +460,12 @@ export class PlaybackSession {
   }
 
   position(): number {
+    if (this.stoppedAt !== null) return this.stoppedAt;
+    // No stream yet (still opening, or the server didn't answer): where it's meant to start.
+    if (!this.stream) return this.opts.startSeconds;
     // Until the start seek has happened, the element's 0 isn't where playback is.
     const t = this.pendingSeek ? this.pendingAt : this.media.currentTime || this.hlsStartAt;
-    return t + (this.stream?.timeOffset ?? 0);
+    return t + this.stream.timeOffset;
   }
 
   async open(opts: Partial<StreamOptions> = {}): Promise<ActiveStream | null> {
@@ -795,6 +801,7 @@ export class PlaybackSession {
     if (this.stopped) return;
     const s = this.stream;
     const body = s ? this.body() : null;
+    this.stoppedAt = this.position();
     this.stopped = true;
     this.seq++;
     window.clearInterval(this.progressTimer);
