@@ -85,6 +85,7 @@ import io.github.arkmind.seedy.mobile.wrapped.WrappedBanner
 import io.github.arkmind.seedy.ui.components.Artwork
 import io.github.arkmind.seedy.ui.components.BrandMark
 import io.github.arkmind.seedy.ui.components.ProfileSquare
+import io.github.arkmind.seedy.ui.components.WatchedMark
 import io.github.arkmind.seedy.ui.icons.IconDef
 import io.github.arkmind.seedy.ui.icons.SIcon
 import io.github.arkmind.seedy.ui.icons.WebIcons
@@ -417,6 +418,8 @@ private fun LandscapeCard(item: BaseItemDto, kind: String, onOpen: (BaseItemDto)
                     size = 11.sp, weight = 700, color = SeedyColors.Text, maxLines = 1,
                 )
             }
+            // The library cards' ✓, except on Continue watching and Next up.
+            if (item.userData?.played == true && kind != "continue" && kind != "nextup") WatchedMark(size = 22.dp, inset = 6.dp, check = 12.dp, stroke = 3.2f)
             if (item.inProgress) {
                 Box(Modifier.align(Alignment.BottomCenter).padding(8.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.24f))) {
                     Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(SeedyColors.White))
