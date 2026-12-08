@@ -55,6 +55,7 @@ import io.github.arkmind.seedy.core.format.starRating
 import io.github.arkmind.seedy.core.seedy.SeerrItem
 import io.github.arkmind.seedy.core.seedy.tmdbImage
 import io.github.arkmind.seedy.mobile.parts.HeaderButton
+import io.github.arkmind.seedy.mobile.manage.quickPress
 import io.github.arkmind.seedy.mobile.parts.tap
 import io.github.arkmind.seedy.ui.components.ArtTitle
 import io.github.arkmind.seedy.ui.components.Artwork
@@ -181,7 +182,8 @@ fun GridCard(
 ) {
     val viewer = LocalViewer.current
     val accent = LocalAccent.current
-    val press = if (onLongClick != null) Modifier.combinedClickable(interactionSource = null, indication = null, onLongClick = onLongClick, onClick = onClick) else Modifier.tap(onClick = onClick)
+    // A long press picks titles where the page does that (a library), else opens the title's quick sheet.
+    val press = if (onLongClick != null) Modifier.combinedClickable(interactionSource = null, indication = null, onLongClick = onLongClick, onClick = onClick) else Modifier.quickPress(item, onClick)
     Column(modifier.then(press), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f)

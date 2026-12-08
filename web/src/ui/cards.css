@@ -28,21 +28,40 @@
   background: var(--seedy-scrim); color: #ffffff; cursor: pointer; opacity: 0;
   transition: opacity var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
-.card:hover .card-tool, .card-media:focus-within .card-tool, .card-tool.is-open { opacity: 1; }
+.card:hover .card-tool, .card-media:focus-within .card-tool, .card-tool.is-open,
+.top10:hover .card-tool, .top10:focus-within .card-tool { opacity: 1; }
+/* The corner's own badges (New, watched, unwatched count) step aside while the ⋯ shows. */
+.card-media :is(.tag.is-new, .watched-dot, .count-pill) { transition: opacity var(--t-fast) var(--ease); }
+.card.has-tool:hover .card-media :is(.tag.is-new, .watched-dot, .count-pill),
+.card.has-tool .card-media:focus-within :is(.tag.is-new, .watched-dot, .count-pill),
+.card.has-tool .card-media:has(.card-tool.is-open) :is(.tag.is-new, .watched-dot, .count-pill) { opacity: 0; }
+/* Touch screens show the ⋯ all the time, so the badges sit left of it instead. */
+@media (hover: none) {
+  :root:not(.seedy-tv) .card.has-tool .card-media :is(.tag.is-new, .watched-dot, .count-pill) { opacity: 1; right: 52px; }
+}
 .card-tool:hover, .card-tool.is-open { background: var(--seedy-inverse); color: var(--seedy-ink-inverse); }
 @media (hover: none) { :root:not(.seedy-tv) .card-tool { opacity: 1; } }
 html.seedy-tv .card-tool { display: none; }
+/* Its menu (Main board): 40 px lines, a hairline before Go to details. The playlist side menu is the details one's. */
+.menu.card-menu {
+  gap: 0; padding: 6px; border-radius: 16px; background: #161616; min-width: 0; max-width: none; width: 100%;
+  box-shadow: 0 0 0 1px #262626, 0 24px 48px rgba(0, 0, 0, 0.6);
+}
+.card-menu .menu-item { justify-content: flex-start; min-height: 40px; padding: 0 12px; border-radius: var(--r-ctl); color: var(--seedy-text); }
+.card-menu .menu-item > svg { flex: none; }
+.card-menu .menu-item:hover, .card-menu .menu-item:focus-visible, .card-menu .menu-item.is-open { background: #222222; color: var(--seedy-text); }
+.card-menu-two { display: flex; flex-direction: column; gap: 1px; padding: 6px 0; }
+.card-menu-note { font-size: 12px; font-weight: 500; color: var(--seedy-text-3); }
+.card-menu-sep { height: 1px; margin: 4px 8px; background: #262626; }
 
-/* Library grid: hover / focus reveals tools over a 48% scrim; the play disc sits in the middle. */
+/* Library grid: hover / focus darkens the art 48% and shows the runtime; the play disc sits in the middle, the ⋯
+   (.card-tool) in the corner. */
 .lib-hover {
-  position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 10px;
+  position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: 10px;
   background: rgba(0, 0, 0, 0.48); opacity: 0; pointer-events: none; transition: opacity var(--t-fast) var(--ease);
 }
 .lib-card:hover .lib-hover, .lib-card .card-media:focus-within .lib-hover { opacity: 1; }
-/* Only the tools take clicks; the scrim between them still opens the title. */
-.lib-card:hover .lib-tool, .lib-card .card-media:focus-within .lib-tool { pointer-events: auto; }
 .lib-card .card-media:focus-within { outline-color: var(--seedy-accent); }
-.lib-hover-top { position: relative; z-index: 3; display: flex; justify-content: flex-end; gap: 6px; }
 .lib-tool {
   width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; border: 0; padding: 0;
   border-radius: var(--r-ctl); background: var(--seedy-scrim); color: #ffffff; cursor: pointer;
@@ -89,17 +108,26 @@ html.seedy-tv .card-tool { display: none; }
   font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center;
 }
 .poster-more:hover { background: var(--seedy-inverse); color: var(--seedy-ink-inverse); }
-.poster-hover-row { display: flex; gap: 6px; }
-.poster-hover-row .poster-more { flex: 1; min-width: 0; }
-/* The watchlist bookmark beside More info (Requests results board). */
-.poster-mark {
-  flex: 0 0 36px; height: 36px; display: flex; align-items: center; justify-content: center; border: 0; padding: 0;
-  border-radius: var(--r-btn-sm); background: rgba(31, 31, 31, 0.9); color: var(--seedy-text); cursor: pointer;
-  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+/* The watchlist bookmark in the poster's top-right corner (Main and Requests boards), over the status pill. */
+.poster-hover > .poster-mark {
+  position: absolute; top: 8px; right: 8px; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center;
+  border: 0; padding: 0; border-radius: var(--r-ctl); background: var(--seedy-scrim); color: #ffffff; cursor: pointer;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
 }
-.poster-mark:hover { background: var(--seedy-inverse); color: var(--seedy-ink-inverse); }
-.poster-mark[aria-pressed='true'] { color: var(--seedy-accent); }
-.poster-mark[aria-pressed='true']:hover { color: var(--seedy-ink-inverse); }
+.poster-mark:hover { box-shadow: 0 0 0 2px #ffffff; }
+/* On the list: white, like a pressed light button (Adding to the watchlist board). */
+.poster-mark[aria-pressed='true'] { background: var(--seedy-inverse); color: var(--seedy-ink-inverse); }
+.poster-mark:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--seedy-accent); }
+/* "Add to watchlist W" under a hovered bookmark. */
+.mark-tip {
+  position: fixed; z-index: 70; display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: var(--r-ctl);
+  background: var(--seedy-inverse); color: var(--seedy-ink-inverse); font-size: 13px; font-weight: 700; white-space: nowrap;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5); pointer-events: none; animation: pop-in 120ms ease-out;
+}
+.mark-tip kbd {
+  min-width: 22px; height: 22px; box-sizing: border-box; padding: 0 6px; border-radius: 6px; background: rgba(0, 0, 0, 0.1);
+  display: inline-flex; align-items: center; justify-content: center; font-family: monospace; font-size: 12px; font-weight: 700; color: var(--seedy-ink-inverse);
+}
 .requested-by {
   display: flex; align-items: center; justify-content: center; height: 44px; border-radius: var(--r-card);
   background: var(--seedy-surface); color: var(--seedy-text-2); font-size: 13px; font-weight: 600; text-align: center; padding: 0 8px;

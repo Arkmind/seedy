@@ -507,7 +507,12 @@ const fr: Record<string, string> = {
   "Add to watchlist": "Ajouter à ma liste",
   "Remove from watchlist": "Retirer de ma liste",
   "Add {title} to watchlist": "Ajouter {title} à ma liste",
-  "Remove {title} from watchlist": "Retirer {title} de ma liste"
+  "Remove {title} from watchlist": "Retirer {title} de ma liste",
+  "{name} is on your watchlist": "{name} est dans ma liste",
+  "Undo": "Annuler",
+  // Home cards' ⋯ menu (also a right-click, a long press on a phone, OK held on a TV)
+  "Add to a playlist": "Ajouter à une playlist",
+  "Go to details": "Voir la fiche"
 };
 
 export default fr;

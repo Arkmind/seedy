@@ -82,6 +82,9 @@ class UserSession internal constructor(
     val watchlist: io.github.arkmind.seedy.core.watchlist.Watchlist? =
         if (me?.watchlist == true && !offline) io.github.arkmind.seedy.core.watchlist.Watchlist(io.github.arkmind.seedy.core.watchlist.WatchlistApi(api)).also { it.load() } else null
 
+    /** Watched and favorite marks set from menus, for every screen showing those titles. */
+    val marks: io.github.arkmind.seedy.core.browse.ItemMarks = io.github.arkmind.seedy.core.browse.ItemMarks { io.github.arkmind.seedy.core.browse.Browse(this) }
+
     /** Settings saved: the screens and players opened from now on use them. */
     fun updatePrefs(prefs: io.github.arkmind.seedy.core.seedy.UserPrefs) {
         _seedy.value = _seedy.value?.copy(prefs = prefs)

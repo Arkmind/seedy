@@ -12,7 +12,7 @@ import { CUSTOM, readCustom, saveCustom } from './prefs';
 import { AlbumArt, BookArt, mediaName, readyAction } from '../requests/media-parts';
 
 /* Home's "Arrived" notice (Settings · Profile › Tell me when a request is ready): the person's requests that
-   became available in the last 7 days, until they dismiss them. */
+   became available in the last 7 days, until they open or dismiss them. */
 
 const WEEK = 7 * 86_400_000;
 
@@ -60,7 +60,7 @@ export function ArrivedNotice() {
     <section class="me-arrivals" aria-label={t('Requests that arrived')}>
       {items.map((r) => (
         <div key={r.requestId} class="me-arrival">
-          <Link to={`/details/${r.jellyfinItemId}`} class="me-arrival-poster" tabIndex={-1} aria-hidden="true">
+          <Link to={`/details/${r.jellyfinItemId}`} class="me-arrival-poster" tabIndex={-1} aria-hidden="true" onClick={() => dismiss([r.requestId])}>
             {r.posterPath && <img src={tmdbImage(r.posterPath, 'w185')} alt="" loading="lazy" />}
           </Link>
           <div class="me-arrival-text">
@@ -70,7 +70,7 @@ export function ArrivedNotice() {
             </span>
           </div>
           <div class="me-arrival-actions">
-            <Link to={`/details/${r.jellyfinItemId}`} class="btn btn-secondary is-sm">{t('Open')}</Link>
+            <Link to={`/details/${r.jellyfinItemId}`} class="btn btn-secondary is-sm" onClick={() => dismiss([r.requestId])}>{t('Open')}</Link>
             <button type="button" class="btn icon-btn is-bare is-40" aria-label={t('Dismiss {title}', { title: r.title })} onClick={() => dismiss([r.requestId])}><Icon name="close" size={16} /></button>
           </div>
         </div>
@@ -80,7 +80,7 @@ export function ArrivedNotice() {
         const name = mediaName(r);
         return (
           <div key={r.id} class="me-arrival">
-            <Link to={`/details/${r.itemId}`} class={'me-arrival-poster' + (r.kind === 'music' ? ' is-square' : '')} tabIndex={-1} aria-hidden="true">
+            <Link to={`/details/${r.itemId}`} class={'me-arrival-poster' + (r.kind === 'music' ? ' is-square' : '')} tabIndex={-1} aria-hidden="true" onClick={() => dismissMedia(r.id)}>
               {r.kind === 'music'
                 ? <AlbumArt seed={r.albums[0]?.mbid ?? r.foreignId} src={r.coverUrl} />
                 : <BookArt seed={r.foreignId} src={r.coverUrl} title={r.title} author={r.subtitle} size="thumb" />}
@@ -92,7 +92,7 @@ export function ArrivedNotice() {
               </span>
             </div>
             <div class="me-arrival-actions">
-              {go && <Link to={go.to} class="btn btn-secondary is-sm">{go.label}</Link>}
+              {go && <Link to={go.to} class="btn btn-secondary is-sm" onClick={() => dismissMedia(r.id)}>{go.label}</Link>}
               <button type="button" class="btn icon-btn is-bare is-40" aria-label={t('Dismiss {title}', { title: name })} onClick={() => dismissMedia(r.id)}><Icon name="close" size={16} /></button>
             </div>
           </div>

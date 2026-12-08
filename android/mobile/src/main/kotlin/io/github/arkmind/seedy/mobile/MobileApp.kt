@@ -7,6 +7,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -66,6 +69,9 @@ import io.github.arkmind.seedy.mobile.home.AccountActions
 import io.github.arkmind.seedy.mobile.home.HomeScreen
 import io.github.arkmind.seedy.mobile.library.LibrariesTab
 import io.github.arkmind.seedy.mobile.library.LibraryRoute
+import io.github.arkmind.seedy.mobile.manage.LocalQuickMenu
+import io.github.arkmind.seedy.mobile.manage.QuickMenu
+import io.github.arkmind.seedy.mobile.manage.QuickMenuHost
 import io.github.arkmind.seedy.mobile.livetv.LiveTvRoute
 import io.github.arkmind.seedy.mobile.music.AlbumRoute
 import io.github.arkmind.seedy.mobile.music.ArtistRoute
@@ -322,8 +328,9 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
                     entryProvider = entryProvider {
                         entry<TabsKey> {
                             val overlay = remember { OverlayHost() }
+                            val quick = remember { QuickMenu() }
                             Box(Modifier.fillMaxSize()) {
-                                CompositionLocalProvider(LocalOverlayHost provides overlay) {
+                                CompositionLocalProvider(LocalOverlayHost provides overlay, LocalQuickMenu provides quick) {
                                     when (tab) {
                                         Tab.Home -> {
                                             val vm = viewModel { HomeViewModel(session) }
@@ -356,6 +363,9 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
                                 }
                                 AudioMiniBar(Modifier.align(Alignment.BottomCenter).padding(bottom = barHeight() + 8.dp))
                                 TabBar(tabs, tab, { tab = it }, Modifier.align(Alignment.BottomCenter))
+                                CompositionLocalProvider(LocalOverlayHost provides overlay) {
+                                    QuickMenuHost(quick, Modifier.align(Alignment.BottomCenter).padding(bottom = tabBarHeight()))
+                                }
                                 overlay.content?.invoke()
                             }
                         }
@@ -373,7 +383,7 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
                         entry<Route.PhotoViewer> { WithOverlay { PhotoViewerRoute(it.id, it.play) } }
                         entry<Route.Reader> { WithOverlay { ReaderRoute(it.id, it.percent) } }
                         entry<Route.AudiobookPlayer> { WithOverlay { AudiobookPlayerRoute() } }
-                        entry<Route.Search> { SearchRoute() }
+                        entry<Route.Search> { WithQuickMenu { SearchRoute() } }
                         entry<Route.LiveTv> { LiveTvRoute() }
                         entry<Route.Settings> { WithTabBar(tabs, tab, nav, reserve = true) { SettingsRoute(appVersion) } }
                         entry<Route.SettingsPage> { SettingsPageRoute(it.page, appVersion) }
@@ -426,6 +436,16 @@ private fun WithOverlay(content: @Composable () -> Unit) {
     }
 }
 
+/** A page whose title cards open their quick sheet on a long press (Search), drawn in place. */
+@Composable
+private fun WithQuickMenu(content: @Composable () -> Unit) {
+    val quick = remember { QuickMenu() }
+    Box(Modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalQuickMenu provides quick, content = content)
+        QuickMenuHost(quick, Modifier.align(Alignment.BottomCenter).padding(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()))
+    }
+}
+
 /**
  * A page with the tab bar under it; a tab goes back to the tabs on that tab. The page's sheets cover the bar. The mini
  * player floats over the page's bottom (the page pads its list by [miniBarSpace]), or takes its own strip when
@@ -434,11 +454,16 @@ private fun WithOverlay(content: @Composable () -> Unit) {
 @Composable
 private fun WithTabBar(tabs: List<Tab>, current: Tab, nav: MobileNav, reserve: Boolean = false, content: @Composable () -> Unit) {
     val overlay = remember { OverlayHost() }
+    val quick = remember { QuickMenu() }
     val strip = if (reserve) miniBarSpace() else 0.dp
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(SeedyColors.Bg)) {
             Box(Modifier.weight(1f)) {
-                Box(Modifier.fillMaxSize().padding(bottom = strip)) { CompositionLocalProvider(LocalOverlayHost provides overlay, content = content) }
+                Box(Modifier.fillMaxSize().padding(bottom = strip)) {
+                    CompositionLocalProvider(LocalOverlayHost provides overlay, LocalQuickMenu provides quick, content = content)
+                    // Title cards' long press (a details page's More like this, Favorites, a library's suggestions).
+                    CompositionLocalProvider(LocalOverlayHost provides overlay) { QuickMenuHost(quick, Modifier.align(Alignment.BottomCenter)) }
+                }
                 AudioMiniBar(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
             }
             TabBar(tabs, current, nav::toTab)

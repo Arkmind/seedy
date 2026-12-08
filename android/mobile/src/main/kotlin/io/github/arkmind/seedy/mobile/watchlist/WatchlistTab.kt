@@ -84,7 +84,7 @@ fun WatchlistScreen(
     ) {
         fullLine("top") {
             Column(Modifier.bleed(20.dp, 20.dp)) {
-                val total = state.entries.size
+                val total = state.total
                 TabHeader(t("Watchlist"), onSearch, count = if (state.loading || total == 0) null else tn(total, "{n} title", "{n} titles"))
                 if (state.present.size > 1) {
                     ChipRow(Modifier.padding(top = 12.dp)) {
