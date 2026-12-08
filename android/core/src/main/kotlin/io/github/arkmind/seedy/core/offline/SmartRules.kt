@@ -9,8 +9,9 @@ import org.jellyfin.sdk.model.api.BaseItemDto
  * Titles are taken in that order until Smart Download's space is used. Titles someone saved by hand stay and don't
  * count; smart picks that fall out of the plan (watched, show dropped, less space) go.
  *
- * A show counts as being watched when one of its episodes was played in the last [RECENT_DAYS] days, and only the
- * [MAX_SHOWS] most recent ones do: a show started months ago and left, or a long Next up list, doesn't fill the device.
+ * A show counts as being watched when one of its episodes was played in the last [RECENT_DAYS] days and at least one
+ * was watched to the end, and only the [MAX_SHOWS] most recent ones do: a show started months ago and left, one only
+ * sampled, or a long Next up list, doesn't fill the device.
  */
 object SmartRules {
     /** Days since a show's last played episode for it to count as being watched. */
