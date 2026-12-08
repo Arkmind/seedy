@@ -7,9 +7,8 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.DraggableState
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
@@ -33,8 +32,11 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.Density
@@ -45,6 +47,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sign
 
 /** The page under a sheet, dimmed (Request seasons' frame). */
 val SheetScrim = Color(0xA8050505)
@@ -133,7 +138,7 @@ private class SheetMotion(private val scope: CoroutineScope, density: Density) {
     }
 
     /** Moves it by [dy] px (down is positive); what it took of it. */
-    fun dragBy(dy: Float): Float {
+    private fun dragBy(dy: Float): Float {
         if (height <= 0f || leaving) return 0f
         job?.cancel()
         val before = shown
@@ -142,7 +147,7 @@ private class SheetMotion(private val scope: CoroutineScope, density: Density) {
     }
 
     /** The finger's off at [velocity] px/s (down is positive): closes it when it went far or fast enough, else back up. */
-    fun release(velocity: Float) {
+    private fun release(velocity: Float) {
         if (leaving || height <= 0f) return
         val v = -velocity / height
         val pulled = (1f - shown) * height
@@ -165,33 +170,87 @@ private class SheetMotion(private val scope: CoroutineScope, density: Density) {
         }
     }
 
-    private val drag = DraggableState { dragBy(it) }
+    /** The sheet is following the finger (until it lifts). */
+    private var pulling = false
+    /** The finger let go of a pull: the list under it mustn't fling. */
+    private var swallowFling = false
 
     private val nested = object : NestedScrollConnection {
-        // Pulled down, the finger going back up: the sheet goes back up before the list scrolls.
-        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
-            if (available.y < 0f && source == NestedScrollSource.UserInput && shown < 1f) Offset(0f, dragBy(available.y)) else Offset.Zero
-
-        // The list is at its top and the finger keeps going down: the sheet follows (not a fling's leftovers).
-        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
-            if (available.y > 0f && source == NestedScrollSource.UserInput) Offset(0f, dragBy(available.y)) else Offset.Zero
+        // The list is at its top and the finger keeps going down: the sheet takes over (not a fling's leftovers).
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+            if (pulling || available.y <= 0f || source != NestedScrollSource.UserInput || leaving) return Offset.Zero
+            pulling = true
+            return Offset(0f, dragBy(available.y))
+        }
 
         override suspend fun onPreFling(available: Velocity): Velocity {
-            if (shown >= 1f || job?.isActive == true) return Velocity.Zero
-            release(available.y)
+            if (!pulling && !swallowFling) return Velocity.Zero
+            swallowFling = false
             return available
         }
     }
 
-    val modifier: Modifier = Modifier
-        .onSizeChanged { height = it.height.toFloat() }
+    /*
+     * The finger is followed from outside the part that moves. Compose doesn't tell a pointer handler about a move that
+     * leaves the finger where it was on it, and a sheet that follows the finger keeps it right there: handlers inside
+     * it (a draggable, its list) would miss most of a pull and the sheet would lag half a finger behind.
+     */
+    private val follow = Modifier.pointerInput(Unit) {
+        val slop = viewConfiguration.touchSlop
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val tracker = VelocityTracker()
+            tracker.addPosition(down.uptimeMillis, down.position)
+            pulling = false
+            swallowFling = false
+            var travel = Offset.Zero
+            while (true) {
+                // Before anything in the sheet: while it's being pulled, the move is the sheet's alone.
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                tracker.addPosition(change.uptimeMillis, change.position)
+                if (change.changedToUpIgnoreConsumed()) {
+                    if (pulling) {
+                        pulling = false
+                        swallowFling = true
+                        release(tracker.calculateVelocity().y)
+                        change.consume()
+                    }
+                    break
+                }
+                if (pulling) {
+                    dragBy(change.positionChangeIgnoreConsumed().y)
+                    change.consume()
+                    continue
+                }
+                // After it: a list, a row or a slider that took the move keeps it (a list at its top hands over above).
+                awaitPointerEvent(PointerEventPass.Main)
+                if (pulling || change.isConsumed || leaving) {
+                    if (pulling) change.consume()
+                    continue
+                }
+                travel += change.positionChangeIgnoreConsumed()
+                if (abs(travel.y) > slop && abs(travel.y) > abs(travel.x)) {
+                    pulling = true
+                    dragBy(travel.y - sign(travel.y) * slop)
+                    change.consume()
+                }
+            }
+        }
+    }
+
+    // Placed lower rather than drawn lower, so it takes taps where it's seen.
+    val modifier: Modifier = follow
+        .nestedScroll(nested)
+        .layout { measurable, constraints ->
+            val p = measurable.measure(constraints)
+            height = p.height.toFloat()
+            layout(p.width, p.height) { p.place(0, ((1f - shown).coerceAtLeast(0f) * p.height).roundToInt()) }
+        }
         .graphicsLayer {
-            translationY = (1f - shown).coerceAtLeast(0f) * size.height
             val s = 1f - .05f * back
             scaleX = s
             scaleY = s
             transformOrigin = TransformOrigin(.5f, 1f)
         }
-        .nestedScroll(nested)
-        .draggable(drag, Orientation.Vertical, onDragStopped = { release(it) })
 }
