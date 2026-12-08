@@ -6,6 +6,7 @@ import io.github.arkmind.seedy.core.browse.Browse
 import io.github.arkmind.seedy.core.browse.HitKind
 import io.github.arkmind.seedy.core.browse.SearchEngine
 import io.github.arkmind.seedy.core.browse.SearchResults
+import io.github.arkmind.seedy.core.browse.marked
 import io.github.arkmind.seedy.core.seedy.SeerrItem
 import io.github.arkmind.seedy.core.seedy.seerr
 import io.github.arkmind.seedy.core.seedy.seerrInSearch
@@ -75,6 +76,8 @@ class SearchViewModel(private val session: UserSession, private val channels: Bo
 
     init {
         viewModelScope.launch { _state.update { it.copy(genres = engine.genreNames().take(12)) } }
+        // Watched and favorite marks set from a result's menu.
+        viewModelScope.launch { session.marks.changes.collect { c -> _state.update { s -> s.copy(results = s.results?.marked(c.item)) } } }
     }
 
     fun setText(text: String) {

@@ -49,7 +49,6 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.SpanStyle
@@ -72,8 +71,10 @@ import io.github.arkmind.seedy.core.format.year
 import io.github.arkmind.seedy.core.format.yearRange
 import io.github.arkmind.seedy.core.i18n.t
 import io.github.arkmind.seedy.core.requests.SeerrTitle
-import io.github.arkmind.seedy.tv.browse.TvChoice
-import io.github.arkmind.seedy.tv.browse.TvSidePanel
+import io.github.arkmind.seedy.tv.browse.TvQuickChoice
+import io.github.arkmind.seedy.tv.browse.TvQuickExtras
+import io.github.arkmind.seedy.tv.browse.tvQuickHold
+import io.github.arkmind.seedy.ui.icons.WebIcons
 import io.github.arkmind.seedy.tv.parts.CardRowRingRoom
 import io.github.arkmind.seedy.tv.parts.FocusWhen
 import io.github.arkmind.seedy.tv.parts.NoFocusScroll
@@ -87,7 +88,6 @@ import io.github.arkmind.seedy.tv.requests.TitleCard
 import io.github.arkmind.seedy.tv.requests.titleAction
 import io.github.arkmind.seedy.tv.shell.RailInset
 import io.github.arkmind.seedy.ui.components.Artwork
-import io.github.arkmind.seedy.ui.components.Overlay
 import io.github.arkmind.seedy.ui.components.WatchedMark
 import io.github.arkmind.seedy.ui.theme.BaseText
 import io.github.arkmind.seedy.ui.theme.LocalAccent
@@ -119,14 +119,13 @@ fun TvHomeScreen(
     onPlay: (BaseItemDto) -> Unit = {},
     firstCard: FocusRequester = remember { FocusRequester() },
     onSeerr: (SeerrTitle) -> Unit = {},
-    /** A Continue watching card's menu (hold OK, or the Menu key): mark watched (true) or take out of the row (false). */
+    /** A Continue watching card's lines in its short menu (hold OK, or the Menu key): mark watched (true) or take out of the row (false). */
     onFinish: ((BaseItemDto, Boolean, (Boolean) -> Unit) -> Unit)? = null,
     /** December's Seedy Wrapped card over the rows: opens that year. */
     onWrapped: (Int) -> Unit = {},
 ) {
     val rows = state.visibleRows
-    // The Continue watching card whose menu is open, and the card the remote goes back to once it closes.
-    var menuFor by remember { mutableStateOf<BaseItemDto?>(null) }
+    // The card the remote goes to once a Continue watching card leaves the row.
     var refocus by remember { mutableStateOf<UUID?>(null) }
     val cardFocus = remember { mutableMapOf<UUID, FocusRequester>() }
     var pick by remember { mutableStateOf<HeroPick?>(null) }
@@ -178,28 +177,23 @@ fun TvHomeScreen(
                         onPlay = onPlay,
                         onSeerr = onSeerr,
                         cardScroll = cardRows,
-                        onMenu = if (row.row.kind == "continue" && onFinish != null) { item -> menuFor = item } else null,
+                        continuing = if (row.row.kind == "continue" && onFinish != null) { item ->
+                            fun finish(watched: Boolean) {
+                                // The card goes: the remote moves to the one after it (or before it, at the end of the row).
+                                val cards = rows.firstOrNull { it.row.kind == "continue" }?.items.orEmpty()
+                                val at = cards.indexOfFirst { it.id == item.id }
+                                val neighbour = cards.getOrNull(at + 1) ?: cards.getOrNull(at - 1)
+                                onFinish(item, watched) { ok -> if (ok) refocus = neighbour?.id ?: NoCard }
+                            }
+                            TvQuickExtras(
+                                watched = { finish(true) },
+                                more = listOf(TvQuickChoice(WebIcons.Close, t("Remove from Continue watching"), t("Starts from the beginning next time")) { finish(false) }),
+                            )
+                        } else null,
                         focusFor = { id -> if (row.row.kind == "continue") cardFocus.getOrPut(id) { FocusRequester() } else null },
                     )
                 }
             }
-            }
-        }
-    }
-    menuFor?.let { item ->
-        Overlay {
-            TvSidePanel(item.cardTitle, onDismiss = { menuFor = null; refocus = item.id }) { first ->
-                fun finish(watched: Boolean) {
-                    // The card goes: the remote moves to the one after it (or before it, at the end of the row).
-                    val row = rows.firstOrNull { it.row.kind == "continue" }?.items.orEmpty()
-                    val at = row.indexOfFirst { it.id == item.id }
-                    val neighbour = row.getOrNull(at + 1) ?: row.getOrNull(at - 1)
-                    menuFor = null
-                    refocus = item.id
-                    onFinish?.invoke(item, watched) { ok -> if (ok) refocus = neighbour?.id ?: NoCard }
-                }
-                TvChoice(t("Mark as watched"), false, { finish(true) }, Modifier.focusRequester(first))
-                TvChoice(t("Remove from Continue watching"), false, { finish(false) }, sub = t("Starts from the beginning next time"))
             }
         }
     }
@@ -294,7 +288,7 @@ private fun TvRow(
     onPlay: (BaseItemDto) -> Unit,
     onSeerr: (SeerrTitle) -> Unit,
     cardScroll: BringIntoViewSpec,
-    onMenu: ((BaseItemDto) -> Unit)? = null,
+    continuing: ((BaseItemDto) -> TvQuickExtras)? = null,
     focusFor: (UUID) -> FocusRequester? = { null },
 ) {
     Column(Modifier.padding(top = CardRowRingRoom), verticalArrangement = Arrangement.spacedBy(18.bp - CardRowRingRoom)) {
@@ -330,7 +324,7 @@ private fun TvRow(
                     onFocus = { onFocus(item) },
                     onClick = { onOpen(item) },
                     onPlay = { onPlay(item) },
-                    onMenu = onMenu?.takeIf { item.inProgress }?.let { { it(item) } },
+                    extras = continuing?.takeIf { item.inProgress }?.invoke(item),
                 )
             }
         }
@@ -339,8 +333,8 @@ private fun TvRow(
 }
 
 /**
- * The board's 384 px landscape card; the focused one widens to 420 px inside the white ring. [onMenu]: holding OK, or
- * the remote's Menu key.
+ * The board's 384 px landscape card; the focused one widens to 420 px inside the white ring. Holding OK, or the
+ * remote's Menu key, opens its short menu, with Continue watching's own lines ([extras]).
  */
 @Composable
 private fun TvCard(
@@ -350,7 +344,7 @@ private fun TvCard(
     onClick: () -> Unit,
     onPlay: () -> Unit,
     modifier: Modifier = Modifier,
-    onMenu: (() -> Unit)? = null,
+    extras: TvQuickExtras? = null,
 ) {
     val viewer = LocalViewer.current
     // The remote's Play key starts the title straight away; OK opens its page.
@@ -358,19 +352,7 @@ private fun TvCard(
     val keys = Modifier.onKeyEvent { e ->
         if (playable && e.type == KeyEventType.KeyDown && (e.key == Key.MediaPlay || e.key == Key.MediaPlayPause)) { onPlay(); true } else false
     }
-    // Held OK opens the menu instead of the page (the click comes on release, so the release is kept from it).
-    var held by remember { mutableStateOf(false) }
-    val hold = if (onMenu == null) Modifier else Modifier.onPreviewKeyEvent { e ->
-        val center = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
-        when {
-            e.key == Key.Menu && e.type == KeyEventType.KeyUp -> { onMenu(); true }
-            center && e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 1 -> { held = true; onMenu(); true }
-            center && e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount > 1 -> true
-            center && e.type == KeyEventType.KeyUp && held -> { held = false; true }
-            else -> false
-        }
-    }
-    TvPressable(onClick, modifier.onFocusChanged { if (it.isFocused) onFocus() }.then(keys).then(hold)) { focused ->
+    TvPressable(onClick, modifier.onFocusChanged { if (it.isFocused) onFocus() }.then(keys).tvQuickHold(item, extras)) { focused ->
         val width by animateDpAsState(if (focused) 420.bp else 384.bp, label = "card")
         Box(
             Modifier.width(width).height(width * 9f / 16f).focusRing(focused, radius = 18.bp, gap = 4.bp, ring = 5.bp)

@@ -14,7 +14,10 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.arkmind.seedy.core.feature.HomeViewModel
 import io.github.arkmind.seedy.core.feature.ProfilesViewModel
 import io.github.arkmind.seedy.core.seedy.HomeRow
+import io.github.arkmind.seedy.tv.browse.TvQuickChoice
+import io.github.arkmind.seedy.tv.browse.TvQuickPanel
 import io.github.arkmind.seedy.tv.home.TvHomeScreen
+import io.github.arkmind.seedy.ui.icons.WebIcons
 import io.github.arkmind.seedy.tv.shell.TvPlace
 import io.github.arkmind.seedy.tv.shell.TvRail
 import io.github.arkmind.seedy.tv.shell.tvPlaces
@@ -124,6 +127,33 @@ class TvShots {
         Box(Modifier.fillMaxSize()) {
             TvHomeScreen(state, onOpen = {})
             TvRail(tvPlaces(watchlist = false, requests = true), TvPlace.Home, onPlace = {}, onProfile = {}, onSettings = {})
+        }
+    }
+
+    /** Board WatchlistAdd, "On TV, hold OK": a poster's short menu over the home, the bookmark first. */
+    @Test
+    fun quickMenu() = shot("TVQuickMenu") {
+        val state = HomeViewModel.State(
+            loading = false,
+            hasHero = false,
+            rows = listOf(
+                HomeViewModel.Row(HomeRow("continue", "continue"), "Continue watching", listOf(Samples.thePass, Samples.paperLanterns, Samples.glassHarbor)),
+                HomeViewModel.Row(HomeRow("because", "because"), "Because you watched Northbound", listOf(Samples.northbound, Samples.paperLanterns, Samples.glassHarbor)),
+            ),
+        )
+        Box(Modifier.fillMaxSize()) {
+            TvHomeScreen(state, onOpen = {})
+            TvRail(tvPlaces(watchlist = true, requests = true), TvPlace.Home, onPlace = {}, onProfile = {}, onSettings = {})
+            TvQuickPanel(
+                Samples.glassHarbor,
+                listOf(
+                    TvQuickChoice(WebIcons.Bookmark, "Add to watchlist") {},
+                    TvQuickChoice(WebIcons.Check, "Mark as watched") {},
+                    TvQuickChoice(WebIcons.Heart, "Add to favorites") {},
+                    TvQuickChoice(WebIcons.Close, "Remove from Continue watching", "Starts from the beginning next time") {},
+                ),
+                {},
+            )
         }
     }
 }

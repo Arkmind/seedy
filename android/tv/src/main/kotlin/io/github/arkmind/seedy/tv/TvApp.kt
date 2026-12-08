@@ -58,8 +58,12 @@ import org.jellyfin.sdk.model.api.CollectionType
 import io.github.arkmind.seedy.tv.home.TvHomeScreen
 import io.github.arkmind.seedy.tv.parts.bsp
 import io.github.arkmind.seedy.tv.shell.RailInset
+import io.github.arkmind.seedy.tv.parts.bp
 import io.github.arkmind.seedy.tv.shell.TvPlace
 import io.github.arkmind.seedy.tv.shell.TvRail
+import io.github.arkmind.seedy.tv.browse.LocalTvQuickMenu
+import io.github.arkmind.seedy.tv.browse.TvQuickMenu
+import io.github.arkmind.seedy.tv.browse.TvQuickMenuHost
 import io.github.arkmind.seedy.ui.components.LocalOverlayHost
 import io.github.arkmind.seedy.ui.components.OverlayHost
 import io.github.arkmind.seedy.tv.signin.TvAddServerScreen
@@ -279,8 +283,9 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
                         BackHandler(enabled = place != TvPlace.Home) { place = TvPlace.Home }
                         // A place's dialogs are drawn over the rail too.
                         val overlay = remember { OverlayHost() }
+                        val quick = remember { TvQuickMenu() }
                         Box(Modifier.fillMaxSize()) {
-                            CompositionLocalProvider(LocalOverlayHost provides overlay) {
+                            CompositionLocalProvider(LocalOverlayHost provides overlay, LocalTvQuickMenu provides quick) {
                                 when (place) {
                                     TvPlace.Home -> {
                                         val state by home.state.collectAsStateWithLifecycle()
@@ -307,11 +312,13 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
                                 onProfile = { scope.launch { core.sessions.switchProfile() } },
                                 onSettings = { nav.go(TvRoute.Settings) },
                             )
+                            // A poster's short menu (hold OK) goes over the rail too.
+                            CompositionLocalProvider(LocalOverlayHost provides overlay) { TvQuickMenuHost(quick, start = RailInset) }
                             overlay.content?.invoke()
                         }
                     }
-                    entry<TvRoute.Details> { TvDetailsRoute(it.id) }
-                    entry<TvRoute.Library> { TvLibraryRoute(it.id) }
+                    entry<TvRoute.Details> { WithQuickMenu { TvDetailsRoute(it.id) } }
+                    entry<TvRoute.Library> { WithQuickMenu { TvLibraryRoute(it.id) } }
                     entry<TvRoute.Player> { TvPlayerRoute(it.id, it.startTicks) }
                     entry<TvRoute.Settings> { TvSettingsRoute(appVersion, onPlace = { place = it; nav.back() }) }
                     entry<TvRoute.SeerrTitle> { TvSeerrTitleRoute(it.mediaType, it.tmdbId) }
@@ -324,6 +331,16 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
             val allowed = rememberUpdateAllowed(atTop = stack.size == 1, inPlayer = stack.lastOrNull() is TvRoute.Player)
             TvUpdatePrompt(visible = allowed && card == null, brand = session.server.seedy?.name ?: "Seedy")
         }
+    }
+}
+
+/** A page whose posters open their short menu when OK is held (More like this, a library), drawn over it. */
+@Composable
+private fun WithQuickMenu(content: @Composable () -> Unit) {
+    val quick = remember { TvQuickMenu() }
+    Box(Modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalTvQuickMenu provides quick, content = content)
+        TvQuickMenuHost(quick, start = 96.bp)
     }
 }
 

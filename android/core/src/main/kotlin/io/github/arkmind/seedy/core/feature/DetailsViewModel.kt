@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.arkmind.seedy.core.browse.Browse
 import io.github.arkmind.seedy.core.browse.Downloads
+import io.github.arkmind.seedy.core.browse.ItemMarks
 import io.github.arkmind.seedy.core.browse.ItemsQuery
+import io.github.arkmind.seedy.core.browse.marked
 import io.github.arkmind.seedy.core.browse.techBadges
 import io.github.arkmind.seedy.core.format.blankUserData
 import io.github.arkmind.seedy.core.format.isVirtual
@@ -146,6 +148,12 @@ class DetailsViewModel(private val session: UserSession, private val id: UUID) :
 
     init {
         load()
+        // Marks set from a card's menu (More like this, a collection's titles) or on another page.
+        viewModelScope.launch {
+            session.marks.changes.collect { c ->
+                _state.update { s -> s.copy(similar = s.similar?.marked(c.item), children = s.children?.marked(c.item)) }
+            }
+        }
     }
 
     fun load() {
@@ -331,6 +339,7 @@ class DetailsViewModel(private val session: UserSession, private val id: UUID) :
         patch(item) { it.copy(isFavorite = on) }
         viewModelScope.launch {
             if (runCatching { browse.setFavorite(item.id, on) }.isFailure) patch(item) { it.copy(isFavorite = !on) }
+            else _state.value.item?.let { session.marks.saved(it, ItemMarks.Kind.Favorite) }
         }
     }
 
@@ -345,9 +354,10 @@ class DetailsViewModel(private val session: UserSession, private val id: UUID) :
         viewModelScope.launch {
             if (runCatching { browse.setPlayed(item.id, on) }.isFailure) {
                 patch(item) { item.userData ?: it.copy(played = !on) }
-            } else if (item.type == BaseItemKind.SERIES) {
-                refreshSeries()
+                return@launch
             }
+            _state.value.item?.let { session.marks.saved(it, ItemMarks.Kind.Played) }
+            if (item.type == BaseItemKind.SERIES) refreshSeries()
         }
     }
 

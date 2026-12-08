@@ -146,7 +146,7 @@ textarea.im-input { height: auto; padding: 12px 14px; font-weight: 400; line-hei
 /* On a phone the side menu takes the main one's place, with a way back. */
 .im-back { display: none; }
 @media (max-width: 720px) {
-  .im-menu-wrap.has-sub > .im-menu { visibility: hidden; }
+  .im-menu-wrap.has-sub > :is(.im-menu, .card-menu) { visibility: hidden; }
   .im-side .im-back { display: flex; font-weight: 700; color: var(--seedy-white); }
 }
 

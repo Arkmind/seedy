@@ -20,7 +20,7 @@ import { Icon } from '../../ui/icons';
 import { MenuButton, MenuItem, toast } from '../../ui/overlay';
 import { Row } from '../../ui/Row';
 import {
-  episodeLabel, groupUpcoming, join, Lazy, NextUpCard, resolvePlayable, ResumeCard, RowSkeleton, seasonsLabel, tileView, toggleFavorite,
+  cardMenu, episodeLabel, groupUpcoming, join, Lazy, NextUpCard, resolvePlayable, ResumeCard, RowSkeleton, seasonsLabel, tileView, toggleFavorite,
   togglePlayed, typeLabel, useRequests, watchChanged, WatchlistToggle, yearOf
 } from './parts';
 import { TrailerLayer, useHeroTrailer } from './trailer';
@@ -404,6 +404,7 @@ function Top10Row({ row }: { row: HomeRow }) {
           item={e.item}
           meta={join(e.item.Type === 'Series' ? t('Series') : t('Movie'), plural(e.profiles, 'profile'))}
           onOpen={() => noteOrigin(e.item.Id, row.kind)}
+          tools={cardMenu()}
         />
       ))}
     </Row>
@@ -443,7 +444,7 @@ function BecauseRow({ row, onHideRow, onHideSeed }: { row: HomeRow; onHideRow: (
     >
       {items.map((it) => (
         <Slot key={it.Id} id={it.Id} kind={row.kind}>
-          <ItemCard item={it} width={300} meta={join(yearOf(it), it.Genres?.[0])} origin={row.kind} />
+          <ItemCard item={it} width={300} meta={join(yearOf(it), it.Genres?.[0])} origin={row.kind} hoverTools={cardMenu()} />
         </Slot>
       ))}
     </Row>
@@ -463,7 +464,7 @@ function GenreRow({ row }: { row: HomeRow }) {
     <Row title={title} seeAll={`/list/genre?genre=${encodeURIComponent(genre)}`} label={String(title)}>
       {items.map((it) => (
         <Slot key={it.Id} id={it.Id} kind={row.kind}>
-          <ItemCard item={it} width={300} meta={join(yearOf(it), typeLabel(it))} origin={row.kind} />
+          <ItemCard item={it} width={300} meta={join(yearOf(it), typeLabel(it))} origin={row.kind} hoverTools={cardMenu()} />
         </Slot>
       ))}
     </Row>
@@ -498,7 +499,7 @@ function LatestRow({ row }: { row: HomeRow }) {
           const unwatched = it.Type === 'Series' ? it.UserData?.UnplayedItemCount ?? 0 : 0;
           return (
             <Slot key={it.Id} id={it.SeriesId ?? it.Id} kind={row.kind}>
-              <ItemCard item={it} width={300} meta={it.Type === 'Series' ? seasonsLabel(it) || yearRange(it) : join(it.SeriesName && it.Name, yearOf(it))} unwatched={unwatched} origin={row.kind} />
+              <ItemCard item={it} width={300} meta={it.Type === 'Series' ? seasonsLabel(it) || yearRange(it) : join(it.SeriesName && it.Name, yearOf(it))} unwatched={unwatched} origin={row.kind} hoverTools={cardMenu()} />
             </Slot>
           );
         }
@@ -512,6 +513,7 @@ function LatestRow({ row }: { row: HomeRow }) {
               progress={!it.UserData?.Played && fraction > 0 ? fraction : undefined}
               barSize={6}
               origin={row.kind}
+              hoverTools={cardMenu()}
             />
           </Slot>
         );
@@ -589,7 +591,7 @@ function CollectionRow({ row }: { row: HomeRow }) {
     <Row title={title} seeAll={row.collectionId ? `/details/${row.collectionId}` : undefined} label={title}>
       {items.map((it) => (
         <Slot key={it.Id} id={it.Id} kind={row.kind}>
-          <ItemCard item={it} width={300} meta={join(yearOf(it), typeLabel(it))} origin={row.kind} />
+          <ItemCard item={it} width={300} meta={join(yearOf(it), typeLabel(it))} origin={row.kind} hoverTools={cardMenu()} />
         </Slot>
       ))}
     </Row>

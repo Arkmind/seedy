@@ -82,8 +82,8 @@ fun TvWatchlistScreen(
         Box(Modifier.height(56.bp), contentAlignment = Alignment.BottomStart) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.bp)) {
                 SText(t("Watchlist"), Modifier.alignByBaseline(), size = 44.bsp, weight = 900, lineHeight = 1f, color = SeedyColors.White)
-                if (!state.loading && state.entries.isNotEmpty()) {
-                    SText(tn(state.entries.size, "{n} title", "{n} titles"), Modifier.alignByBaseline(), size = 19.bsp, weight = 600, color = SeedyColors.Text3)
+                if (!state.loading && state.total > 0) {
+                    SText(tn(state.total, "{n} title", "{n} titles"), Modifier.alignByBaseline(), size = 19.bsp, weight = 600, color = SeedyColors.Text3)
                 }
             }
         }

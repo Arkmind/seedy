@@ -109,7 +109,7 @@ object AppIcons {
     val HeartFilled = IconDef(2f, listOf(IconPart("M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z", filled = true)))
 
     /** On the watchlist: the bookmark, filled. */
-    val BookmarkFilled = IconDef(2f, listOf(IconPart("M6 4h12v17l-6-4-6 4z", filled = true)))
+    val BookmarkFilled = IconDef(2f, listOf(IconPart("M7 3h10a1 1 0 0 1 1 1v17l-6-4-6 4V4a1 1 0 0 1 1-1z", filled = true)))
 
     /** The phone boards' row chevron (a little shorter than the web's). */
     val Chevron = IconDef(2.4f, "M9 6l6 6-6 6")
