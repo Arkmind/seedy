@@ -893,18 +893,18 @@ class PlayerController(private val context: Context, private val session: UserSe
         }
     }
 
-    /** A movie's similar titles for its end (not for trailers before it, nor with the suggestions turned off). */
+    /**
+     * What to offer at a movie's end (not for trailers before it, nor with the suggestions turned off): the plugin's
+     * picks, its collection's next film first; Jellyfin's similar titles without the plugin (or with an older one).
+     */
     private suspend fun loadPicks(it: BaseItemDto) {
         if (it.type != BaseItemKind.MOVIE || !moviePicksOn || session.offline) return
-        val similar = runCatching {
-            withIo {
-                session.api.libraryApi.getSimilarItems(
-                    itemId = it.id, userId = session.userId, limit = 8,
-                    fields = listOf(ItemFields.GENRES, ItemFields.PRIMARY_IMAGE_ASPECT_RATIO),
-                ).content.items
-            }
-        }.getOrDefault(emptyList())
-        _state.update { s -> if (s.item?.id == it.id) s.copy(picks = moviePicks(similar, it)) else s }
+        val fields = listOf(ItemFields.GENRES, ItemFields.PRIMARY_IMAGE_ASPECT_RATIO)
+        val picks = session.seedyApi?.let { seedy -> runCatching { withIo { seedy.moviePicks(it.id, 3, fields) } }.getOrNull() }
+            ?: runCatching {
+                withIo { session.api.libraryApi.getSimilarItems(itemId = it.id, userId = session.userId, limit = 8, fields = fields).content.items }
+            }.getOrDefault(emptyList())
+        _state.update { s -> if (s.item?.id == it.id) s.copy(picks = moviePicks(picks, it)) else s }
     }
 
     /** A channel's programme on now, refreshed every minute while it plays. */

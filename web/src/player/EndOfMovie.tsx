@@ -12,8 +12,8 @@ export interface TileRect { left: number; top: number; width: number; height: nu
 
 const pickMeta = (it: BaseItem) => [it.ProductionYear, it.Genres?.[0], runtime(it)].filter(Boolean) as (string | number)[];
 
-/* End of a movie (PlayerEndMovie board): the playing video shrinks into the left tile while a pick
-   from "similar" counts down on the right. The player moves its own <video> onto the tile. */
+/* End of a movie (PlayerEndMovie board): the playing video shrinks into the left tile while the first pick (the
+   collection's next film, else a similar title) counts down on the right. The player moves its own <video> onto the tile. */
 export function EndOfMovie({ item, picks, creditsLeft, fraction, remaining, total, onWatchCredits, onBack, onPlay, onTileRect }: {
   item: BaseItem;
   picks: BaseItem[];

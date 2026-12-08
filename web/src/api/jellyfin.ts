@@ -161,6 +161,10 @@ export const getLatest = (parentId: string, limit = 16, includeItemTypes?: strin
 export const getSimilar = (id: string, limit = 12) =>
   get<ItemsResult>(`/Items/${id}/Similar`, { userId: currentUserId(), limit, fields: CARD_FIELDS.join(',') });
 
+/* What to watch after a movie: the next film of its collection first (John Wick → Chapter 2), then similar titles. */
+export const getMoviePicks = (id: string, limit = 3) =>
+  get<ItemsResult>(`/Seedy/Items/${id}/Picks`, { limit, fields: CARD_FIELDS.join(',') });
+
 export const getUpcomingEpisodes = (limit = 40, parentId?: string) =>
   get<ItemsResult>('/Shows/Upcoming', {
     userId: currentUserId(), limit, parentId, enableUserData: true, imageTypeLimit: 1,

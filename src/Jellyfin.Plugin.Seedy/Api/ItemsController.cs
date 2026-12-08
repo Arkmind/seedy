@@ -8,11 +8,14 @@ using Jellyfin.Data;
 using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Plugin.Seedy.Services;
+using MediaBrowser.Controller.Dto;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Model.Dto;
 using MediaBrowser.Model.Entities;
+using MediaBrowser.Model.Querying;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
@@ -20,8 +23,8 @@ using Microsoft.Extensions.Logging;
 namespace Jellyfin.Plugin.Seedy.Api;
 
 /// <summary>
-/// What the item dialogs need beyond Jellyfin's own API: what deleting a title removes from disk (and from Seerr),
-/// and the people a playlist can be shared with.
+/// What the apps need about titles beyond Jellyfin's own API: what deleting a title removes from disk (and from
+/// Seerr), the people a playlist can be shared with, and what to watch after a movie.
 /// </summary>
 [ApiController]
 [Route("Seedy/Items")]
@@ -32,6 +35,8 @@ public class ItemsController : ControllerBase
     private readonly IUserManager _users;
     private readonly ILibraryManager _library;
     private readonly SeerrService _seerr;
+    private readonly MoviePicks _picks;
+    private readonly IDtoService _dto;
     private readonly ILogger<ItemsController> _logger;
 
     /// <summary>
@@ -40,13 +45,49 @@ public class ItemsController : ControllerBase
     /// <param name="users">User manager.</param>
     /// <param name="library">Library manager.</param>
     /// <param name="seerr">Seerr service.</param>
+    /// <param name="picks">End-of-movie picks.</param>
+    /// <param name="dto">DTO service.</param>
     /// <param name="logger">Logger.</param>
-    public ItemsController(IUserManager users, ILibraryManager library, SeerrService seerr, ILogger<ItemsController> logger)
+    public ItemsController(IUserManager users, ILibraryManager library, SeerrService seerr, MoviePicks picks, IDtoService dto, ILogger<ItemsController> logger)
     {
         _users = users;
         _library = library;
         _seerr = seerr;
+        _picks = picks;
+        _dto = dto;
         _logger = logger;
+    }
+
+    /// <summary>
+    /// What to watch after a movie (the end-of-movie screen): the next film of its collection first, John Wick →
+    /// John Wick: Chapter 2, then similar titles. Same shape as /Items/{id}/Similar.
+    /// </summary>
+    /// <param name="itemId">The movie.</param>
+    /// <param name="limit">How many (1 to 12).</param>
+    /// <param name="fields">Extra item fields, comma-separated, on top of what cards need.</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>The picks, best first; none for anything but a movie.</returns>
+    [HttpGet("{itemId}/Picks")]
+    public async Task<ActionResult<QueryResult<BaseItemDto>>> Picks([FromRoute] Guid itemId, [FromQuery] int limit = 3, [FromQuery] string? fields = null, CancellationToken ct = default)
+    {
+        var user = User.GetUser(_users);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        if (_library.GetItemById(itemId) is not { } item || !item.IsVisible(user))
+        {
+            return NotFound();
+        }
+
+        if (item is not Movie movie)
+        {
+            return new QueryResult<BaseItemDto>([]);
+        }
+
+        var picks = await _picks.GetAsync(user, movie, Math.Clamp(limit, 1, 12), ct).ConfigureAwait(false);
+        return new QueryResult<BaseItemDto>(_dto.GetBaseItemDtos(picks, HomeService.CardOptionsWith(fields), user));
     }
 
     /// <summary>What deleting these items removes: the files and folders Jellyfin deletes, their size by season (for a

@@ -27,6 +27,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<HistoryBackfill>();
         serviceCollection.AddSingleton<ContinueWatching>();
         serviceCollection.AddSingleton<WatchlistService>();
+        serviceCollection.AddSingleton<MoviePicks>();
         serviceCollection.AddSingleton<DeviceTracker>();
         serviceCollection.AddSingleton<ClientDecoding>();
         serviceCollection.AddSingleton<LoadedRanges>();
