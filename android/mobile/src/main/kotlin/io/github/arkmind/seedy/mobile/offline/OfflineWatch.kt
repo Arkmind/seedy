@@ -29,44 +29,25 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.arkmind.seedy.core.SeedyCore
 import io.github.arkmind.seedy.core.i18n.t
-import io.github.arkmind.seedy.core.i18n.tn
-import io.github.arkmind.seedy.core.offline.Connectivity
 import io.github.arkmind.seedy.core.offline.OfflineSync
+import io.github.arkmind.seedy.core.offline.OfflineText
 import io.github.arkmind.seedy.core.session.UserSession
 import io.github.arkmind.seedy.mobile.parts.tap
 import io.github.arkmind.seedy.player.offline.OfflineEngine
-import io.github.arkmind.seedy.player.offline.SmartDownload
+import io.github.arkmind.seedy.player.offline.OfflineWatch as OfflineEngineWatch
 import io.github.arkmind.seedy.ui.icons.OfflineIcons
 import io.github.arkmind.seedy.ui.icons.SIcon
 import io.github.arkmind.seedy.ui.icons.WebIcons
 import io.github.arkmind.seedy.ui.theme.SText
 import io.github.arkmind.seedy.ui.theme.SeedyColors
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 
-/**
- * While signed in: starts the download engine (downloads pick up where they stopped), keeps Smart Download's
- * background pass scheduled, tidies watched downloads, and when the connection goes for a few seconds (outside the
- * player) switches to offline mode if this profile has something saved and Settings › Go offline on its own is on.
- */
+/** While signed in: downloads, Smart Download and going offline on their own ([OfflineEngineWatch]). */
 @Composable
 fun OfflineWatch(core: SeedyCore, session: UserSession, inPlayer: () -> Boolean) {
     val context = LocalContext.current
     val playing by rememberUpdatedState(inPlayer)
-    LaunchedEffect(session) {
-        OfflineEngine.get(context)
-        SmartDownload.schedule(context)
-        runCatching { SmartDownload.tidy(context, core, OfflineSync.keyOf(session)) }
-        if (core.device.current.smartDownload) SmartDownload.soon(context)
-    }
-    LaunchedEffect(session) {
-        Connectivity.flow(context).collectLatest { online ->
-            if (online) return@collectLatest
-            delay(4000)
-            while (playing()) delay(2000)
-            if (core.device.current.offlineAuto && !Connectivity.online(context)) core.sessions.goOffline()
-        }
-    }
+    LaunchedEffect(session) { OfflineEngineWatch.run(context, core, session) { playing() } }
 }
 
 /**
@@ -96,36 +77,11 @@ fun BackOnlineNote(modifier: Modifier = Modifier) {
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 SText(t("Back online, all synced"), size = 14.sp, weight = 800, color = SeedyColors.White)
-                SText(syncLine(summary, OfflineEngine.peek()?.unfinished() == true), size = 12.sp, lineHeight = 1.45f, color = Color(0xFFB4B4B4))
+                SText(OfflineText.backOnline(summary, OfflineEngine.peek()?.unfinished() == true), size = 12.sp, lineHeight = 1.45f, color = Color(0xFFB4B4B4))
             }
             Box(Modifier.size(36.dp).clip(RoundedCornerShape(13.dp)).tap { OfflineSync.shown() }, contentAlignment = Alignment.Center) {
                 SIcon(WebIcons.Close, size = 18.dp, color = SeedyColors.Text2, stroke = 2.4f)
             }
         }
     }
-}
-
-/** "The Pass marked watched, your place in The Quiet Engine and 1 watchlist change. Downloads picked up again." */
-fun syncLine(s: OfflineSync.Summary, downloading: Boolean): String {
-    val parts = buildList {
-        when (s.watched.size) {
-            0 -> Unit
-            1 -> add(t("{title} marked watched", "title" to s.watched.first()))
-            else -> add(tn(s.watched.size, "{n} title marked watched", "{n} titles marked watched"))
-        }
-        when (s.places.size) {
-            0 -> Unit
-            1 -> add(t("your place in {title}", "title" to s.places.first()))
-            else -> add(tn(s.places.size, "your place in {n} title", "your place in {n} titles"))
-        }
-        if (s.watchlist > 0) add(tn(s.watchlist, "{n} watchlist change", "{n} watchlist changes"))
-        if (s.favorites > 0) add(tn(s.favorites, "{n} favorite change", "{n} favorite changes"))
-    }
-    val list = when (parts.size) {
-        0 -> ""
-        1 -> parts[0]
-        else -> parts.dropLast(1).joinToString(", ") + " " + t("and") + " " + parts.last()
-    }.replaceFirstChar { it.uppercase() }
-    val tail = if (downloading) t("Downloads picked up again.") else ""
-    return listOf(if (list.isEmpty()) "" else "$list.", tail).filter { it.isNotEmpty() }.joinToString(" ")
 }

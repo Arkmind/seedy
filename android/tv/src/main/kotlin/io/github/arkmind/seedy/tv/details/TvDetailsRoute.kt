@@ -17,6 +17,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.arkmind.seedy.core.feature.DetailsViewModel
 import io.github.arkmind.seedy.core.seedy.canRequest
 import io.github.arkmind.seedy.tv.nav.LocalTvNav
+import io.github.arkmind.seedy.tv.nav.TvRoute
+import io.github.arkmind.seedy.tv.offline.rememberTvSaved
+import io.github.arkmind.seedy.tv.parts.TvToast
+import io.github.arkmind.seedy.tv.parts.bp
 import io.github.arkmind.seedy.tv.seasons.TvRequestSeasonsDialog
 import io.github.arkmind.seedy.ui.components.openUrl
 import io.github.arkmind.seedy.ui.theme.LocalViewer
@@ -38,6 +42,7 @@ fun TvDetailsRoute(id: UUID) {
     LaunchedEffect(Unit) { vm.refresh() }
     var ask by rememberSaveable { mutableStateOf<List<Int>?>(null) }
     val play = remember { FocusRequester() }
+    val saved = rememberTvSaved(session, state, onDownloads = { nav.go(TvRoute.Downloads) })
     Box(Modifier.fillMaxSize()) {
         TvDetailsScreen(
             state,
@@ -62,6 +67,7 @@ fun TvDetailsRoute(id: UUID) {
                 onShuffle = { vm.shuffle(nav::play) },
                 onSeason = vm::selectSeason,
                 onRequest = { ask = it },
+                saved = saved.ui,
             ),
             canRequest = session.canRequest,
             playFocus = play,
@@ -71,5 +77,7 @@ fun TvDetailsRoute(id: UUID) {
         if (ask != null && target != null) {
             TvRequestSeasonsDialog(target, onDismiss = { ask = null }, onDone = vm::markRequested, details = state.seerr, initial = ask, returnFocus = { play.requestFocus() })
         }
+        saved.Dialogs()
+        TvToast(saved.message, onDone = { saved.message = null }, start = 96.bp)
     }
 }

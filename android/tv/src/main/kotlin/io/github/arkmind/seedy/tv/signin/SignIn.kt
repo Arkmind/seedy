@@ -78,6 +78,7 @@ import io.github.arkmind.seedy.core.feature.AddServerViewModel
 import io.github.arkmind.seedy.core.feature.PasswordViewModel
 import io.github.arkmind.seedy.core.feature.ProfilesViewModel
 import io.github.arkmind.seedy.core.i18n.t
+import io.github.arkmind.seedy.core.i18n.tn
 import io.github.arkmind.seedy.tv.parts.TvButton
 import io.github.arkmind.seedy.tv.parts.TvPressable
 import io.github.arkmind.seedy.tv.parts.bp
@@ -456,6 +457,8 @@ fun TvUnreachableScreen(
     onChooseServer: () -> Unit,
     answered: Boolean = false,
     onWelcomed: () -> Unit = {},
+    downloads: Int = 0,
+    onDownloads: () -> Unit = {},
 ) {
     val retry = remember { FocusRequester() }
     val still = rememberStillMotion()
@@ -486,6 +489,8 @@ fun TvUnreachableScreen(
             Row(Modifier.padding(top = 42.bp).alpha(actions), horizontalArrangement = Arrangement.spacedBy(24.bp)) {
                 TvBigButton(t("Try again"), { if (!answered) onRetry() }, Modifier.focusRequester(retry), icon = WebIcons.Refetch, primary = true)
                 TvBigButton(t("Choose another server"), { if (!answered) onChooseServer() })
+                // What this profile saved on the TV plays without the server.
+                if (downloads > 0) TvBigButton(tn(downloads, "Watch your download", "Watch your {n} downloads"), { if (!answered) onDownloads() }, icon = WebIcons.Download)
             }
             Row(
                 Modifier.padding(top = 56.bp).alpha(actions).clip(CircleShape).background(SeedyColors.Bg.copy(alpha = .7f)).padding(horizontal = 26.bp, vertical = 16.bp),

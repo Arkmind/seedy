@@ -34,14 +34,19 @@ fun TvSettingsRoute(appVersion: String, onPlace: (TvPlace) -> Unit = {}) {
     LaunchedEffect(Unit) { vm.load("profile", "homescreen", "playback", "subtitles", "wrapped") }
     val viewer = LocalViewer.current
     val places = tvPlaces(viewer.watchlist, viewer.requests)
+    val saved by core.offline.entries.collectAsStateWithLifecycle()
+    val downloads = saved[io.github.arkmind.seedy.core.offline.OfflineSync.keyOf(session)].orEmpty().isNotEmpty()
     // The page's panels (Ask “Are you still watching?”) are drawn over the rail too.
     val overlay = remember { OverlayHost() }
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalOverlayHost provides overlay) {
-            TvSettingsScreen(state, vm, appVersion, onLeave = nav::back, onWrapped = { state.wrappedYears.firstOrNull()?.let { nav.go(TvRoute.Wrapped(it)) } })
+            TvSettingsScreen(
+                state, vm, appVersion, onLeave = nav::back, onWrapped = { state.wrappedYears.firstOrNull()?.let { nav.go(TvRoute.Wrapped(it)) } },
+                onDownloads = { nav.go(TvRoute.Downloads) },
+            )
         }
         // The rail's places are the shell's: picking one leaves Settings for it.
-        TvRail(places, quiet = tvQuietPlaces(viewer.watchlist), current = null, onPlace = onPlace, onProfile = vm::switchProfile, onSettings = {}, settingsCurrent = true) // no-op: already on Settings
+        TvRail(places, quiet = tvQuietPlaces(viewer.watchlist, downloads), current = null, onPlace = onPlace, onProfile = vm::switchProfile, onSettings = {}, settingsCurrent = true) // no-op: already on Settings
         overlay.content?.invoke()
     }
 }

@@ -82,6 +82,7 @@ import io.github.arkmind.seedy.ui.components.boxShadow
 import io.github.arkmind.seedy.ui.icons.IconDef
 import io.github.arkmind.seedy.ui.icons.SIcon
 import io.github.arkmind.seedy.ui.icons.SettingsIcons
+import io.github.arkmind.seedy.ui.icons.WebIcons
 import io.github.arkmind.seedy.ui.theme.BaseText
 import io.github.arkmind.seedy.ui.theme.LocalAccent
 import io.github.arkmind.seedy.ui.theme.SText
@@ -95,6 +96,7 @@ enum class TvSection(val label: String, val icon: IconDef) {
     Profile("Profile and sign-in", SettingsIcons.User),
     Home("Home screen", SettingsIcons.Home),
     Playback("Playback", SettingsIcons.Play),
+    Downloads("Downloads", WebIcons.Download),
     Subtitles("Subtitles", SettingsIcons.Subtitles),
     Display("Display", SettingsIcons.Display),
     Remote("Remote", SettingsIcons.Remote),
@@ -120,6 +122,8 @@ fun TvSettingsScreen(
     moving: String? = null,
     /** Seedy Wrapped's row under the sections (when the profile has a Wrapped): opens the newest year. */
     onWrapped: (() -> Unit)? = null,
+    /** Settings · Downloads › Manage downloads. */
+    onDownloads: () -> Unit = {},
 ) {
     var section by remember { mutableStateOf(start) }
     var inPane by remember { mutableStateOf(false) }
@@ -180,6 +184,7 @@ fun TvSettingsScreen(
                         TvSection.Profile -> ProfileSection(state, actions, f)
                         TvSection.Home -> HomeSection(state, actions, f, moving) { hint = it }
                         TvSection.Playback -> PlaybackSection(state, actions, f)
+                        TvSection.Downloads -> io.github.arkmind.seedy.tv.offline.TvDownloadsSection(f, onDownloads)
                         TvSection.Subtitles -> SubtitlesSection(state, actions, f)
                         TvSection.Display -> DisplaySection(state, actions, f)
                         TvSection.Remote -> RemoteSection(state, actions, f)
@@ -204,6 +209,7 @@ private fun lede(s: TvSection, state: SettingsState): String = when (s) {
     TvSection.Profile -> t("Your picture, password, requests and privacy. These follow your profile to every device.")
     TvSection.Home -> t("Which rows you see and in what order. Follows your profile to every device.")
     TvSection.Playback -> t("Quality, sound, what happens between episodes, and skipping. Quality is set per device.")
+    TvSection.Downloads -> t("What Seedy keeps on this TV for when there's no connection, and how much room it takes.")
     TvSection.Subtitles -> t("When subtitles turn on by themselves, and how they look on this TV.")
     TvSection.Display -> t("Language, colour and what shows while you browse.")
     TvSection.Remote -> t("What the remote’s buttons do while a video plays. These stay on this TV.")

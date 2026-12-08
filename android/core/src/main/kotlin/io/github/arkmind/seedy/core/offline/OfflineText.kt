@@ -68,4 +68,29 @@ object OfflineText {
         days == 30 -> t("After a month")
         else -> tn(days, "After {n} day", "After {n} days")
     }
+
+    /** "The Pass marked watched, your place in The Quiet Engine and 1 watchlist change. Downloads picked up again." */
+    fun backOnline(s: OfflineSync.Summary, downloading: Boolean): String {
+        val parts = buildList {
+            when (s.watched.size) {
+                0 -> Unit
+                1 -> add(t("{title} marked watched", "title" to s.watched.first()))
+                else -> add(tn(s.watched.size, "{n} title marked watched", "{n} titles marked watched"))
+            }
+            when (s.places.size) {
+                0 -> Unit
+                1 -> add(t("your place in {title}", "title" to s.places.first()))
+                else -> add(tn(s.places.size, "your place in {n} title", "your place in {n} titles"))
+            }
+            if (s.watchlist > 0) add(tn(s.watchlist, "{n} watchlist change", "{n} watchlist changes"))
+            if (s.favorites > 0) add(tn(s.favorites, "{n} favorite change", "{n} favorite changes"))
+        }
+        val list = when (parts.size) {
+            0 -> ""
+            1 -> parts[0]
+            else -> parts.dropLast(1).joinToString(", ") + " " + t("and") + " " + parts.last()
+        }.replaceFirstChar { it.uppercase() }
+        val tail = if (downloading) t("Downloads picked up again.") else ""
+        return listOf(if (list.isEmpty()) "" else "$list.", tail).filter { it.isNotEmpty() }.joinToString(" ")
+    }
 }

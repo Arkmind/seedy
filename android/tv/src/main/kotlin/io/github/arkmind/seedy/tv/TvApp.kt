@@ -13,10 +13,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -26,6 +28,10 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import io.github.arkmind.seedy.core.SeedyCore
+import io.github.arkmind.seedy.core.offline.OfflineSync
+import io.github.arkmind.seedy.player.offline.OfflineWatch
+import io.github.arkmind.seedy.tv.offline.TvBackOnlineNote
+import io.github.arkmind.seedy.tv.offline.TvDownloadsPlace
 import io.github.arkmind.seedy.core.data.SavedServer
 import io.github.arkmind.seedy.core.feature.AddServerViewModel
 import io.github.arkmind.seedy.core.feature.HomeViewModel
@@ -56,6 +62,7 @@ import io.github.arkmind.seedy.ui.theme.LocalSession
 import io.github.arkmind.seedy.ui.theme.SessionTheme
 import org.jellyfin.sdk.model.api.CollectionType
 import io.github.arkmind.seedy.tv.home.TvHomeScreen
+import io.github.arkmind.seedy.tv.parts.bp
 import io.github.arkmind.seedy.tv.parts.bsp
 import io.github.arkmind.seedy.tv.shell.RailInset
 import io.github.arkmind.seedy.tv.shell.TvPlace
@@ -111,7 +118,7 @@ fun TvApp(core: SeedyCore, appVersion: String = "") {
             is SessionState.SignedOut -> SignInFlow(core, s.server, quickConnectNext, finderQuickConnect) { quickConnectNext = false }
             is SessionState.Unreachable -> Unreachable(core, s.server, finderQuickConnect)
             is SessionState.SignedIn -> SignedIn(core, s.session, appVersion)
-            is SessionState.Offline -> Unreachable(core, s.session.server, finderQuickConnect)
+            is SessionState.Offline -> io.github.arkmind.seedy.tv.offline.TvOfflineApp(core, s.session)
         }
     }
 }
@@ -209,9 +216,12 @@ private fun Unreachable(core: SeedyCore, server: SavedServer, onFinderQuickConne
             welcomed.await()
         })
     }
+    val saved by produceState(0, server) { value = core.sessions.offlineCount(server) }
+    val scope = rememberCoroutineScope()
     TvUnreachableScreen(
         server, retryIn = if (retry.running) null else retry.left, onRetry = retry::now, onChooseServer = { choosing = true },
         answered = answered, onWelcomed = { welcomed.complete(Unit) },
+        downloads = saved, onDownloads = { scope.launch { core.sessions.watchOffline(server) } },
     )
 }
 
@@ -220,10 +230,12 @@ private data object PlacesKey
 @Composable
 private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) {
     val scope = rememberCoroutineScope()
-    val images = remember(session) { Images(session.api) }
+    // Pictures saved with downloads are drawn from the TV.
+    val images = remember(session) { Images(session.api, core.offline::art) }
     val viewer = rememberViewer(session, images)
     val places = tvPlaces(viewer.watchlist, viewer.requests)
-    val quiet = tvQuietPlaces(viewer.watchlist)
+    val saved by core.offline.entries.collectAsStateWithLifecycle()
+    val quiet = tvQuietPlaces(viewer.watchlist, downloads = saved[OfflineSync.keyOf(session)].orEmpty().isNotEmpty())
     var place by rememberSaveable { mutableStateOf(TvPlace.Home) }
     val stack = remember(session) { mutableStateListOf<Any>(PlacesKey) }
     val nav = remember(stack) { TvNav(stack) }
@@ -268,7 +280,10 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
             nav.go(TvRoute.Player(l.itemId))
         }
     }
-    CompositionLocalProvider(LocalViewer provides viewer, LocalSession provides session, LocalCore provides core, LocalTvNav provides nav, LocalTvScreen provides screen) {
+    // Downloads pick up, Smart Download runs, and a lost connection opens what's saved (not during a video).
+    val inPlayer by rememberUpdatedState(stack.lastOrNull() is TvRoute.Player)
+    LaunchedEffect(session) { OfflineWatch.run(context, core, session) { inPlayer } }
+        CompositionLocalProvider(LocalViewer provides viewer, LocalSession provides session, LocalCore provides core, LocalTvNav provides nav, LocalTvScreen provides screen) {
         Box(Modifier.fillMaxSize()) {
             NavDisplay(
                 backStack = stack,
@@ -298,6 +313,7 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
                                     TvPlace.Watchlist -> TvWatchlistPlace()
                                     TvPlace.Favorites -> TvFavoritesPlace()
                                     TvPlace.Requests -> TvRequestsPlace(onSearch = { place = TvPlace.Search })
+                                    TvPlace.Downloads -> TvDownloadsPlace(session, onOpen = nav::open, onSettings = { nav.go(TvRoute.Settings) })
                                 }
                             }
                             TvRail(
@@ -317,6 +333,15 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
                     entry<TvRoute.Settings> { TvSettingsRoute(appVersion, onPlace = { place = it; nav.back() }) }
                     entry<TvRoute.SeerrTitle> { TvSeerrTitleRoute(it.mediaType, it.tmdbId) }
                     entry<TvRoute.Wrapped> { io.github.arkmind.seedy.tv.wrapped.TvWrappedRoute(it.year) }
+                    entry<TvRoute.Downloads> {
+                        val overlay = remember { OverlayHost() }
+                        Box(Modifier.fillMaxSize()) {
+                            CompositionLocalProvider(LocalOverlayHost provides overlay) {
+                                TvDownloadsPlace(session, onOpen = nav::open, onSettings = { nav.go(TvRoute.Settings) }, start = 96.bp)
+                            }
+                            overlay.content?.invoke()
+                        }
+                    }
                 },
             )
             // Board "Android TV · Update ready": a newer Seedy, offered over the places (never over a page, nor on a return
@@ -324,6 +349,8 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
             val card by WatchNextLinks.pending.collectAsState()
             val allowed = rememberUpdateAllowed(atTop = stack.size == 1, inPlayer = stack.lastOrNull() is TvRoute.Player)
             TvUpdatePrompt(visible = allowed && card == null, brand = session.server.seedy?.name ?: "Seedy")
+            // Back from offline: what the server got from this TV.
+            TvBackOnlineNote(Modifier.align(Alignment.BottomCenter).padding(bottom = 56.bp))
         }
     }
 }
