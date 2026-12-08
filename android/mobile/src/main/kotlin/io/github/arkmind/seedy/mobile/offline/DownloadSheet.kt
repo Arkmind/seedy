@@ -169,8 +169,8 @@ fun DownloadSheet(choice: DownloadChoice, onDownload: (List<BaseItemDto>, Downlo
                 for (q in DownloadQuality.entries) {
                     val on = q == quality
                     val sub = when (q) {
-                        DownloadQuality.Saver -> t("720p · fine on a phone")
-                        DownloadQuality.High -> t("1080p · good on a tablet")
+                        DownloadQuality.Saver -> t("{res} · fine on a phone", "res" to OfflineDownloads.keptResolution(full.firstOrNull(), q))
+                        DownloadQuality.High -> t("{res} · good on a tablet", "res" to OfflineDownloads.keptResolution(full.firstOrNull(), q))
                         DownloadQuality.Original -> picture?.let { t("{picture} · as on the server", "picture" to it) } ?: t("As on the server")
                     }
                     Row(

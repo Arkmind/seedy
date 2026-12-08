@@ -105,6 +105,21 @@ object OfflineDownloads {
     }
 
     /** "4K HDR", "1080p", "720p": the file's picture, for the sheet's Original line. */
+    /** The picture [q] keeps of [item]: its cap, or the source's own height when that's lower ("720p"). */
+    fun keptResolution(item: BaseItemDto?, q: DownloadQuality): String {
+        val cap = if (q == DownloadQuality.Saver) 720 else 1080
+        val v = item?.mediaSources?.firstOrNull()?.mediaStreams?.firstOrNull { it.type == MediaStreamType.VIDEO }
+        val w = v?.width ?: 0
+        val h = v?.height ?: 0
+        val source = when {
+            w >= 1800 || h >= 1000 -> 1080
+            w >= 1200 || h >= 700 -> 720
+            h > 0 -> h
+            else -> cap
+        }
+        return "${minOf(source, cap)}p"
+    }
+
     fun pictureLabel(item: BaseItemDto?): String? {
         val v = item?.mediaSources?.firstOrNull()?.mediaStreams?.firstOrNull { it.type == MediaStreamType.VIDEO } ?: return null
         val w = v.width ?: 0
