@@ -17,6 +17,9 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.offline.Download
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
@@ -27,6 +30,12 @@ import io.github.arkmind.seedy.core.data.DeviceSettings
 import io.github.arkmind.seedy.core.format.Images
 import io.github.arkmind.seedy.core.format.TICKS_PER_SECOND
 import io.github.arkmind.seedy.core.format.episodeTag
+import io.github.arkmind.seedy.core.notify.CoreOwner
+import io.github.arkmind.seedy.core.offline.OfflineEntry
+import io.github.arkmind.seedy.core.offline.OfflineLibrary
+import io.github.arkmind.seedy.core.offline.OfflineSync
+import io.github.arkmind.seedy.player.offline.OfflineEngine
+import io.github.arkmind.seedy.player.offline.SmartDownload
 import io.github.arkmind.seedy.core.settings.ResolvedStyle
 import io.github.arkmind.seedy.core.settings.StillWatchingRules
 import io.github.arkmind.seedy.core.settings.SystemCaptions
@@ -58,6 +67,7 @@ import org.jellyfin.sdk.model.api.MediaSegmentType
 import org.jellyfin.sdk.model.api.MediaStream
 import org.jellyfin.sdk.model.api.MediaType
 import org.jellyfin.sdk.model.api.PlayMethod
+import java.io.File
 import java.util.UUID
 
 /** Everything the player screens draw. Stream indexes are Jellyfin's; subtitle -1 is off. */
@@ -199,6 +209,11 @@ class PlayerController(private val context: Context, private val session: UserSe
 
     private var item: BaseItemDto? = null
     private var stream: ActiveStream? = null
+    /** Settings · Downloads: titles saved on the device play from it; offline, only they play. */
+    private val offline = (context.applicationContext as CoreOwner).core.offline
+    private val offlineKey = OfflineSync.keyOf(session)
+    /** The saved copy of what plays, when it plays from the device (null: the server's stream). */
+    private var saved: OfflineEntry? = null
     private var text: TextSubtitles? = null
     private var started = false
     private var skipped = mutableSetOf<UUID>()
@@ -318,11 +333,13 @@ class PlayerController(private val context: Context, private val session: UserSe
      */
     fun open(id: UUID, startTicks: Long? = null, maxBitrate: Int? = null) {
         scope.launch {
+            if (session.offline) placed = true
             if (!placed) {
                 autoBitrate = maxBitrate ?: Network.autoBitrate(device, Network.place(context, session), session.user.policy?.remoteClientBitrateLimit ?: 0)
                 placed = true
             }
-            val loaded = runCatching {
+            offline.load()
+            val fetched = if (session.offline) null else runCatching {
                 withIo {
                     session.api.libraryApi.getItems(
                         userId = session.userId, ids = listOf(id),
@@ -330,7 +347,9 @@ class PlayerController(private val context: Context, private val session: UserSe
                     ).content.items.firstOrNull()
                 }
             }.getOrNull()
-            if (loaded == null) return@launch _state.update { it.copy(loading = false, problem = "network") }
+            // Without the server (offline, or it just went): the saved title, where it was left on this device.
+            val loaded = fetched ?: offline.entry(offlineKey, id)?.takeIf { it.done }?.let(::localItem)
+            if (loaded == null) return@launch _state.update { it.copy(loading = false, problem = if (session.offline) "offline" else "network") }
             start(loaded, startTicks)
             if (loaded.type == BaseItemKind.TV_CHANNEL) followProgram(loaded.id)
         }
@@ -353,7 +372,8 @@ class PlayerController(private val context: Context, private val session: UserSe
         finishOnRelease = false
         _state.update { s -> PlayerState(item = it, quality = s.quality, speed = s.speed, subtitleOffsetMs = s.subtitleOffsetMs) }
         val resumeTicks = startTicks ?: if (it.userData?.played == true) 0L else it.userData?.playbackPositionTicks ?: 0L
-        val source = it.mediaSources?.firstOrNull()
+        saved = offline.entry(offlineKey, it.id)?.takeIf { e -> e.done }
+        val source = saved?.source ?: it.mediaSources?.firstOrNull()
         val (audio, subtitle) = keptPicks(it, source)
         val opts = StreamOptions(
             mediaSourceId = source?.id,
@@ -374,7 +394,12 @@ class PlayerController(private val context: Context, private val session: UserSe
     private suspend fun openStream(opts: StreamOptions, keepPaused: Boolean = false, quiet: Boolean = false): Boolean {
         val it = item ?: return false
         val old = stream
-        val s = try {
+        val local = saved?.let { e -> localStream(it, e, opts) }
+        if (local == null && session.offline) {
+            if (!quiet) _state.update { st -> st.copy(loading = false, problem = "offline") }
+            return false
+        }
+        val s = local?.first ?: try {
             streams.request(it, opts)
         } catch (e: PlaybackProblem) {
             if (!quiet) _state.update { st -> st.copy(loading = false, problem = e.code) }
@@ -387,7 +412,7 @@ class PlayerController(private val context: Context, private val session: UserSe
         val media = MediaItem.Builder().setUri(s.url).setMediaMetadata(metadata(it))
             .apply { if (s.isHls) setMimeType(MimeTypes.APPLICATION_M3U8) }.build()
         val wasPlaying = exo.playWhenReady
-        exo.setMediaItem(media, opts.startTicks / 10_000)
+        if (local != null) exo.setMediaSource(local.second, opts.startTicks / 10_000) else exo.setMediaItem(media, opts.startTicks / 10_000)
         exo.prepare()
         exo.playWhenReady = if (keepPaused) wasPlaying else true
         if (old != null && old.playSessionId != s.playSessionId) scope.launch { streams.stopEncoding(old); streams.closeLive(old) }
@@ -401,6 +426,39 @@ class PlayerController(private val context: Context, private val session: UserSe
         applyFileTracks()
         return true
     }
+
+    /**
+     * The saved copy of [it] as the player opens it, with the tracks it holds: a file kept as it is has them all (text
+     * subtitles from their saved copies); a conversion has one sound track and the text subtitles saved with it. Null
+     * when the download isn't there after all.
+     */
+    private fun localStream(it: BaseItemDto, entry: OfflineEntry, opts: StreamOptions): Pair<ActiveStream, MediaSource>? {
+        val engine = OfflineEngine.get(context)
+        val download = runCatching { engine.download(entry.downloadId) }.getOrNull()?.takeIf { d -> d.state == Download.STATE_COMPLETED } ?: return null
+        val file = entry.source ?: it.mediaSources?.firstOrNull() ?: return null
+        val texts = entry.subtitles.map { sub -> sub.index }.toSet()
+        val kept = file.mediaStreams.orEmpty().filter { st ->
+            when (st.type) {
+                org.jellyfin.sdk.model.api.MediaStreamType.AUDIO -> !entry.hls || st.index == entry.audioIndex
+                org.jellyfin.sdk.model.api.MediaStreamType.SUBTITLE -> if (st.isTextSubtitleStream) st.index in texts else !entry.hls && st.isExternal != true
+                else -> true
+            }
+        }
+        val source = file.copy(mediaStreams = kept)
+        val audio = if (entry.hls) kept.firstOrNull { st -> st.type == org.jellyfin.sdk.model.api.MediaStreamType.AUDIO }?.index ?: entry.audioIndex
+        else opts.audioIndex ?: source.defaultAudioStreamIndex
+        val subtitle = opts.subtitleIndex.takeIf { i -> i < 0 || kept.any { st -> st.index == i && st.type == org.jellyfin.sdk.model.api.MediaStreamType.SUBTITLE } } ?: -1
+        val media = download.request.toMediaItem().buildUpon().setMediaMetadata(metadata(it)).build()
+        val stream = ActiveStream(
+            playSessionId = null, source = source, method = PlayMethod.DIRECT_PLAY, url = media.localConfiguration?.uri?.toString().orEmpty(),
+            isHls = entry.hls, audioIndex = audio, subtitleIndex = subtitle, burnIn = false,
+            options = opts.copy(audioIndex = audio, subtitleIndex = subtitle), local = true,
+        )
+        return stream to DefaultMediaSourceFactory(engine.playback).createMediaSource(media)
+    }
+
+    /** A saved title as the server last described it, with where it was left on this device. */
+    private fun localItem(entry: OfflineEntry): BaseItemDto = OfflineLibrary.withProgress(entry.item, offline.progressOf(offlineKey, entry.id))
 
     /** Picks the chosen audio and picture-subtitle tracks inside the file (when it plays as it is). */
     private fun applyFileTracks() {
@@ -432,8 +490,9 @@ class PlayerController(private val context: Context, private val session: UserSe
         val it = item ?: return
         val sub = s.subtitleStreams.firstOrNull { st -> st.index == index } ?: return
         if (!sub.isTextSubtitleStream || s.burnIn) return
+        val savedFile = saved?.takeIf { s.local }?.let { e -> e.subtitles.firstOrNull { f -> f.index == sub.index }?.let { f -> offline.file(offlineKey, e, f.file) } }
         scope.launch {
-            text = runCatching { TextSubtitles.load(streams.subtitleUrl(it, s.source, sub)) }.getOrNull()
+            text = runCatching { if (s.local) savedFile?.let { f -> TextSubtitles.load(f) } else TextSubtitles.load(streams.subtitleUrl(it, s.source, sub)) }.getOrNull()
         }
     }
 
@@ -471,6 +530,13 @@ class PlayerController(private val context: Context, private val session: UserSe
         val sub = s.subtitleStreams.firstOrNull { it.index == index }
         _state.update { it.copy(subtitleIndex = index) }
         when {
+            // A saved copy: what it holds, nothing to ask the server for.
+            s.local -> {
+                stream = s.copy(subtitleIndex = index)
+                loadText(index)
+                applyFileTracks()
+                report()
+            }
             // A subtitle the server has to burn in (a picture one while converting, or as the settings ask): convert.
             sub != null && needsBurn(sub, s.method) ->
                 reopen(s.options.copy(subtitleIndex = index, forceTranscode = true))
@@ -493,7 +559,7 @@ class PlayerController(private val context: Context, private val session: UserSe
     }
 
     fun setQuality(q: Quality) {
-        val s = stream ?: return
+        val s = stream?.takeIf { !it.local } ?: return
         _state.update { it.copy(quality = q) }
         reopen(s.options.copy(maxBitrate = bitrate(q)))
     }
@@ -601,6 +667,12 @@ class PlayerController(private val context: Context, private val session: UserSe
 
     private fun onError(error: PlaybackException) {
         val s = stream
+        // The saved copy doesn't play here: the server's stream instead, while there's a connection.
+        if (s?.local == true) {
+            saved = null
+            if (!session.offline) return reopen(s.options)
+            return _state.update { it.copy(problem = "media", loading = false, reconnecting = false) }
+        }
         // The connection dropped once it was playing: open it again where it stood, waiting a little longer each time.
         val status = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
         if (s != null && started && Connection.lost(error.errorCode, status) && reconnect()) return
@@ -649,6 +721,8 @@ class PlayerController(private val context: Context, private val session: UserSe
         scope.launch {
             reportNow { streams.reportStopped(it.copy(positionTicks = _state.value.durationMs * 10_000)) }
             started = false
+            // An episode ends: Smart Download looks at what's next a minute later.
+            if (!session.offline && device.smartDownload && _state.value.item?.type == BaseItemKind.EPISODE) SmartDownload.soon(context)
             val next = _state.value.next
             when {
                 next != null && prefs?.autoPlayNext != false -> autoPlay(next)
@@ -768,6 +842,7 @@ class PlayerController(private val context: Context, private val session: UserSe
     }
 
     private suspend fun loadSegments(it: BaseItemDto) {
+        if (session.offline) return _state.update { s -> s.copy(segments = offline.entry(offlineKey, it.id)?.segments.orEmpty()) }
         val segments = runCatching {
             withIo { session.api.mediaSegmentApi.getItemSegments(it.id).content.items }
         }.getOrDefault(emptyList())
@@ -775,7 +850,7 @@ class PlayerController(private val context: Context, private val session: UserSe
     }
 
     private suspend fun loadBars(it: BaseItemDto) {
-        if (it.type == BaseItemKind.TV_CHANNEL || it.mediaType == MediaType.AUDIO) return
+        if (it.type == BaseItemKind.TV_CHANNEL || it.mediaType == MediaType.AUDIO || session.offline) return
         val bars = runCatching { withIo { trickplayBars(session.api, session.userId, it) } }.getOrNull()?.takeIf { it.any } ?: return
         if (item?.id == it.id) _state.update { s -> s.copy(bars = bars) }
     }
@@ -783,6 +858,7 @@ class PlayerController(private val context: Context, private val session: UserSe
     private suspend fun loadEpisodes(it: BaseItemDto) {
         if (it.type != BaseItemKind.EPISODE) return
         val seriesId = it.seriesId ?: return
+        if (session.offline) return savedEpisodes(it, seriesId)
         runCatching {
             val all = withIo {
                 session.api.showApi.getEpisodes(
@@ -802,9 +878,24 @@ class PlayerController(private val context: Context, private val session: UserSe
         }
     }
 
+    /** Offline: the show's saved episodes, its seasons that have some, and the saved one after [it]. */
+    private fun savedEpisodes(it: BaseItemDto, seriesId: UUID) {
+        val all = offline.list(offlineKey)
+        val eps = all.filter { e -> e.done && e.isEpisode && e.item.seriesId == seriesId }.sortedWith(OfflineLibrary.EpisodeOrder)
+        val seasons = offline.show(offlineKey, seriesId.toString())?.seasons?.filter { s -> eps.any { e -> e.item.seasonId == s.id } }
+            ?: eps.mapNotNull { e -> e.season }.distinctBy { s -> s.id }
+        _state.update { s ->
+            s.copy(
+                next = OfflineLibrary.nextEpisode(all, it)?.let(::localItem),
+                seasons = seasons,
+                episodes = eps.filter { e -> e.item.seasonId == it.seasonId }.map(::localItem),
+            )
+        }
+    }
+
     /** A movie's similar titles for its end (not for trailers before it, nor with the suggestions turned off). */
     private suspend fun loadPicks(it: BaseItemDto) {
-        if (it.type != BaseItemKind.MOVIE || !moviePicksOn) return
+        if (it.type != BaseItemKind.MOVIE || !moviePicksOn || session.offline) return
         val similar = runCatching {
             withIo {
                 session.api.libraryApi.getSimilarItems(
@@ -830,6 +921,10 @@ class PlayerController(private val context: Context, private val session: UserSe
     /** The episodes of another season, for the Episodes panel's season switcher. */
     suspend fun season(seasonId: UUID): List<BaseItemDto> {
         val seriesId = item?.seriesId ?: return emptyList()
+        if (session.offline) {
+            return offline.list(offlineKey).filter { e -> e.done && e.item.seriesId == seriesId && e.item.seasonId == seasonId }
+                .sortedWith(OfflineLibrary.EpisodeOrder).map(::localItem)
+        }
         return runCatching {
             withIo {
                 session.api.showApi.getEpisodes(
@@ -847,7 +942,22 @@ class PlayerController(private val context: Context, private val session: UserSe
     private suspend fun reportNow(send: suspend (Streams.Report) -> Unit) {
         val it = item ?: return
         val s = stream ?: return
-        send(Streams.Report(it, s, exo.currentPosition * 10_000, !exo.playWhenReady, exo.playbackParameters.speed, _state.value.subtitleIndex))
+        val r = Streams.Report(it, s, exo.currentPosition * 10_000, !exo.playWhenReady, exo.playbackParameters.speed, _state.value.subtitleIndex)
+        keepPlace(r, _state.value.durationMs, _state.value.segments)
+        if (!session.offline) send(r)
+    }
+
+    /**
+     * A saved title keeps its place on this device too (the offline pages and Continue watching read it); offline,
+     * the server gets it once it's back. Watched from its credits (or its last tenth) on.
+     */
+    private suspend fun keepPlace(r: Streams.Report, durationMs: Long, segments: List<MediaSegmentDto>) {
+        if (offline.entry(offlineKey, r.item.id)?.done != true) return
+        val dur = durationMs.takeIf { it > 0 } ?: ((r.item.runTimeTicks ?: 0L) / 10_000)
+        val at = r.positionTicks / 10_000
+        val credits = segments.firstOrNull { it.type == MediaSegmentType.OUTRO && it.startTicks / 10_000 >= dur / 2 }?.let { it.startTicks / 10_000 - 2_000 }
+        val played = dur > 0 && (at >= dur * 9 / 10 || (credits != null && at >= credits))
+        offline.saveProgress(offlineKey, r.item.id, if (played) 0 else r.positionTicks, played, synced = !session.offline)
     }
 
     /** [finished]: report the stop at the end, so the server marks the video watched. */
@@ -862,12 +972,12 @@ class PlayerController(private val context: Context, private val session: UserSe
 
     /** What the system's media controls show: the title, its show and episode, and its picture. */
     private fun metadata(it: BaseItemDto): MediaMetadata {
-        val images = Images(session.api)
+        val images = Images(session.api, offline::art)
         val art = if (it.type == BaseItemKind.TV_CHANNEL) images.primary(it, 512) else images.landscape(it, 960)
         return MediaMetadata.Builder()
             .setTitle(it.name)
             .setArtist(if (it.type == BaseItemKind.EPISODE) listOfNotNull(it.seriesName, it.episodeTag.ifEmpty { null }).joinToString(" · ") else null)
-            .setArtworkUri(art?.let(Uri::parse))
+            .setArtworkUri(art?.let { a -> if (a.startsWith("/")) Uri.fromFile(File(a)) else Uri.parse(a) })
             .build()
     }
 
@@ -886,7 +996,10 @@ class PlayerController(private val context: Context, private val session: UserSe
             // The screen is gone: send the last reports on their own.
             CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
                 withContext(NonCancellable) {
-                    if (started) streams.reportStopped(Streams.Report(it, s, pos * 10_000, paused, speed, _state.value.subtitleIndex))
+                    val r = Streams.Report(it, s, pos * 10_000, paused, speed, _state.value.subtitleIndex)
+                    keepPlace(r, _state.value.durationMs, _state.value.segments)
+                    if (session.offline) return@withContext
+                    if (started) streams.reportStopped(r)
                     streams.stopEncoding(s)
                     streams.closeLive(s)
                 }
@@ -895,10 +1008,11 @@ class PlayerController(private val context: Context, private val session: UserSe
     }
 
     private fun label(s: ActiveStream): String {
-        val method = when (s.method) {
-            PlayMethod.DIRECT_PLAY -> "Direct play"
-            PlayMethod.DIRECT_STREAM -> "Direct stream"
-            PlayMethod.TRANSCODE -> "Transcoding"
+        val method = when {
+            s.local -> "Downloaded"
+            s.method == PlayMethod.DIRECT_PLAY -> "Direct play"
+            s.method == PlayMethod.DIRECT_STREAM -> "Direct stream"
+            else -> "Transcoding"
         }
         val v = s.videoStream
         val res = v?.width?.let { w ->

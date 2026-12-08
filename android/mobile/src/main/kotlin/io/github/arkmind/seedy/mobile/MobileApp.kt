@@ -36,6 +36,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import io.github.arkmind.seedy.core.SeedyCore
+import io.github.arkmind.seedy.core.offline.OfflineSync
 import io.github.arkmind.seedy.core.browse.Browse
 import io.github.arkmind.seedy.core.data.SavedServer
 import io.github.arkmind.seedy.core.feature.AddServerViewModel
@@ -279,7 +280,9 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
             nav.showRemote()
             true
         } else {
-            val ask = r.maxBitrate == null && core.device.current.askMobileData && Network.onMobileData(context)
+            // A downloaded title plays from the phone: no data to ask about.
+            val saved = core.offline.entry(OfflineSync.keyOf(session), r.id)?.done == true
+            val ask = r.maxBitrate == null && !saved && core.device.current.askMobileData && Network.onMobileData(context)
             if (ask) asking = r
             ask
         }
