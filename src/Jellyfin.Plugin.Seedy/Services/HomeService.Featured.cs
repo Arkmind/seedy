@@ -71,6 +71,7 @@ public sealed partial class HomeService
                 Item = dtos[i],
                 Reason = picked[i].Reason,
                 Because = picked[i].Because,
+                BecauseId = picked[i].BecauseId,
                 Play = play is null ? null : (play.Id == picked[i].Item.Id ? dtos[i] : _dto.GetBaseItemDto(play, options, user))
             });
         }
@@ -165,6 +166,7 @@ public sealed partial class HomeService
                 {
                     cand.Similar = score;
                     cand.Seed = seeds[i].Name;
+                    cand.SeedId = seeds[i].Id;
                 }
             }
         }
@@ -368,7 +370,7 @@ public sealed partial class HomeService
         return why switch
         {
             _ when weight <= 0 => new HeroPick(cand.Item, "From your library", null),
-            "similar" => new HeroPick(cand.Item, "Recommended for you", cand.Seed),
+            "similar" => new HeroPick(cand.Item, "Recommended for you", cand.Seed, cand.SeedId),
             "popular" => new HeroPick(cand.Item, "Popular here", null),
             "fresh" when cand.NewEpisodes => new HeroPick(cand.Item, cand.NewSeason ? "New season" : "New episodes", null),
             "fresh" => new HeroPick(cand.Item, "Just added", null),
@@ -440,7 +442,7 @@ public sealed partial class HomeService
         }).FirstOrDefault();
     }
 
-    private sealed record HeroPick(BaseItem Item, string Reason, string? Because);
+    private sealed record HeroPick(BaseItem Item, string Reason, string? Because, Guid? BecauseId = null);
 
     /// <summary>A title the hero might show, and what speaks for it (each in [0, 1]).</summary>
     private sealed class HeroCandidate(BaseItem item)
@@ -452,6 +454,9 @@ public sealed partial class HomeService
 
         /// <summary>Gets or sets the recent watch it's most like.</summary>
         public string? Seed { get; set; }
+
+        /// <summary>Gets or sets that recent watch's id.</summary>
+        public Guid? SeedId { get; set; }
 
         public double Genre { get; set; }
 

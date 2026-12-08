@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
+using Jellyfin.Plugin.Seedy.Services;
 using MediaBrowser.Model.Dto;
 
 namespace Jellyfin.Plugin.Seedy.Api;
@@ -204,7 +205,7 @@ public sealed class MeDto
     [JsonPropertyName("watchlist")] public bool Watchlist { get; } = true;
 }
 
-public sealed class HomeRowDto
+public sealed class HomeRowDto : IHasTitleNames
 {
     [JsonPropertyName("id")] public string Id { get; set; } = string.Empty;
     [JsonPropertyName("kind")] public string Kind { get; set; } = string.Empty;
@@ -216,6 +217,14 @@ public sealed class HomeRowDto
     [JsonPropertyName("libraryName")] public string? LibraryName { get; set; }
     [JsonPropertyName("collectionType")] public string? CollectionType { get; set; }
     [JsonPropertyName("collectionId")] public string? CollectionId { get; set; }
+
+    public void UseNames(Func<Guid, string?> nameOf)
+    {
+        if (Guid.TryParse(SeedId, out var id) && nameOf(id) is { } name)
+        {
+            SeedName = name;
+        }
+    }
 }
 
 public sealed class HomeDto
@@ -223,13 +232,23 @@ public sealed class HomeDto
     [JsonPropertyName("rows")] public List<HomeRowDto> Rows { get; set; } = [];
 }
 
-public sealed class FeaturedEntryDto
+public sealed class FeaturedEntryDto : IHasTitleNames
 {
     [JsonPropertyName("item")] public BaseItemDto Item { get; set; } = null!;
     [JsonPropertyName("reason")] public string Reason { get; set; } = string.Empty;
     /// <summary>Gets or sets the recent watch a recommendation is like ("Because you watched …"); the reason stays for older apps.</summary>
     [JsonPropertyName("because")] public string? Because { get; set; }
+    /// <summary>Gets or sets the id of that recent watch, to name it in the app's language.</summary>
+    [JsonIgnore] public Guid? BecauseId { get; set; }
     [JsonPropertyName("play")] public BaseItemDto? Play { get; set; }
+
+    public void UseNames(Func<Guid, string?> nameOf)
+    {
+        if (Because is not null && BecauseId is { } id && nameOf(id) is { } name)
+        {
+            Because = name;
+        }
+    }
 }
 
 public sealed class Top10EntryDto
@@ -315,7 +334,7 @@ public sealed class WatchlistAddedDto
     [JsonPropertyName("key")] public string Key { get; set; } = string.Empty;
 }
 
-public sealed class HistoryEntryDto
+public sealed class HistoryEntryDto : IHasTitleNames
 {
     [JsonPropertyName("id")] public string Id { get; set; } = string.Empty;
     [JsonPropertyName("itemId")] public string ItemId { get; set; } = string.Empty;
@@ -332,6 +351,19 @@ public sealed class HistoryEntryDto
     [JsonPropertyName("deviceName")] public string? DeviceName { get; set; }
     [JsonPropertyName("client")] public string? Client { get; set; }
     [JsonPropertyName("hidden")] public bool Hidden { get; set; }
+
+    public void UseNames(Func<Guid, string?> nameOf)
+    {
+        if (Guid.TryParse(TitleId, out var title) && nameOf(title) is { } titleName)
+        {
+            TitleName = titleName;
+        }
+
+        if (Guid.TryParse(ItemId, out var item) && nameOf(item) is { } itemName)
+        {
+            ItemName = itemName;
+        }
+    }
 }
 
 public sealed class HistoryDto

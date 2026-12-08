@@ -1,5 +1,6 @@
 import type { AuthResult, User } from './types';
 import { removeLocal, safeLocal, saveLocal } from '../lib/store';
+import { getLang } from '../lib/i18n';
 
 /* The release this build is (build.sh's VERSION), sent to Jellyfin as the client's version. */
 declare const __SEEDY_VERSION__: string;
@@ -181,9 +182,13 @@ export async function request<T>(
     query?: Query; body?: unknown; token?: string | null; raw?: boolean; signal?: AbortSignal; form?: FormData;
     /* A body sent as it is, with its own content type (image uploads). */
     data?: { type: string; body: BodyInit };
+    /* The library's own text, not titles in the profile's language (the metadata editor saves what it loads). */
+    original?: boolean;
   } = {}
 ): Promise<T> {
   const headers: Record<string, string> = { Authorization: authHeader(opts.token), Accept: 'application/json' };
+  // Seedy shows titles (names, descriptions) in this language when it has them; see TitleLanguages on the server.
+  if (!opts.original) headers['X-Seedy-Language'] = getLang();
   let body: BodyInit | undefined;
   if (opts.form) body = opts.form;
   else if (opts.data) {

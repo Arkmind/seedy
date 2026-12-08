@@ -9,15 +9,21 @@ import io.github.arkmind.seedy.core.data.DevicePrefs
 import io.github.arkmind.seedy.core.server.Servers
 import io.github.arkmind.seedy.core.session.Sessions
 import io.github.arkmind.seedy.core.session.SignIn
+import io.github.arkmind.seedy.core.session.TitleLanguage
+import okhttp3.OkHttpClient
+import org.jellyfin.sdk.api.okhttp.OkHttpFactory
 import org.jellyfin.sdk.createJellyfin
 import org.jellyfin.sdk.model.ClientInfo
 
 /** The app's long-lived parts, created once by the Application. */
 class SeedyCore(context: Context, appVersion: String) {
     val context: Context = context.applicationContext
+    private val http = OkHttpFactory(OkHttpClient.Builder().addInterceptor(TitleLanguage).build())
     val jellyfin = createJellyfin {
         this.context = context.applicationContext
         clientInfo = ClientInfo(name = clientName(context), version = appVersion)
+        apiClientFactory = http
+        socketConnectionFactory = http
     }
     val store = AppStore(context.applicationContext)
     /** Settings marked "This phone" / "This TV". */
