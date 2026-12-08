@@ -43,7 +43,7 @@ import io.github.arkmind.seedy.ui.theme.SeedyColors
  * as its content up to 150 px from the top. Back or a tap on the dimmed page closes it.
  */
 @Composable
-fun BottomSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Overlay {
+fun BottomSheet(onDismiss: () -> Unit, color: Color = SeedyColors.Panel, content: @Composable ColumnScope.() -> Unit) = Overlay {
     BackHandler(onBack = onDismiss)
     val shown = remember { MutableTransitionState(false).apply { targetState = true } }
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -51,7 +51,7 @@ fun BottomSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Un
         AnimatedVisibility(shown, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it / 3 } + fadeIn()) {
             val shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
             Column(
-                Modifier.fillMaxWidth().heightIn(max = maxHeight - 150.dp).shadow(40.dp, shape).clip(shape).background(SeedyColors.Panel).blockTaps(),
+                Modifier.fillMaxWidth().heightIn(max = maxHeight - 150.dp).shadow(40.dp, shape).clip(shape).background(color).blockTaps(),
             ) {
                 Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp, bottom = 6.dp).size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(SeedyColors.Stroke))
                 content()

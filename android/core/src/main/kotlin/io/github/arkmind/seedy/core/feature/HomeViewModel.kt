@@ -3,7 +3,9 @@ package io.github.arkmind.seedy.core.feature
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.arkmind.seedy.core.browse.Browse
+import io.github.arkmind.seedy.core.browse.ItemMarks
 import io.github.arkmind.seedy.core.browse.clearResume
+import io.github.arkmind.seedy.core.browse.marked
 import io.github.arkmind.seedy.core.home.Home
 import io.github.arkmind.seedy.core.requests.SeerrTitle
 import io.github.arkmind.seedy.core.seedy.FeaturedEntry
@@ -61,6 +63,16 @@ class HomeViewModel(private val session: UserSession) : ViewModel() {
 
     init {
         load()
+        // A title's menu set a mark: the cards follow; a saved watched mark moves Continue watching and Next up on.
+        viewModelScope.launch {
+            session.marks.changes.collect { c ->
+                _state.update { s -> s.copy(rows = s.rows.map { r -> r.items?.marked(c.item)?.takeIf { it !== r.items }?.let { r.copy(items = it) } ?: r }) }
+                if (c.saved && c.kind == ItemMarks.Kind.Played) {
+                    val libraries = _state.value.libraries
+                    for (r in _state.value.rows.filter { it.row.kind == "continue" || it.row.kind == "nextup" }) launch { fill(r.row, libraries) }
+                }
+            }
+        }
     }
 
     fun load() {

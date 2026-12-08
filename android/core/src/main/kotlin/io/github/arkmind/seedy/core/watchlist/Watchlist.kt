@@ -117,12 +117,22 @@ class Watchlist(private val api: WatchlistApi) {
         /** Only movies and shows go on a watchlist. */
         fun listable(item: BaseItemDto?): Boolean = item?.type == BaseItemKind.MOVIE || item?.type == BaseItemKind.SERIES
 
+        /** What a title's quick menu puts on the list: the movie or show itself, an episode's show; null for the rest. */
+        fun target(item: BaseItemDto): BaseItemDto? = when {
+            listable(item) -> item
+            item.type == BaseItemKind.EPISODE -> item.seriesId?.let { BaseItemDto(id = it, type = BaseItemKind.SERIES, name = item.seriesName) }
+            else -> null
+        }
+
         /** A Seerr title page's title, as the watchlist keeps it. */
         fun title(d: SeerrDetails) = SeerrItem(
             d.tmdbId, d.mediaType, d.title, d.year ?: parseDay(d.releaseDate)?.year?.toString(), posterPath = d.posterPath, jellyfinItemId = d.jellyfinItemId,
         )
 
         private fun titleKey(mediaType: String, tmdbId: Int) = (if (mediaType == "tv") "tv:" else "movie:") + tmdbId
+
+        /** A library title's key in [Keys.items]. */
+        fun key(id: UUID) = norm(id)
         private fun norm(id: UUID) = id.toString().replace("-", "")
         private fun norm(id: String) = id.replace("-", "").lowercase()
     }

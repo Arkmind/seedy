@@ -8,6 +8,7 @@ import io.github.arkmind.seedy.core.browse.ItemsQuery
 import io.github.arkmind.seedy.core.browse.LibraryTab
 import io.github.arkmind.seedy.core.browse.Sort
 import io.github.arkmind.seedy.core.browse.baseQuery
+import io.github.arkmind.seedy.core.browse.marked
 import io.github.arkmind.seedy.core.browse.playableTypesFor
 import io.github.arkmind.seedy.core.browse.sorted
 import io.github.arkmind.seedy.core.browse.tabsFor
@@ -86,6 +87,12 @@ class LibraryViewModel(session: UserSession, private val id: UUID) : ViewModel()
             }
             _state.update { it.copy(view = view, libraries = libraries, tab = tabsFor(view.collectionType).first().first) }
             reload()
+            // Marks set from a suggestion card's menu or another page.
+            launch {
+                session.marks.changes.collect { c ->
+                    _state.update { s -> s.copy(items = s.items.marked(c.item), suggestions = s.suggestions?.map { r -> r.copy(items = r.items.marked(c.item)) }) }
+                }
+            }
             // A title deleted elsewhere (its details page) leaves this grid too.
             launch {
                 io.github.arkmind.seedy.core.manage.Removals.flow.collect { gone ->

@@ -91,6 +91,7 @@ import io.github.arkmind.seedy.mobile.browse.SectionLabel
 import io.github.arkmind.seedy.mobile.browse.SeerrPoster
 import io.github.arkmind.seedy.mobile.browse.marked
 import io.github.arkmind.seedy.mobile.browse.topInset
+import io.github.arkmind.seedy.mobile.manage.quickPress
 import io.github.arkmind.seedy.mobile.nav.LocalMobileNav
 import io.github.arkmind.seedy.mobile.parts.bleed
 import io.github.arkmind.seedy.mobile.parts.tap
@@ -382,7 +383,7 @@ private fun Note(title: String, text: String) {
 private fun TopHit(hit: Hit, top: SearchViewModel.TopPlay?, actions: SearchActions, modifier: Modifier) {
     val viewer = LocalViewer.current
     val item = hit.item
-    Box(modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)).background(Color(0xFF1A232E)).tap { actions.onOpen(item) }) {
+    Box(modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)).background(Color(0xFF1A232E)).quickPress(item, { actions.onOpen(item) })) {
         viewer.images?.backdrop(item, 780)?.let { AsyncImage(it, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 1f to SeedyColors.Bg.copy(alpha = 0.92f))))
         Row(
@@ -427,7 +428,9 @@ private fun ResultRow(hit: Hit, state: SearchViewModel.State, actions: SearchAct
     val viewer = LocalViewer.current
     val item = hit.item
     Row(
-        Modifier.padding(top = 10.dp).fillMaxWidth().heightIn(min = 56.dp).tap { actions.onOpen(item) }.padding(horizontal = 16.dp),
+        Modifier.padding(top = 10.dp).fillMaxWidth().heightIn(min = 56.dp)
+            .then(if (hit.kind == HitKind.Person || hit.kind == HitKind.Channel) Modifier.tap { actions.onOpen(item) } else Modifier.quickPress(item, { actions.onOpen(item) }))
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (hit.kind == HitKind.Person) {

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -202,16 +203,30 @@ fun FieldLabel(text: String, modifier: Modifier = Modifier, color: Color = Seedy
     SText(text, modifier, size = 13.sp, weight = 700, color = color)
 }
 
-/** The web's toast: a short note over the page's foot that goes after a few seconds; [onDone] clears it. */
+/**
+ * The web's toast: a short note over the page's foot that goes after a few seconds; [onDone] clears it. With an
+ * [action] (board WatchlistAdd's "Undo"), a light button ends the note and it stays a little longer.
+ */
 @Composable
-fun Toast(message: String?, onDone: () -> Unit, modifier: Modifier = Modifier) {
+fun Toast(message: String?, onDone: () -> Unit, modifier: Modifier = Modifier, icon: IconDef? = null, action: String? = null, onAction: () -> Unit = {}) {
     if (message == null) return
     LaunchedEffect(message) {
-        delay(3200)
+        delay(if (action != null) 5000 else 3200)
         onDone()
     }
-    Box(
+    Row(
         modifier.padding(horizontal = 20.dp, vertical = 16.dp).clip(RoundedCornerShape(14.dp)).background(SeedyColors.Surface)
-            .border(1.dp, SeedyColors.Surface2, RoundedCornerShape(14.dp)).tap(onClick = onDone).padding(horizontal = 16.dp, vertical = 12.dp),
-    ) { SText(message, size = 14.sp, weight = 600, color = SeedyColors.Text) }
+            .border(1.dp, SeedyColors.Surface2, RoundedCornerShape(14.dp)).tap(onClick = onDone)
+            .padding(start = if (icon != null) 14.dp else 16.dp, end = if (action != null) 8.dp else 16.dp, top = if (action != null) 8.dp else 12.dp, bottom = if (action != null) 8.dp else 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (icon != null) SIcon(icon, size = 16.dp, color = SeedyColors.White)
+        SText(message, Modifier.weight(1f, fill = false), size = 14.sp, weight = 600, color = if (icon != null) SeedyColors.White else SeedyColors.Text)
+        if (action != null) {
+            Box(
+                Modifier.heightIn(min = 32.dp).clip(RoundedCornerShape(9.dp)).background(SeedyColors.Inverse).tap { onDone(); onAction() }.padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) { SText(action, size = 13.sp, weight = 800, color = SeedyColors.InkInverse, maxLines = 1) }
+        }
+    }
 }
