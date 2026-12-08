@@ -510,7 +510,6 @@ function LatestRow({ row }: { row: HomeRow }) {
               item={it}
               width={300}
               meta={it.Type === 'MusicAlbum' ? join(it.AlbumArtist, yearOf(it)) : join(yearOf(it), runtime(it))}
-              watched={!!it.UserData?.Played}
               progress={!it.UserData?.Played && fraction > 0 ? fraction : undefined}
               barSize={6}
               origin={row.kind}

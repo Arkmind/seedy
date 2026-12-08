@@ -88,6 +88,7 @@ import io.github.arkmind.seedy.tv.requests.TitleCard
 import io.github.arkmind.seedy.tv.requests.titleAction
 import io.github.arkmind.seedy.tv.shell.RailInset
 import io.github.arkmind.seedy.ui.components.Artwork
+import io.github.arkmind.seedy.ui.components.WatchedMark
 import io.github.arkmind.seedy.ui.theme.BaseText
 import io.github.arkmind.seedy.ui.theme.LocalAccent
 import io.github.arkmind.seedy.ui.theme.LocalViewer
@@ -363,6 +364,8 @@ private fun TvCard(
                     Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Transparent, 1f to Color(0xD90A0A0A)),
                 ),
             )
+            // The library cards' ✓, except on Continue watching and Next up.
+            if (item.userData?.played == true && kind != "continue" && kind != "nextup") WatchedMark(size = 34.bp, inset = 10.bp, check = 18.bp, stroke = 3f)
             Column(Modifier.align(Alignment.BottomStart).padding(start = 20.bp, end = 20.bp, bottom = 22.bp), verticalArrangement = Arrangement.spacedBy(2.bp)) {
                 SText(item.cardTitle, size = 22.bsp, weight = 800, color = SeedyColors.White, maxLines = 1)
                 val meta = cardMeta(item, kind)

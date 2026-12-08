@@ -176,6 +176,7 @@ export interface ItemCardProps {
   isNew?: boolean;
   progress?: number;
   barSize?: 8 | 6;
+  /* The ✓ top right; by default it follows the person's watched state. */
   watched?: boolean;
   unwatched?: number;
   /* Show the play disc; by default it shows for anything playable. */
@@ -197,7 +198,8 @@ export function ItemCard(p: ItemCardProps) {
   const u = p.item.UserData;
   useEffect(() => setLive(null), [p.item.Id, u?.Played, u?.IsFavorite, u?.PlaybackPositionTicks]);
   const item = live?.Id === p.item.Id ? live : p.item;
-  const watched = live && p.watched !== undefined ? !!item.UserData?.Played : p.watched;
+  // The ✓ follows the watched state (as the card's menu last left it) unless the row turns it off (Continue rows).
+  const watched = p.watched === false ? false : live || p.watched === undefined ? !!item.UserData?.Played : p.watched;
   const progress = live && item.UserData?.Played ? undefined : p.progress;
   const keys = useCardWatchlistKey(item);
   const title = p.title ?? (item.Type === 'Episode' ? item.SeriesName ?? item.Name : item.Name);
@@ -471,6 +473,7 @@ export function Top10Card({ rank, item: given, meta, onOpen, tools }: {
       <div class="card top10-card">
         <div class="card-media">
           <Art art={art} title={item.Name} />
+          {item.UserData?.Played && <WatchedCheck />}
           {canPlay && <span class="card-hover" aria-hidden="true" />}
           {canPlay && <CardPlay item={item} label={playLabel(item, item.Name)} onPlay={onOpen} />}
           {tools?.(item, setLive)}
