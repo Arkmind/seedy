@@ -106,14 +106,13 @@
 .nb-row.is-skel .nb-row-text { gap: 6px; }
 
 .nb-drop-sep { height: 1px; margin: 8px 6px; background: #262626; flex: none; }
-.nb-drop-all, .nb-drop-seerr {
+.nb-drop-all {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px; border-radius: 12px;
   font-size: 14px; font-weight: 700; color: #ffffff; min-width: 0;
 }
-.nb-drop-seerr { font-weight: 600; color: var(--seedy-text-hero); }
-.nb-drop-all:hover, .nb-drop-seerr:hover { color: #ffffff; }
-.nb-drop-all.is-hover, .nb-drop-seerr.is-hover, .nb-drop-all.is-active, .nb-drop-seerr.is-active { background: #222222; color: #ffffff; }
-.nb-drop-all.is-active, .nb-drop-seerr.is-active { box-shadow: inset 0 0 0 2px var(--seedy-accent); }
+.nb-drop-all:hover { color: #ffffff; }
+.nb-drop-all.is-hover, .nb-drop-all.is-active { background: #222222; color: #ffffff; }
+.nb-drop-all.is-active { box-shadow: inset 0 0 0 2px var(--seedy-accent); }
 .nb-drop-line { display: flex; align-items: center; gap: 10px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .nb-kbd.is-enter { min-width: 28px; height: 26px; border-radius: 7px; background: #262626; font-size: 12px; }
 .nb-hints { display: flex; flex-wrap: wrap; gap: 14px; padding: 8px 10px 4px; font-size: 12px; color: var(--seedy-text-3); }
@@ -184,11 +183,11 @@
 .nb-prow-title { font-size: 15px; font-weight: 600; color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nb-prow-meta { font-size: 12px; color: var(--seedy-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nb-pempty { font-size: 14px; line-height: 1.5; color: var(--seedy-text-2); }
-.nb-pseerr {
+.nb-prequest {
   display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 13px; background: #161616;
   font-size: 14px; font-weight: 600; color: var(--seedy-text-hero);
 }
-.nb-pseerr:hover { color: #ffffff; }
+.nb-prequest:hover { color: #ffffff; }
 .nb-psearch-idle { display: flex; flex-direction: column; gap: 14px; padding-top: 4px; }
 
 /* iOS zooms into fields under 16 px when they take focus; there the phone fields are 16 px. */

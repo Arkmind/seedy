@@ -29,7 +29,6 @@
   background: var(--nb-solid); color: #ffffff; font-size: 14px; font-weight: 700; white-space: nowrap;
   transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
-.nb-out { opacity: 0.6; }
 .site-header .nb-cast, .site-header .nb-psearch-btn { background: var(--nb-solid); color: #ffffff; }
 .nb-account {
   display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 10px 0 4px; border: 0; border-radius: var(--r-pill);
