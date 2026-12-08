@@ -196,7 +196,7 @@ fun DownloadsScreen(session: UserSession, onBack: (() -> Unit)?, onSettings: () 
                 }
             }
             if (saved.isNotEmpty()) {
-                item(key = "saved-head") { Heading(t("On this phone"), tn(saved.size, "{n} title", "{n} titles")) {} }
+                item(key = "saved-head") { Heading(t("On this phone"), tn(saved.size, "{n} title", "{n} titles")) }
                 items(saved, key = { "s" + it.item.id }) { s ->
                     val line = savedLine(s, local, core.offline, key, device)
                     Row(
@@ -290,7 +290,7 @@ private fun savedLine(
 }
 
 @Composable
-private fun Heading(title: String, count: String, trailing: @Composable () -> Unit) {
+private fun Heading(title: String, count: String, trailing: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 18.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SText(title, size = 15.sp, weight = 800, color = SeedyColors.White)
         SText(count, Modifier.weight(1f), size = 13.sp, weight = 700, color = SeedyColors.Text3)
