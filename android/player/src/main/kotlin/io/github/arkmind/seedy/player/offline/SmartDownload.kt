@@ -29,7 +29,9 @@ import org.jellyfin.sdk.model.api.ItemFields
 import org.jellyfin.sdk.model.api.ItemFilter
 import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.SortOrder
+import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.concurrent.TimeUnit
 
 /**
@@ -99,9 +101,11 @@ object SmartDownload {
         val api = session.api
         val userId = session.userId
         val fields = listOf(ItemFields.MEDIA_SOURCES, ItemFields.DATE_CREATED, ItemFields.OVERVIEW)
-        // Every show being watched, most recent first: where it stands (Next up, an episode half-watched included).
+        // The shows being watched, most recent first: where each stands (Next up, an episode half-watched included).
+        // Only shows played lately count, so one started months ago and left doesn't come back.
         val nextUp = api.showApi.getNextUp(
-            userId = userId, limit = 12, enableUserData = true, enableResumable = true, enableRewatching = false,
+            userId = userId, limit = SmartRules.MAX_SHOWS, enableUserData = true, enableResumable = true, enableRewatching = false,
+            nextUpDateCutoff = LocalDateTime.now(ZoneOffset.UTC).minusDays(SmartRules.RECENT_DAYS),
             fields = fields, enableTotalRecordCount = false,
         ).content.items
         val shows = if (!s.smartNext) emptyList() else nextUp.mapNotNull { next ->

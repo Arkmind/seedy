@@ -8,8 +8,17 @@ import org.jellyfin.sdk.model.api.BaseItemDto
  * the shows' following episodes (up to "n ahead"), the watchlist's top titles, then picks like what was finished.
  * Titles are taken in that order until Smart Download's space is used. Titles someone saved by hand stay and don't
  * count; smart picks that fall out of the plan (watched, show dropped, less space) go.
+ *
+ * A show counts as being watched when one of its episodes was played in the last [RECENT_DAYS] days, and only the
+ * [MAX_SHOWS] most recent ones do: a show started months ago and left, or a long Next up list, doesn't fill the device.
  */
 object SmartRules {
+    /** Days since a show's last played episode for it to count as being watched. */
+    const val RECENT_DAYS = 14L
+
+    /** Shows whose next episodes it keeps, the most recently watched first. */
+    const val MAX_SHOWS = 4
+
     /** A show being watched: its coming episodes in order, the next one first. */
     data class Show(val seriesId: String, val episodes: List<BaseItemDto>)
 
@@ -23,7 +32,7 @@ object SmartRules {
      * episodes in turns (every show's second, then every show's third…), then [watchlist], then [picks].
      */
     fun candidates(shows: List<Show>, ahead: Int, new: List<BaseItemDto> = emptyList(), watchlist: List<BaseItemDto> = emptyList(), picks: List<BaseItemDto> = emptyList()): List<Candidate> {
-        val queues = shows.map { s -> s.episodes.filter { it.userData?.played != true }.take(ahead.coerceAtLeast(0)) }
+        val queues = shows.take(MAX_SHOWS).map { s -> s.episodes.filter { it.userData?.played != true }.take(ahead.coerceAtLeast(0)) }
         return buildList {
             queues.forEach { q -> q.firstOrNull()?.let { add(Candidate(it, "next")) } }
             new.filter { it.userData?.played != true }.forEach { add(Candidate(it, "new")) }

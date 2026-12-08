@@ -6,7 +6,15 @@ import type { Context, Entry, ProfileSettings, SmartReason } from './model';
    show's next episode (Jellyfin's Next up, the show watched last first), new episodes of shows being followed, the
    shows' following episodes (up to "n ahead"), the watchlist's top titles, then picks like what was finished. Taken
    in that order until Smart Download's space is used. Titles saved by hand stay and don't count; smart picks that fall
-   out of the plan (watched, show dropped, less space) go. The same rules as the Android app (core SmartRules.kt). */
+   out of the plan (watched, show dropped, less space) go. The same rules as the Android app (core SmartRules.kt).
+
+   A show counts as being watched when one of its episodes was played in the last RECENT_DAYS days, and only the
+   MAX_SHOWS most recent ones do: a show started months ago and left, or a long Next up list, doesn't fill the disk. */
+
+/* Days since a show's last played episode for it to count as being watched. */
+export const RECENT_DAYS = 14;
+/* Shows whose next episodes it keeps, the most recently watched first. */
+export const MAX_SHOWS = 4;
 
 export interface Show { seriesId: string; episodes: BaseItem[] }
 export interface Candidate { item: BaseItem; reason: SmartReason }
@@ -15,7 +23,7 @@ export interface SmartPlan { add: Candidate[]; remove: string[]; keep: Set<strin
 const unplayed = (it: BaseItem) => !it.UserData?.Played;
 
 export function candidates(shows: Show[], ahead: number, fresh: BaseItem[] = [], watchlist: BaseItem[] = [], picks: BaseItem[] = []): Candidate[] {
-  const queues = shows.map((s) => s.episodes.filter(unplayed).slice(0, Math.max(0, ahead)));
+  const queues = shows.slice(0, MAX_SHOWS).map((s) => s.episodes.filter(unplayed).slice(0, Math.max(0, ahead)));
   const out: Candidate[] = [];
   queues.forEach((q) => { if (q[0]) out.push({ item: q[0], reason: 'next' }); });
   fresh.filter(unplayed).forEach((it) => out.push({ item: it, reason: 'new' }));
@@ -51,8 +59,11 @@ export function plan(list: Candidate[], entries: Entry[], budget: number, size: 
 export async function findCandidates(ctx: Context, s: ProfileSettings): Promise<Candidate[]> {
   const fields = 'MediaSources,DateCreated,Overview,ParentId';
   const items = <T = BaseItem>(r: { Items?: T[] } | undefined) => r?.Items ?? [];
+  // The shows being watched, most recent first; only shows played lately count, so one started months ago and left
+  // doesn't come back.
+  const cutoff = new Date(Date.now() - RECENT_DAYS * 24 * 3600_000).toISOString();
   const nextUp = items(await api<{ Items?: BaseItem[] }>(ctx, 'GET', '/Shows/NextUp', {
-    query: { userId: ctx.userId, limit: 12, enableUserData: true, enableResumable: true, enableRewatching: false, fields, enableTotalRecordCount: false }
+    query: { userId: ctx.userId, limit: MAX_SHOWS, enableUserData: true, enableResumable: true, enableRewatching: false, nextUpDateCutoff: cutoff, fields, enableTotalRecordCount: false }
   }).catch(() => undefined));
   const shows: Show[] = [];
   if (s.next) {
