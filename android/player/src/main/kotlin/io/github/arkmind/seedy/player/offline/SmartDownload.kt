@@ -178,13 +178,18 @@ object SmartDownload {
         return gone.size
     }
 
-    /** When [entry] was watched to the end (here or on the server), or null while it isn't. */
+    /** When [entry] was watched to the end since it was downloaded (here or on the server), or null. A title
+     *  downloaded to watch again stays until it is. */
     fun watchedAt(index: OfflineIndex, key: OfflineIndex.Key, entry: OfflineEntry): Long? {
         val local = index.progressOf(key, entry.id)
-        if (local != null && local.played) return local.at
-        val data = entry.item.userData ?: return null
-        if (data.played != true) return null
-        return data.lastPlayedDate?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli() ?: entry.doneAt
+        val at = if (local != null && local.played) {
+            local.at
+        } else {
+            val data = entry.item.userData ?: return null
+            if (data.played != true) return null
+            data.lastPlayedDate?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli() ?: return null
+        }
+        return at.takeIf { it >= entry.addedAt }
     }
 
     /** When a watched title goes (Downloads › "watched · goes in 3 days"), or null when it stays. */
