@@ -77,6 +77,7 @@ fun SessionTheme(state: SessionState, content: @Composable BoxScope.() -> Unit) 
     val signedIn = (state as? SessionState.SignedIn)?.session
     val accent = when (state) {
         is SessionState.SignedIn -> rememberAccent(signedIn, state.session.server.seedy?.accent)
+        is SessionState.Offline -> rememberAccent(state.session, state.session.server.seedy?.accent)
         is SessionState.SignedOut -> parseHexColor(state.server.seedy?.accent)
         else -> null
     }

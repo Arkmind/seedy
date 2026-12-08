@@ -4,9 +4,15 @@ import android.content.Context
 import io.github.arkmind.seedy.core.data.AppStore
 import io.github.arkmind.seedy.core.data.SavedAccount
 import io.github.arkmind.seedy.core.data.SavedServer
+import io.github.arkmind.seedy.core.offline.Connectivity
+import io.github.arkmind.seedy.core.offline.OfflineIndex
+import io.github.arkmind.seedy.core.offline.OfflineSync
 import io.github.arkmind.seedy.core.seedy.SeedyApi
 import io.github.arkmind.seedy.core.seedy.SeedyMe
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,6 +40,11 @@ sealed interface SessionState {
     /** The server didn't answer while reopening the last profile's session. */
     data class Unreachable(val server: SavedServer) : SessionState
     data class SignedIn(val session: UserSession) : SessionState
+    /**
+     * No connection (or the server doesn't answer) and this profile keeps titles for offline viewing: the app shows
+     * only those. [session] is the profile as it was saved; its server calls fail.
+     */
+    data class Offline(val session: UserSession) : SessionState
 }
 
 /** One person signed in on one server. */
@@ -43,6 +54,8 @@ class UserSession internal constructor(
     val api: ApiClient,
     user: UserDto,
     me: SeedyMe?,
+    /** Opened without the server (offline mode): only what's saved on the device plays. */
+    val offline: Boolean = false,
 ) {
     private val _user = MutableStateFlow(user)
 
@@ -67,7 +80,7 @@ class UserSession internal constructor(
 
     /** The person's watchlist, on a Seedy that keeps them (it then takes Favorites' place in the tabs and the TV rail). */
     val watchlist: io.github.arkmind.seedy.core.watchlist.Watchlist? =
-        if (me?.watchlist == true) io.github.arkmind.seedy.core.watchlist.Watchlist(io.github.arkmind.seedy.core.watchlist.WatchlistApi(api)).also { it.load() } else null
+        if (me?.watchlist == true && !offline) io.github.arkmind.seedy.core.watchlist.Watchlist(io.github.arkmind.seedy.core.watchlist.WatchlistApi(api)).also { it.load() } else null
 
     /** Settings saved: the screens and players opened from now on use them. */
     fun updatePrefs(prefs: io.github.arkmind.seedy.core.seedy.UserPrefs) {
@@ -85,7 +98,9 @@ class UserSession internal constructor(
 }
 
 /** Opens, switches and ends sessions; the app's screens follow [state]. */
-class Sessions(context: Context, private val jellyfin: Jellyfin, private val store: AppStore) {
+class Sessions(context: Context, private val jellyfin: Jellyfin, private val store: AppStore, private val offline: OfflineIndex) {
+    private val context = context.applicationContext
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _state = MutableStateFlow<SessionState>(SessionState.Starting)
     val state: StateFlow<SessionState> = _state.asStateFlow()
 
@@ -125,7 +140,69 @@ class Sessions(context: Context, private val jellyfin: Jellyfin, private val sto
             set(SessionState.SignedOut(server))
             recheck(server)
         } else {
+            // No connection at all: straight to what's saved, without waiting for the server.
+            if (autoOffline() && openOffline(server, account, token)) return
             resume(server, account, token, answered)
+        }
+    }
+
+    /** No connection, and Settings › Downloads › Go offline on its own is on. */
+    private fun autoOffline(): Boolean = !Connectivity.online(context) && io.github.arkmind.seedy.core.data.DevicePrefs.get(context).current.offlineAuto
+
+    /** The titles [server]'s last profile saved here, ready without the server (none: 0). */
+    suspend fun offlineCount(server: SavedServer): Int {
+        offline.load()
+        return server.lastUserId?.let { offline.list(OfflineIndex.Key(server.id, it)).count { e -> e.done } } ?: 0
+    }
+
+    /** "Server unreachable" › Watch your downloads: the last profile's saved titles. */
+    suspend fun watchOffline(server: SavedServer): Boolean {
+        val account = server.account(server.lastUserId) ?: return false
+        return openOffline(server, account, tokenFor(server, account))
+    }
+
+    /** This profile's saved titles without the server; false when it has none (or never saved its profile). */
+    private suspend fun openOffline(server: SavedServer, account: SavedAccount, token: String?): Boolean {
+        offline.load()
+        val key = OfflineIndex.Key(server.id, account.userId)
+        if (!offline.hasDone(key)) return false
+        val profile = withContext(Dispatchers.IO) { offline.profile(key) } ?: return false
+        set(SessionState.Offline(UserSession(server, account, apiFor(server, account.deviceId, token), profile.user, profile.me, offline = true)))
+        return true
+    }
+
+    /**
+     * The connection went away while signed in: offline mode, when this profile keeps something to watch. False
+     * (nothing changes) when it doesn't.
+     */
+    suspend fun goOffline(): Boolean {
+        val session = (state.value as? SessionState.SignedIn)?.session ?: return false
+        offline.load()
+        val key = OfflineIndex.Key(session.server.id, session.account.userId)
+        if (!offline.hasDone(key)) return false
+        set(SessionState.Offline(UserSession(session.server, session.account, session.api, session.user, session.seedy, offline = true)))
+        return true
+    }
+
+    /** Offline mode, trying the server again: opens the session when it answers; nothing changes when it doesn't. */
+    suspend fun goOnline(answered: suspend () -> Unit = {}): Boolean {
+        val session = (state.value as? SessionState.Offline)?.session ?: return false
+        val token = tokenFor(session.server, session.account) ?: return false
+        return withContext(Dispatchers.IO) {
+            val api = apiFor(session.server, session.account.deviceId, token)
+            try {
+                val user = api.userApi.getCurrentUser().content
+                open(fresh(session.server), session.account, api, user, answered)
+                true
+            } catch (e: InvalidStatusException) {
+                if (e.status == 401) {
+                    forget(session.server, session.account.userId)
+                    set(SessionState.SignedOut(fresh(session.server)))
+                }
+                false
+            } catch (_: ApiClientException) {
+                false
+            }
         }
     }
 
@@ -153,7 +230,9 @@ class Sessions(context: Context, private val jellyfin: Jellyfin, private val sto
             set(SessionState.SignedOut(fresh(server)))
             false
         } catch (_: ApiClientException) {
-            set(SessionState.Unreachable(server))
+            // No connection: what's saved (Settings › Go offline on its own); the server alone away: "Server unreachable",
+            // which offers the downloads.
+            if (!(autoOffline() && openOffline(server, account, token))) set(SessionState.Unreachable(server))
             false
         }
     }
@@ -197,6 +276,7 @@ class Sessions(context: Context, private val jellyfin: Jellyfin, private val sto
     suspend fun switchProfile() {
         val server = when (val s = state.value) {
             is SessionState.SignedIn -> s.session.server
+            is SessionState.Offline -> s.session.server
             is SessionState.Unreachable -> s.server
             else -> return
         }
@@ -228,7 +308,13 @@ class Sessions(context: Context, private val jellyfin: Jellyfin, private val sto
                 servers = d.servers.map { if (it.id == server.id) it.copy(lastUserId = account.userId, seedy = seedy) else it },
             )
         }
-        set(SessionState.SignedIn(UserSession(server.copy(seedy = seedy), account, api, user, me)))
+        val session = UserSession(server.copy(seedy = seedy), account, api, user, me)
+        set(SessionState.SignedIn(session))
+        // Back online: what was watched offline goes to the server, and what's saved learns the server's marks.
+        background.launch {
+            offline.load()
+            if (OfflineIndex.Key(server.id, account.userId) in offline.keys()) runCatching { OfflineSync.run(session, offline) }
+        }
     }
 
     private suspend fun forget(server: SavedServer, userId: String) {

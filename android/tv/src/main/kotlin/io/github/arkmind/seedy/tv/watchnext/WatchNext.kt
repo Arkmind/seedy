@@ -81,6 +81,7 @@ object WatchNext {
         is SessionState.SignedOut -> "out:" + state.server.id
         is SessionState.Unreachable -> "away:" + state.server.id
         is SessionState.SignedIn -> "in:" + state.session.server.id + ":" + state.session.account.userId
+        is SessionState.Offline -> "offline:" + state.session.server.id
     }
 
     private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()

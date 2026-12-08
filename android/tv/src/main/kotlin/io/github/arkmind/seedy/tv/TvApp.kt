@@ -111,6 +111,7 @@ fun TvApp(core: SeedyCore, appVersion: String = "") {
             is SessionState.SignedOut -> SignInFlow(core, s.server, quickConnectNext, finderQuickConnect) { quickConnectNext = false }
             is SessionState.Unreachable -> Unreachable(core, s.server, finderQuickConnect)
             is SessionState.SignedIn -> SignedIn(core, s.session, appVersion)
+            is SessionState.Offline -> Unreachable(core, s.session.server, finderQuickConnect)
         }
     }
 }

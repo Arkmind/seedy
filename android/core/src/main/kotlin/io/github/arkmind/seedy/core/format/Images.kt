@@ -9,9 +9,11 @@ import org.jellyfin.sdk.model.api.ImageType
 import java.util.UUID
 
 /** Image addresses for items and people. Jellyfin serves images without a token; the tag makes them cacheable. */
-class Images(private val api: ApiClient) {
+class Images(private val api: ApiClient, private val local: ((UUID, String) -> String?)? = null) {
+    /** [local]: a picture saved on the device for offline viewing (an item's id and Jellyfin's image type), used first. */
     fun item(id: UUID, type: ImageType, tag: String, maxWidth: Int, index: Int? = null): String =
-        api.imageApi.getItemImageUrl(itemId = id, imageType = type, tag = tag, maxWidth = maxWidth, quality = 90, imageIndex = index)
+        local?.invoke(id, type.serialName)?.takeIf { index == null || index == 0 }
+            ?: api.imageApi.getItemImageUrl(itemId = id, imageType = type, tag = tag, maxWidth = maxWidth, quality = 90, imageIndex = index)
 
     /** Portrait art: the item's poster, or its show's for an episode or season without one. */
     fun poster(item: BaseItemDto, maxWidth: Int): String? =

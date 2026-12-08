@@ -54,6 +54,35 @@ data class DeviceSettings(
     val dts: Boolean = true,
     val truehd: Boolean = true,
     val mkv: Boolean = true,
+    /* Settings · Downloads (board "Android · Settings · Downloads"). */
+    /** "saver", "high" or "original": how titles kept for offline are saved (Original converts what can't play here). */
+    val downloadQuality: String = "high",
+    /** Download asks for the quality (and a show's episodes) each time; else it starts at once. */
+    val downloadAsk: Boolean = true,
+    /** Downloads wait for Wi-Fi (or Ethernet). */
+    val downloadWifiOnly: Boolean = true,
+    /** Downloads wait for the charger. */
+    val downloadCharging: Boolean = false,
+    /** Smart Download: what's likely to be watched next, saved by itself. */
+    val smartDownload: Boolean = false,
+    /** Its sources: the shows' next episodes ([smartAhead] each), the watchlist's top [smartWatchlistCount], new episodes, picks. */
+    val smartNext: Boolean = true,
+    val smartAhead: Int = 2,
+    val smartWatchlist: Boolean = true,
+    val smartWatchlistCount: Int = 4,
+    val smartNew: Boolean = true,
+    val smartPicks: Boolean = false,
+    val smartPicksCount: Int = 2,
+    /** Gigabytes Smart Download may use; 0 = no limit (it always leaves room on the device). */
+    val smartSpaceGb: Int = 15,
+    /** Days after a download is watched that it goes (0 right away, -1 never); favorites stay. */
+    val removeWatchedDays: Int = 7,
+    /** Gigabytes all downloads may use; 0 = no limit. When full, the oldest watched ones go first. */
+    val downloadLimitGb: Int = 0,
+    /** Where downloads are kept: 0 = this device, 1 = its memory card. */
+    val downloadVolume: Int = 0,
+    /** No connection: Seedy opens what's saved instead of "Server unreachable". */
+    val offlineAuto: Boolean = true,
 )
 
 /**
