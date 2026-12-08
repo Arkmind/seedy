@@ -60,7 +60,6 @@ import io.github.arkmind.seedy.core.format.timeLeft
 import io.github.arkmind.seedy.core.format.year
 import io.github.arkmind.seedy.core.i18n.t
 import io.github.arkmind.seedy.core.i18n.tn
-import io.github.arkmind.seedy.core.offline.Connectivity
 import io.github.arkmind.seedy.core.offline.OfflineAction
 import io.github.arkmind.seedy.core.offline.OfflineEntry
 import io.github.arkmind.seedy.core.offline.OfflineIndex
@@ -85,6 +84,7 @@ import io.github.arkmind.seedy.mobile.parts.tap
 import io.github.arkmind.seedy.mobile.player.PlayerRoute
 import io.github.arkmind.seedy.mobile.settings.DownloadsPage
 import io.github.arkmind.seedy.player.offline.OfflineEngine
+import io.github.arkmind.seedy.player.offline.OfflineWatch as OfflineEngineWatch
 import io.github.arkmind.seedy.ui.components.Artwork
 import io.github.arkmind.seedy.ui.components.BrandMark
 import io.github.arkmind.seedy.ui.components.LocalOverlayHost
@@ -101,7 +101,6 @@ import io.github.arkmind.seedy.ui.theme.LocalViewer
 import io.github.arkmind.seedy.ui.theme.SText
 import io.github.arkmind.seedy.ui.theme.SeedyColors
 import io.github.arkmind.seedy.ui.theme.rememberViewer
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
@@ -137,12 +136,7 @@ fun OfflineApp(core: SeedyCore, session: UserSession, appVersion: String) {
     // The connection's back: the server, if it answers (a player keeps playing what's saved).
     LaunchedEffect(session) {
         OfflineEngine.get(context)
-        Connectivity.flow(context).collect { online ->
-            if (online && stack.lastOrNull() !is Route.Player) {
-                delay(1500)
-                core.sessions.goOnline()
-            }
-        }
+        OfflineEngineWatch.reconnect(context, core) { stack.lastOrNull() is Route.Player }
     }
     CompositionLocalProvider(LocalViewer provides viewer, LocalSession provides session, LocalCore provides core, LocalMobileNav provides nav) {
         NavDisplay(

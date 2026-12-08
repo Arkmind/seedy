@@ -55,7 +55,6 @@ import io.github.arkmind.seedy.core.format.remainingSeconds
 import io.github.arkmind.seedy.core.format.timeLeft
 import io.github.arkmind.seedy.core.i18n.t
 import io.github.arkmind.seedy.core.i18n.tn
-import io.github.arkmind.seedy.core.offline.Connectivity
 import io.github.arkmind.seedy.core.offline.OfflineAction
 import io.github.arkmind.seedy.core.offline.OfflineEntry
 import io.github.arkmind.seedy.core.offline.OfflineIndex
@@ -66,6 +65,7 @@ import io.github.arkmind.seedy.core.offline.OfflineText
 import io.github.arkmind.seedy.core.session.UserSession
 import io.github.arkmind.seedy.player.offline.OfflineDownloads
 import io.github.arkmind.seedy.player.offline.OfflineEngine
+import io.github.arkmind.seedy.player.offline.OfflineWatch
 import io.github.arkmind.seedy.tv.browse.TvGridCard
 import io.github.arkmind.seedy.tv.details.TvDetailsActions
 import io.github.arkmind.seedy.tv.details.TvDetailsScreen
@@ -127,12 +127,7 @@ fun TvOfflineApp(core: SeedyCore, session: UserSession) {
     }
     LaunchedEffect(session) {
         OfflineEngine.get(context)
-        Connectivity.flow(context).collect { online ->
-            if (online && stack.lastOrNull() !is TvRoute.Player) {
-                delay(1500)
-                core.sessions.goOnline()
-            }
-        }
+        OfflineWatch.reconnect(context, core) { stack.lastOrNull() is TvRoute.Player }
     }
     CompositionLocalProvider(LocalViewer provides viewer, LocalSession provides session, LocalCore provides core, LocalTvNav provides nav) {
         NavDisplay(

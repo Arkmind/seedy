@@ -25,10 +25,16 @@ object Connectivity {
             awaitClose()
             return@callbackFlow
         }
+        // From the callback's own arguments: right after onLost, activeNetwork can still name the network that went.
         val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) { trySend(online(context)) }
-            override fun onLost(network: Network) { trySend(online(context)) }
-            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) { trySend(online(context)) }
+            var current: Network? = null
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                current = network
+                trySend(caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET))
+            }
+            override fun onLost(network: Network) {
+                if (current == null || current == network) { current = null; trySend(false) }
+            }
         }
         trySend(online(context))
         cm.registerDefaultNetworkCallback(callback)

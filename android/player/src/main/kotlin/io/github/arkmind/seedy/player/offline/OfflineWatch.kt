@@ -27,4 +27,24 @@ object OfflineWatch {
             if (core.device.current.offlineAuto && !Connectivity.online(context)) core.sessions.goOffline()
         }
     }
+
+    /**
+     * Offline mode (phone and TV): while there's a connection, tries the server again, less and less often, until it
+     * answers (the network often comes back before the server can be reached). Waits while [playing].
+     */
+    suspend fun reconnect(context: Context, core: SeedyCore, playing: () -> Boolean) {
+        Connectivity.flow(context).collectLatest { online ->
+            if (!online) return@collectLatest
+            var wait = 1500L
+            while (true) {
+                delay(wait)
+                if (playing()) {
+                    wait = 2000L
+                    continue
+                }
+                if (core.sessions.goOnline()) return@collectLatest
+                wait = (wait * 2).coerceAtMost(30_000L)
+            }
+        }
+    }
 }
