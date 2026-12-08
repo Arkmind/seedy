@@ -626,10 +626,12 @@ fun ColumnScope.SheetList(content: @Composable ColumnScope.() -> Unit) =
 
 @Composable
 private fun <T> PickSheet(spec: PickSpec<T>, onClose: () -> Unit) {
+    // The tick moves to the pick at once: the sheet is still seen as it slides away.
+    var picked by remember(spec) { mutableStateOf(spec.value) }
     BottomSheet(onDismiss = onClose) {
         SheetHead(spec.title)
         SheetList {
-            for (o in spec.options) PickOption(o.label, o.value == spec.value) { spec.onPick(o.value); onClose() }
+            for (o in spec.options) PickOption(o.label, o.value == picked) { picked = o.value; spec.onPick(o.value); onClose() }
         }
     }
 }
