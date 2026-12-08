@@ -12,7 +12,7 @@ import { isAudioItem } from '../audio/api';
 import { playItem } from '../audio/engine';
 import { Icon } from './icons';
 import { meStore } from '../lib/app-state';
-import { canWatchlist, onWatchlist, titleOnWatchlist, toggleWatchlist, toggleWatchlistTitle, useWatchlistKey, watchlistStore, watchlistTarget } from '../lib/watchlist';
+import { canWatchlist, titleOnWatchlist, toggleWatchlist, toggleWatchlistTitle, useWatchlistKey, watchlistStore, watchlistTarget } from '../lib/watchlist';
 import { t } from '../lib/i18n';
 
 /* ── Artwork ── */
@@ -264,13 +264,12 @@ function useLongPress(onLong?: () => void) {
   };
 }
 
-/* Library grid card: hover shows mark watched, favourite, play and runtime (Library board), and the watchlist bookmark
-   on movies and shows. */
-export function LibraryCard({ item, meta, onToggleWatched, onToggleFavorite, runtimeLabel, origin, select }: {
+/* Library grid card: hover shows play and runtime (Library board); watchlist, watched, favourite and playlists wait
+   in the ⋯ menu (`tools`, the Home cards' one), which a right-click opens too. */
+export function LibraryCard({ item, meta, tools, runtimeLabel, origin, select }: {
   item: BaseItem;
   meta?: ComponentChildren;
-  onToggleWatched: () => void;
-  onToggleFavorite: () => void;
+  tools?: ComponentChildren;
   runtimeLabel?: string;
   origin?: string;
   select?: CardSelect;
@@ -278,18 +277,15 @@ export function LibraryCard({ item, meta, onToggleWatched, onToggleFavorite, run
   const press = useLongPress(select && !select.active ? () => select.toggle(false) : undefined);
   const art = cardArt(item, 520);
   const played = !!item.UserData?.Played;
-  const fav = !!item.UserData?.IsFavorite;
   const progress = progressFraction(item);
   const canPlay = canPlayCard(item);
   const count = item.Type === 'Series' ? item.UserData?.UnplayedItemCount ?? 0 : 0;
   const picking = !!select?.active;
-  const keys = useStore(watchlistStore);
   const listable = !!useStore(meStore).watchlist && canWatchlist(item);
-  const listed = listable && onWatchlist(keys, item);
   const wkey = useWatchlistKey(listable && !picking ? () => void toggleWatchlist(item, !watchlistStore.get().items.has(item.Id)) : null);
   return (
     <div
-      class={'card lib-card' + (canPlay ? ' has-play' : '') + (picking ? ' is-picking' : '') + (select?.selected ? ' is-picked' : '')}
+      class={'card lib-card' + (canPlay ? ' has-play' : '') + (tools && !picking ? ' has-tool' : '') + (picking ? ' is-picking' : '') + (select?.selected ? ' is-picked' : '')}
       {...press}
       {...wkey}
       onClickCapture={picking ? (e: MouseEvent) => {
@@ -307,20 +303,10 @@ export function LibraryCard({ item, meta, onToggleWatched, onToggleFavorite, run
         {count > 0 && !played && <span class="count-pill">{t('Unwatched')} <b>{count}</b></span>}
         {!played && progress > 0 && <Progress fraction={progress} size={6} class="card-bar" />}
         <div class="lib-hover">
-          <div class="lib-hover-top">
-            {listable && (
-              <WatchlistMark class="lib-tool is-mark" on={listed} label={listed ? t('Remove from watchlist') : t('Add to watchlist')} onToggle={() => void toggleWatchlist(item, !listed)} />
-            )}
-            <button type="button" class="lib-tool" aria-label={played ? t('Mark as unwatched') : t('Mark as watched')} aria-pressed={played ? 'true' : 'false'} onClick={onToggleWatched}>
-              <Icon name="check" size={16} stroke={2.6} />
-            </button>
-            <button type="button" class="lib-tool" aria-label={fav ? t('Remove from favorites') : t('Add to favorites')} aria-pressed={fav ? 'true' : 'false'} onClick={onToggleFavorite}>
-              <Icon name="heart" size={16} stroke={2.2} filled={fav} />
-            </button>
-          </div>
-          {runtimeLabel ? <span class="tag lib-runtime">{runtimeLabel}</span> : <span />}
+          {runtimeLabel && <span class="tag lib-runtime">{runtimeLabel}</span>}
         </div>
         {canPlay && !picking && <CardPlay item={item} label={playLabel(item, item.Name)} origin={origin} />}
+        {!picking && tools}
         {picking && !select!.selected && <span aria-hidden="true" class="lib-pick-dim" />}
         {select && (
           <button type="button" role="checkbox" class="lib-pick" aria-checked={select.selected ? 'true' : 'false'} aria-label={t('Select {name}', { name: item.Name ?? '' })}

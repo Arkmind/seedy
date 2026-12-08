@@ -483,8 +483,7 @@ export function CardGrid({ items, onReplace, origin, gridRef, select }: {
             meta={libraryMeta(it)}
             runtimeLabel={runtimeLabel(it)}
             origin={origin}
-            onToggleWatched={() => togglePlayed(it, onReplace)}
-            onToggleFavorite={() => toggleFavorite(it, onReplace)}
+            tools={<CardMenu item={it} onReplace={onReplace} />}
             select={select && { active: select.active, selected: select.has(it.Id), toggle: (shift) => select.toggle(it, i, shift) }}
           />
         </div>
@@ -608,7 +607,7 @@ export const cardMenu = (continuing?: boolean) => (item: BaseItem, replace: (nex
 /* What can be marked watched. */
 const WATCHABLE = new Set(['Movie', 'Series', 'Season', 'Episode', 'Video', 'MusicVideo', 'BoxSet']);
 
-/* Home cards' ⋯ (Main board): top right of the art on hover and focus (always on touch screens); a right-click or a
+/* Home and library cards' ⋯ (Main board): top right of the art on hover and focus (always on touch screens); a right-click or a
    long press on the card opens it too. Add to watchlist first (the movie or show, an episode's show), Mark as watched,
    Add to favorites, Add to a playlist (its side menu), then Go to details. Continue watching cards can also leave the
    row without being marked watched. */
@@ -626,8 +625,8 @@ export function CardMenu({ item, onReplace, continuing }: { item: BaseItem; onRe
     // Top 10's link covers its card, so the right-click lands on the outer box.
     const card = ref.current?.closest('.top10') ?? ref.current?.closest('.card');
     if (!card) return;
-    // Shift keeps the browser's own menu (open in a new tab…).
-    const onMenu = (e: MouseEvent) => { if (e.shiftKey) return; e.preventDefault(); setOpen(true); };
+    // Shift keeps the browser's own menu (open in a new tab…); a library card's long press (picking) already used it.
+    const onMenu = (e: MouseEvent) => { if (e.shiftKey || e.defaultPrevented) return; e.preventDefault(); setOpen(true); };
     card.addEventListener('contextmenu', onMenu as EventListener);
     return () => card.removeEventListener('contextmenu', onMenu as EventListener);
   }, []);
