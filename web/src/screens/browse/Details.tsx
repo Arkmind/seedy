@@ -12,6 +12,7 @@ import {
 import { back, navigate, setQuery, useLocation } from '../../lib/router';
 import { useAsync, useStore } from '../../lib/store';
 import { manageChanged } from './manage/host';
+import { usePageWatchlistKey } from '../../lib/watchlist';
 import { NotFound } from '../NotFound';
 import { Header } from '../../ui/navbar/Header';
 import { Icon } from '../../ui/icons';
@@ -174,6 +175,7 @@ async function firstEpisode(seriesId: string): Promise<BaseItem | undefined> {
 
 function SeriesPage({ item: initial, onChanged }: { item: BaseItem; onChanged: () => void }) {
   const [item, setItem] = useLocal(initial);
+  usePageWatchlistKey(item);
   const view = useView(item);
   const loc = useLocation();
   const [tick, setTick] = useState(0);
@@ -417,6 +419,7 @@ function useMissingSeasons(item: BaseItem, seasons: BaseItem[] | undefined) {
 
 function MoviePage({ item: initial }: { item: BaseItem }) {
   const [item, setItem] = useLocal(initial);
+  usePageWatchlistKey(item);
   const view = useView(item);
   const back = backTo(item, view);
   const played = !!item.UserData?.Played;

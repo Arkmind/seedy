@@ -164,7 +164,7 @@ function SubItem({ icon, label, open, onOpen }: { icon: IconName; label: string;
 
 /* The side menu sits right of the main one, level with the entry that opened it (left of it when there's no room;
    in place of it on a phone). */
-function SidePanel({ anchorSel, children }: { anchorSel: string; children: ComponentChildren }) {
+export function SidePanel({ anchorSel, children }: { anchorSel: string; children: ComponentChildren }) {
   const ref = useRef<HTMLDivElement>(null);
   const [style, setStyle] = useState<Record<string, string>>({ visibility: 'hidden' });
   useEffect(() => {

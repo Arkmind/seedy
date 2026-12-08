@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
-import { useRef, useState } from 'preact/hooks';
+import { createPortal } from 'preact/compat';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { cardArt, personImageUrl, tmdbImage, type CardArt } from '../api/images';
 import type { BaseItem } from '../api/types';
 import type { SeerrItem } from '../api/seedy';
@@ -11,7 +12,7 @@ import { isAudioItem } from '../audio/api';
 import { playItem } from '../audio/engine';
 import { Icon } from './icons';
 import { meStore } from '../lib/app-state';
-import { canWatchlist, onWatchlist, titleOnWatchlist, toggleWatchlist, toggleWatchlistTitle, watchlistStore } from '../lib/watchlist';
+import { canWatchlist, onWatchlist, titleOnWatchlist, toggleWatchlist, toggleWatchlistTitle, useWatchlistKey, watchlistStore, watchlistTarget } from '../lib/watchlist';
 import { t } from '../lib/i18n';
 
 /* ── Artwork ── */
@@ -100,6 +101,70 @@ export function CardPlay({ item, label, origin, onPlay }: { item: BaseItem; labe
 const playLabel = (item: BaseItem, name: string) =>
   ((item.UserData?.PlaybackPositionTicks ?? 0) > 0 && !item.UserData?.Played ? t('Resume {name}', { name }) : t('Play {name}', { name }));
 
+/* ── Watchlist bookmark over a poster ──
+   Adding to the watchlist board: outline while the title isn't on the list, filled white once it is; hovering it (or
+   reaching it with the keyboard) shows "Add to watchlist W" under it, since W does the same on any poster. */
+
+export function WatchlistMark({ on, class: cls, label, size = 16, onToggle }: {
+  on: boolean; class: string; label: string; size?: number; onToggle: () => void;
+}) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const [tip, setTip] = useState(false);
+  const timer = useRef(0);
+  const show = (delay: number) => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setTip(true), delay);
+  };
+  const hide = () => { window.clearTimeout(timer.current); setTip(false); };
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  return (
+    <>
+      <button
+        ref={ref} type="button" class={cls} aria-label={label} aria-pressed={on ? 'true' : 'false'} aria-keyshortcuts="W"
+        onPointerEnter={(e) => { if (e.pointerType === 'mouse') show(350); }}
+        onPointerLeave={hide}
+        onFocus={() => { if (ref.current?.matches(':focus-visible')) show(0); }}
+        onBlur={hide}
+        onClick={() => { hide(); onToggle(); }}
+      >
+        <Icon name="bookmark" size={size} stroke={2.2} filled={on} />
+      </button>
+      {tip && <MarkTip anchor={ref.current} on={on} onGone={hide} />}
+    </>
+  );
+}
+
+/* Under the button, from its left edge, kept inside the window; gone as soon as anything scrolls. */
+function MarkTip({ anchor, on, onGone }: { anchor: HTMLElement | null; on: boolean; onGone: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!anchor || !ref.current) return;
+    const r = anchor.getBoundingClientRect();
+    const w = ref.current.offsetWidth;
+    const vw = document.documentElement.clientWidth;
+    setPos({ left: Math.max(8, Math.min(r.left, vw - 8 - w)), top: r.bottom + 10 });
+  }, [anchor, on]);
+  useEffect(() => {
+    window.addEventListener('scroll', onGone, true);
+    return () => window.removeEventListener('scroll', onGone, true);
+  }, [onGone]);
+  return createPortal(
+    <div ref={ref} role="tooltip" class="mark-tip" style={pos ? { left: pos.left + 'px', top: pos.top + 'px' } : { visibility: 'hidden' }}>
+      {on ? t('Remove from watchlist') : t('Add to watchlist')}
+      <kbd>W</kbd>
+    </div>,
+    document.body
+  );
+}
+
+/* What W does over a library card: its movie or show, or an episode's show. */
+function useCardWatchlistKey(item: BaseItem) {
+  const supported = !!useStore(meStore).watchlist;
+  const target = supported ? watchlistTarget(item) : null;
+  return useWatchlistKey(target ? () => void toggleWatchlist(target, !watchlistStore.get().items.has(target.Id)) : null);
+}
+
 /* ── 16:9 item card ── */
 
 export interface ItemCardProps {
@@ -118,15 +183,23 @@ export interface ItemCardProps {
   origin?: string;
   titleSize?: 15 | 14;
   titleWeight?: 700 | 600;
-  /* Buttons over the art (the Continue watching card's ⋯). */
-  hoverTools?: ComponentChildren;
+  /* Buttons over the art: Home cards' ⋯. A function gets the card's title as last changed by them (marked watched…)
+     and how to change it. */
+  hoverTools?: ComponentChildren | ((item: BaseItem, replace: (next: BaseItem) => void) => ComponentChildren);
   grid?: boolean;
   artWidth?: number;
   onOpen?: () => void;
 }
 
 export function ItemCard(p: ItemCardProps) {
-  const item = p.item;
+  // What the card's menu changed (watched, favourite) until the row brings the title again.
+  const [live, setLive] = useState<BaseItem | null>(null);
+  const u = p.item.UserData;
+  useEffect(() => setLive(null), [p.item.Id, u?.Played, u?.IsFavorite, u?.PlaybackPositionTicks]);
+  const item = live?.Id === p.item.Id ? live : p.item;
+  const watched = live && p.watched !== undefined ? !!item.UserData?.Played : p.watched;
+  const progress = live && item.UserData?.Played ? undefined : p.progress;
+  const keys = useCardWatchlistKey(item);
   const title = p.title ?? (item.Type === 'Episode' ? item.SeriesName ?? item.Name : item.Name);
   const art = cardArt(item, p.artWidth ?? 640);
   const target = detailsPath(item);
@@ -142,19 +215,19 @@ export function ItemCard(p: ItemCardProps) {
   };
 
   return (
-    <div class={'card' + (canPlay ? ' has-play' : '')} style={style}>
+    <div class={'card' + (canPlay ? ' has-play' : '') + (p.hoverTools ? ' has-tool' : '')} style={style} {...keys}>
       <div class="card-media">
         <a href={href(target)} class="card-link" onClick={open} aria-label={name}>
           <Art art={art} title={title} />
           {p.tag && <span class="tag">{p.tag}</span>}
           {p.isNew && <span class="tag is-new">{t('New')}</span>}
           {p.unwatched ? <span class="count-pill">{t('Unwatched')} <b>{p.unwatched}</b></span> : null}
-          {p.watched && <WatchedCheck />}
+          {watched && <WatchedCheck />}
         </a>
         {canPlay && <span class="card-hover" aria-hidden="true" />}
         {canPlay && <CardPlay item={item} label={playLabel(item, name)} origin={p.origin} onPlay={p.onOpen} />}
-        {p.progress !== undefined && p.progress > 0 && <Progress fraction={p.progress} size={p.barSize ?? 8} class="card-bar" />}
-        {p.hoverTools}
+        {progress !== undefined && progress > 0 && <Progress fraction={progress} size={p.barSize ?? 8} class="card-bar" />}
+        {typeof p.hoverTools === 'function' ? p.hoverTools(item, setLive) : p.hoverTools}
       </div>
       <Link to={target} class="card-text" tabIndex={-1} onClick={() => p.onOpen?.()}>
         <span class={titleCls}>{title}</span>
@@ -213,10 +286,12 @@ export function LibraryCard({ item, meta, onToggleWatched, onToggleFavorite, run
   const keys = useStore(watchlistStore);
   const listable = !!useStore(meStore).watchlist && canWatchlist(item);
   const listed = listable && onWatchlist(keys, item);
+  const wkey = useWatchlistKey(listable && !picking ? () => void toggleWatchlist(item, !watchlistStore.get().items.has(item.Id)) : null);
   return (
     <div
       class={'card lib-card' + (canPlay ? ' has-play' : '') + (picking ? ' is-picking' : '') + (select?.selected ? ' is-picked' : '')}
       {...press}
+      {...wkey}
       onClickCapture={picking ? (e: MouseEvent) => {
         if ((e.target as HTMLElement).closest('.lib-pick')) return;
         e.preventDefault();
@@ -234,9 +309,7 @@ export function LibraryCard({ item, meta, onToggleWatched, onToggleFavorite, run
         <div class="lib-hover">
           <div class="lib-hover-top">
             {listable && (
-              <button type="button" class="lib-tool" aria-label={listed ? t('Remove from watchlist') : t('Add to watchlist')} aria-pressed={listed ? 'true' : 'false'} onClick={() => void toggleWatchlist(item, !listed)}>
-                <Icon name="bookmark" size={16} stroke={2.2} filled={listed} />
-              </button>
+              <WatchlistMark class="lib-tool is-mark" on={listed} label={listed ? t('Remove from watchlist') : t('Add to watchlist')} onToggle={() => void toggleWatchlist(item, !listed)} />
             )}
             <button type="button" class="lib-tool" aria-label={played ? t('Mark as unwatched') : t('Mark as watched')} aria-pressed={played ? 'true' : 'false'} onClick={onToggleWatched}>
               <Icon name="check" size={16} stroke={2.6} />
@@ -323,8 +396,9 @@ export function PosterCard({ item, width, canRequest, onRequest, requesting, sho
   const tv = useStore(tvActive);
   const listable = !!useStore(meStore).watchlist;
   const listed = titleOnWatchlist(useStore(watchlistStore), item);
+  const wkey = useWatchlistKey(listable && !tv ? () => void toggleWatchlistTitle(item) : null);
   return (
-    <div class="card poster-card" style={style}>
+    <div class="card poster-card" style={style} {...wkey}>
       <div class="card-media is-poster" tabIndex={-1}>
         <Link to={target} class="poster-link" aria-label={item.year && !upcoming ? t('{title}, {kind}, {year}', { title, kind: kindWord(item), year: item.year }) : t('{title}, {kind}', { title, kind: kindWord(item) })}>
           {poster ? <Img src={poster} class="art" /> : <span aria-hidden="true" class="art-title">{title}</span>}
@@ -333,21 +407,17 @@ export function PosterCard({ item, width, canRequest, onRequest, requesting, sho
         {!upcoming && <SeerrStatusPill status={item.status} />}
         {!showRequestButton && !tv && (
           <div class="poster-hover">
+            {listable && (
+              <WatchlistMark class="poster-mark" on={listed} label={listed ? t('Remove {title} from watchlist', { title }) : t('Add {title} to watchlist', { title })}
+                onToggle={() => void toggleWatchlistTitle(item, !listed)} />
+            )}
             {requestable && (
               <button type="button" class="btn btn-primary is-sm is-block" aria-haspopup={item.mediaType === 'tv' ? 'dialog' : undefined} disabled={requesting} onClick={() => onRequest(item)}>
                 <Icon name="plus" size={18} stroke={2.6} />
                 {requesting ? t('Requesting…') : t('Request')}
               </button>
             )}
-            <div class="poster-hover-row">
-              <Link to={target} class="btn poster-more">{inLibrary(item) ? t('Open') : t('More info')}</Link>
-              {listable && (
-                <button type="button" class="poster-mark" aria-label={listed ? t('Remove {title} from watchlist', { title }) : t('Add {title} to watchlist', { title })} aria-pressed={listed ? 'true' : 'false'}
-                  onClick={() => void toggleWatchlistTitle(item, !listed)}>
-                  <Icon name="bookmark" size={17} stroke={2.2} filled={listed} />
-                </button>
-              )}
-            </div>
+            <Link to={target} class="btn poster-more">{inLibrary(item) ? t('Open') : t('More info')}</Link>
           </div>
         )}
       </div>
@@ -396,11 +466,20 @@ export function UpcomingCard({ title, posterSrc, line, when, isToday, to, width 
 }
 
 /* Top 10: outlined rank tucked under the card. The link covers rank and card; the play disc sits above it. */
-export function Top10Card({ rank, item, meta, onOpen }: { rank: number; item: BaseItem; meta: string; onOpen?: () => void }) {
+export function Top10Card({ rank, item: given, meta, onOpen, tools }: {
+  rank: number; item: BaseItem; meta: string; onOpen?: () => void;
+  /* The ⋯ menu, as on the other Home cards. */
+  tools?: (item: BaseItem, replace: (next: BaseItem) => void) => ComponentChildren;
+}) {
+  const [live, setLive] = useState<BaseItem | null>(null);
+  const u = given.UserData;
+  useEffect(() => setLive(null), [given.Id, u?.Played, u?.IsFavorite, u?.PlaybackPositionTicks]);
+  const item = live?.Id === given.Id ? live : given;
   const art = cardArt(item, 600);
   const canPlay = canPlayCard(item);
+  const keys = useCardWatchlistKey(item);
   return (
-    <div class={'top10' + (canPlay ? ' has-play' : '')}>
+    <div class={'top10' + (canPlay ? ' has-play' : '') + (tools ? ' has-tool' : '')} {...keys}>
       <Link to={detailsPath(item)} class="top10-link" aria-label={t('Number {rank}: {name}', { rank, name: item.Name })} onClick={onOpen} />
       <span aria-hidden="true" class="top10-rank" style={{ width: rank === 10 ? '172px' : '100px' }}>{rank}</span>
       <div class="card top10-card">
@@ -408,6 +487,7 @@ export function Top10Card({ rank, item, meta, onOpen }: { rank: number; item: Ba
           <Art art={art} title={item.Name} />
           {canPlay && <span class="card-hover" aria-hidden="true" />}
           {canPlay && <CardPlay item={item} label={playLabel(item, item.Name)} onPlay={onOpen} />}
+          {tools?.(item, setLive)}
         </div>
         <span class="card-text">
           <span class="card-title">{item.Name}</span>
