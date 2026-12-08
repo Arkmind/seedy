@@ -111,6 +111,7 @@ export interface ItemCardProps {
   isNew?: boolean;
   progress?: number;
   barSize?: 8 | 6;
+  /* The ✓ top right; by default it follows the person's watched state. */
   watched?: boolean;
   unwatched?: number;
   /* Show the play disc; by default it shows for anything playable. */
@@ -131,6 +132,7 @@ export function ItemCard(p: ItemCardProps) {
   const art = cardArt(item, p.artWidth ?? 640);
   const target = detailsPath(item);
   const canPlay = p.play ?? canPlayCard(item);
+  const watched = p.watched ?? !!item.UserData?.Played;
   const name = title + (item.Type === 'Episode' && item.Name && item.Name !== title ? ', ' + item.Name : '');
   const style = p.width ? { flex: `0 0 ${p.width}px`, width: p.width + 'px' } : undefined;
   const titleCls = 'card-title' + (p.titleSize === 14 ? ' is-14' : '') + (p.titleWeight === 600 ? ' is-600' : '');
@@ -149,7 +151,7 @@ export function ItemCard(p: ItemCardProps) {
           {p.tag && <span class="tag">{p.tag}</span>}
           {p.isNew && <span class="tag is-new">{t('New')}</span>}
           {p.unwatched ? <span class="count-pill">{t('Unwatched')} <b>{p.unwatched}</b></span> : null}
-          {p.watched && <WatchedCheck />}
+          {watched && <WatchedCheck />}
         </a>
         {canPlay && <span class="card-hover" aria-hidden="true" />}
         {canPlay && <CardPlay item={item} label={playLabel(item, name)} origin={p.origin} onPlay={p.onOpen} />}
@@ -406,6 +408,7 @@ export function Top10Card({ rank, item, meta, onOpen }: { rank: number; item: Ba
       <div class="card top10-card">
         <div class="card-media">
           <Art art={art} title={item.Name} />
+          {item.UserData?.Played && <WatchedCheck />}
           {canPlay && <span class="card-hover" aria-hidden="true" />}
           {canPlay && <CardPlay item={item} label={playLabel(item, item.Name)} onPlay={onOpen} />}
         </div>

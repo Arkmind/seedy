@@ -575,6 +575,7 @@ export function ResumeCard({ item, width, origin, onOpen }: { item: BaseItem; wi
       width={width}
       tag={item.Type === 'Episode' ? episodeTag(item) : t('Movie')}
       progress={progressFraction(item)}
+      watched={false}
       meta={resumeMeta(item)}
       origin={origin}
       onOpen={onOpen}
@@ -634,6 +635,7 @@ export function NextUpCard({ item, width, origin, onOpen }: { item: BaseItem; wi
       width={width}
       tag={episodeTag(item)}
       isNew={isNewEpisode(item)}
+      watched={false}
       meta={join(episodeTag(item), item.Name)}
       origin={origin}
       onOpen={onOpen}
