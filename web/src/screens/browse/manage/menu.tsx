@@ -77,7 +77,7 @@ export function ItemMenu({ item, children, shortcut }: {
 
   const download = () => {
     downloadItems([item.Id]);
-    toast(t('Downloading {name}', { name: item.Name ?? '' }));
+    toast(t('Saving {name}', { name: item.Name ?? '' }));
   };
   const source = item.MediaSources?.[0];
   const fileSub = [source?.Container?.split(',')[0].toUpperCase(), source?.Size ? deleteSize(source.Size) : ''].filter(Boolean).join(' · ') || undefined;
@@ -97,7 +97,7 @@ export function ItemMenu({ item, children, shortcut }: {
             {children?.(close)}
             {listable && <SubItem icon="playlistAdd" label={t('Add to playlist')} open={sub === 'playlist'} onOpen={() => setSub('playlist')} />}
             {collectable && <SubItem icon="collection" label={t('Add to collection')} open={sub === 'collection'} onOpen={() => setSub('collection')} />}
-            {downloadable && <Entry icon="download" label={t('Download')} sub={fileSub} onSelect={act(download)} />}
+            {downloadable && <Entry icon="saveFile" label={t('Save the file')} sub={fileSub} onSelect={act(download)} />}
             {manage && (
               <>
                 <div role="separator" class="im-menu-sep" />

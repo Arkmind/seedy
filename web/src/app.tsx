@@ -37,6 +37,12 @@ import { LiveOnNow } from './screens/livetv/OnNow';
 import { LiveGuide } from './screens/livetv/Guide';
 import { LiveChannels } from './screens/livetv/Channels';
 import { LiveRecordings } from './screens/livetv/Recordings';
+import { Downloads } from './screens/offline/Downloads';
+import { DownloadHost } from './screens/offline/DownloadDialog';
+import { OfflineApp } from './screens/offline/OfflineApp';
+import { MeDownloads } from './screens/me/Downloads';
+import { startEngine, stopEngine } from './offline/engine';
+import { watchConnection } from './offline/mode';
 
 /* A module that loads on first use (the player pulls in hls.js, the reader epub.js; the admin pages are for admins
    only). After a plugin update an open tab asks for the old chunk: the page reloads once to pick up the new build. */
@@ -119,6 +125,8 @@ const ROUTES: Route[] = [
   { pattern: '/settings/subtitles', render: () => <MeSubtitles /> },
   { pattern: '/settings/display', render: () => <MeDisplay /> },
   { pattern: '/settings/controls', render: () => <MeControls /> },
+  { pattern: '/settings/downloads', render: () => <MeDownloads /> },
+  { pattern: '/downloads', render: () => <Downloads /> },
   { pattern: '/requests', render: () => <RequestsDiscover /> },
   { pattern: '/requests/my', render: () => <RequestsMine scope="mine" /> },
   { pattern: '/requests/all', render: () => <RequestsMine scope="all" /> },
@@ -157,12 +165,26 @@ export function App() {
   const state = useStore(bootState);
   const loc = useLocation();
   const me = useStore(meStore);
-  useEffect(() => { if (state === 'ready') { startReadyWatch(); syncPush(); } }, [state]);
+  useEffect(() => {
+    if (state === 'ready') { startReadyWatch(); syncPush(); startEngine(); watchConnection(); }
+    if (state === 'offlineMode') startEngine();
+    if (state === 'signedOut') stopEngine(true);
+  }, [state]);
   useEffect(listenForPush, []);
 
   if (state === 'booting') return <div class="boot"><div class="spinner" /></div>;
   if (state === 'signedOut') return <><SignIn /><ToastHost /><PartyHost /></>;
   if (state === 'offline') return <><Unreachable /><ToastHost /></>;
+  if (state === 'offlineMode') {
+    return (
+      <>
+        <OfflineApp player={(id) => <LazyPlayer id={id} />} />
+        <ConfirmHost />
+        <ToastHost />
+        <MeduToastHost />
+      </>
+    );
+  }
 
   let view: preact.JSX.Element = <NotFound />;
   for (const r of ROUTES) {
@@ -180,6 +202,7 @@ export function App() {
       <MeduToastHost />
       <PersonalHost />
       <ManageHost />
+      <DownloadHost />
       <AudioHost />
       <PartyHost />
     </>

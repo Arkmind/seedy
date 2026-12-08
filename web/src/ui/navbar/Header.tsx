@@ -16,6 +16,8 @@ import { SearchBox } from '../search/SearchBox';
 import { CastTargets, useCastSessions } from '../cast-menu';
 import './navbar.css';
 import { t } from '../../lib/i18n';
+import { offlineStore } from '../../offline/mode';
+import { downloadSupport } from '../../offline/register';
 
 /* The navigation bar (Navigation bar board): brand; Home, Libraries and Watchlist; a real search box in the
    middle; Requests, cast and the account menu on the right. Over the Home banner and a details hero it sits on the
@@ -114,7 +116,26 @@ export function Header({ variant = 'plain', active }: { variant?: 'overlay' | 'p
   // The bar re-measures on each render, so it follows what changes its width: Requests appearing, the brand's name.
   const watchlist = !!useStore(meStore).watchlist;
   useStore(brandingStore);
-  useFitBar(ref, !phone, compact && pageMode);
+  const offline = useStore(offlineStore);
+  useFitBar(ref, !phone && !offline, compact && pageMode);
+  if (offline) {
+    // Offline mode: what's saved in this browser, Downloads, and the Offline mark.
+    return (
+      <header ref={ref} class={'site-header nb nb-is-offline' + (glass ? ' is-overlay' : ' is-plain') + (stuck ? ' is-stuck' : '') + (phone ? ' is-phone' : '')}>
+        <Brand small={phone} />
+        {!phone && (
+          <nav aria-label={t('Main')} class="nb-nav">
+            <NavLink to="/" icon="home" label={t('Home')} current={active === 'home'} glass={glass} />
+            <NavLink to="/downloads" icon="download" label={t('Downloads')} current={false} glass={glass} />
+          </nav>
+        )}
+        <div class="nb-actions header-actions">
+          <span class={'nb-offline' + (glass ? ' is-glass' : '')}><Icon name="cloudOff" size={16} stroke={2.2} />{t('Offline')}</span>
+          <AccountButton variant={phone ? 'phone' : 'pill'} glass={glass} highlighted={active === 'settings'} />
+        </div>
+      </header>
+    );
+  }
   return (
     <>
       <header ref={ref} class={'site-header nb' + (glass ? ' is-overlay' : ' is-plain') + (stuck ? ' is-stuck' : '') + (phone ? ' is-phone' : '')}>
@@ -286,6 +307,7 @@ export function Avatar({ size = 44, light }: { size?: number; light?: boolean })
 export function AccountButton({ highlighted, variant = 'circle', glass }: { highlighted?: boolean; variant?: 'circle' | 'pill' | 'phone'; glass?: boolean }) {
   const user = useStore(userStore);
   const me = useStore(meStore);
+  const offline = useStore(offlineStore);
   const leave = () => signOut().then(() => navigate('/', { replace: true, force: true }));
   return (
     <MenuButton
@@ -323,11 +345,21 @@ export function AccountButton({ highlighted, variant = 'circle', glass }: { high
             <span class="two"><span class="menu-who-name">{user?.Name}</span><span class="sub">{me.isAdmin ? t('Administrator') : t('Profile')}</span></span>
           </div>
           <div class="menu-sep" />
-          {me.watchlist && <MenuItem icon="heart" label={t('Favorites')} onSelect={() => { close(); navigate('/favorites'); }} />}
-          {me.historyEnabled && <MenuItem icon="history" label={t('Viewing history')} onSelect={() => { close(); navigate('/history'); }} />}
-          <MenuItem icon="sliders" label={t('Settings')} onSelect={() => { close(); navigate('/settings'); }} />
-          {me.isAdmin && <MenuItem icon="shield" label={t('Admin')} onSelect={() => { close(); navigate('/admin'); }} />}
-          <MenuItem icon="external" label={t('Jellyfin app')} href={JELLYFIN_WEB} />
+          {me.watchlist && !offline && <MenuItem icon="heart" label={t('Favorites')} onSelect={() => { close(); navigate('/favorites'); }} />}
+          {offline ? (
+            <>
+              <MenuItem icon="download" label={t('Downloads')} onSelect={() => { close(); navigate('/downloads'); }} />
+              <MenuItem icon="sliders" label={t('Download settings')} onSelect={() => { close(); navigate('/settings/downloads'); }} />
+            </>
+          ) : (
+            <>
+              {me.historyEnabled && <MenuItem icon="history" label={t('Viewing history')} onSelect={() => { close(); navigate('/history'); }} />}
+              {downloadSupport() !== 'unsupported' && <MenuItem icon="download" label={t('Downloads')} onSelect={() => { close(); navigate('/downloads'); }} />}
+              <MenuItem icon="sliders" label={t('Settings')} onSelect={() => { close(); navigate('/settings'); }} />
+            </>
+          )}
+          {me.isAdmin && !offline && <MenuItem icon="shield" label={t('Admin')} onSelect={() => { close(); navigate('/admin'); }} />}
+          {!offline && <MenuItem icon="external" label={t('Jellyfin app')} href={JELLYFIN_WEB} />}
           <div class="menu-sep" />
           <MenuItem icon="signOut" label={t('Sign out')} onSelect={() => { close(); void leave(); }} />
         </>
