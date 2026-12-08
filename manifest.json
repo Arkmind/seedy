@@ -2,6 +2,14 @@
   {
     "versions": [
       {
+        "version": "0.6.1.0",
+        "changelog": "# What's Changed\n- Collections play in order\n  When a movie ends, the next film of its collection counts down first\n- Smart Download, only your shows\n  Up to 4 shows watched in the last 2 weeks, where you finished an episode\n\n## Updating\n- Update the Seedy plugin from Jellyfin's plugin catalogue, then restart Jellyfin.\n- Phones and TVs: Seedy offers this version itself (or update from Google Play).\n\n**Full changelog**: https://github.com/Arkmind/seedy/compare/v0.6.0...v0.6.1",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/Arkmind/seedy/releases/download/v0.6.1/seedy_0.6.1.0.zip",
+        "checksum": "cce432a74d0423a7a8ea25aa013e5e73",
+        "timestamp": "2026-12-08T15:05:20Z"
+      },
+      {
         "version": "0.6.0.0",
         "changelog": "# What's Changed\n- Watch without a connection\n  Download movies and episodes on your phone or computer, Smart Download keeps the next ones\n- Add to your Watchlist anywhere\n  Long-press a title on your phone, or use its ⋯ menu on the web, with Undo\n- Smoother swipes on your phone\n  Swipe sheets down to close them, and swipe back to slide the page away\n- A ✓ on what you’ve watched\n  Every Home row marks the titles you’ve seen, on the web, phone and TV\n\n## Fixes\n- On the web, Try again after a server outage picks up where you stopped instead of starting over.\n- On the web, opening a title from Home's \"Arrived\" notice clears it, like closing it does.\n\n## Updating\n- Update the Seedy plugin from Jellyfin's plugin catalogue, then restart Jellyfin. Downloads on the web need Seedy to be reached over https.\n- Phones and TVs: Seedy offers this version itself (or update from Google Play).\n\n**Full changelog**: https://github.com/Arkmind/seedy/compare/v0.5.9...v0.6.0",
         "targetAbi": "12.0.0.0",
