@@ -47,8 +47,9 @@ export const meStore = createStore<seedy.Me>(fallbackMe());
 export const playbackPrefs = (prefs: seedy.UserPrefs | undefined = meStore.get().prefs): seedy.PlaybackPrefs => ({ ...DEFAULT_PLAYBACK, ...(prefs?.playback ?? {}) });
 export const viewsStore = createStore<BaseItem[]>([]);
 export const brandingStore = createStore<seedy.Branding>(DEFAULT_BRANDING);
-/* 'offline': the server didn't answer (restarting, network down) — keep the session and offer a retry. */
-export const bootState = createStore<'booting' | 'signedOut' | 'ready' | 'offline'>('booting');
+/* 'offline': the server didn't answer (restarting, network down) — keep the session and offer a retry.
+   'offlineMode': no server, but this browser has downloads — Seedy opens them (offline/mode.ts). */
+export const bootState = createStore<'booting' | 'signedOut' | 'ready' | 'offline' | 'offlineMode'>('booting');
 
 /* A personal accent (Settings · Display) goes over the server's; Seedy's personal settings install it at start-up. */
 let accentFilter: (serverAccent: string) => string = (a) => a;
@@ -115,6 +116,8 @@ async function loadSignedIn(user: User) {
   viewsStore.set(views);
   if (me.watchlist) void loadWatchlist();
   bootState.set('ready');
+  // What offline mode opens with, should the connection go.
+  void import('../offline/mode').then((m) => m.saveSnapshot(user, me, [])).catch(() => undefined);
 }
 
 /* Set by the personal settings' save queue: while it still has prefs on the way, a profile refresh keeps the prefs
@@ -154,7 +157,8 @@ export async function boot() {
     } catch (e) {
       // Only a rejected token means signed out; anything else is the server being away for a moment.
       if (!(e instanceof ApiError) || (e.status !== 401 && e.status !== 403)) {
-        bootState.set('offline');
+        const offline = await import('../offline/mode').then((m) => m.offlineAtStart(), () => false);
+        if (!offline) bootState.set('offline');
         return;
       }
     }

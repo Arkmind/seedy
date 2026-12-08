@@ -26,7 +26,7 @@ import { loadAss } from './ass';
 import { closestTrack, lastTracks, trackSig } from './carry';
 import { ChaptersPanel } from './ChaptersPanel';
 import { Compare } from './Compare';
-import { TEXT_SUB_CODECS, type ProfileOptions } from './device-profile';
+import { TEXT_SUB_CODECS } from './device-profile';
 import { EndOfMovie, type TileRect } from './EndOfMovie';
 import { EpisodesPanel } from './EpisodesPanel';
 import { externalApps, openExternal } from './external';
@@ -42,8 +42,8 @@ import {
 import { loadPgs } from './pgs';
 import { Scrubber, VolumeSlider } from './Scrubber';
 import {
-  applyCastQuality, AUTO_BITRATE, autoBitrate, bitrateLabel, customPlayback, detectLocation, deviceStore, locationStore, maxVideoWidth,
-  resolveStyle, seekSteps, stillRule, segmentMode, setSubtitleStyle, SIZE_FROM_PREFS, SIZE_TO_PREFS, softPlayerSlow, type DeviceSettings,
+  applyCastQuality, AUTO_BITRATE, autoBitrate, bitrateLabel, customPlayback, detectLocation, deviceStore, locationStore, profileOptions,
+  resolveStyle, seekSteps, stillRule, segmentMode, setSubtitleStyle, SIZE_FROM_PREFS, SIZE_TO_PREFS, softPlayerSlow,
   type NetworkLocation, type SubtitleStyle
 } from './settings';
 import { recordMoment } from '../screens/wrapped/api';
@@ -64,6 +64,7 @@ import { toggleFullscreen as toggleFullscreenOf, useFullscreen } from '../lib/fu
 import { pipSupported, saveVolume, setVolume as setMediaVolume, toggleMute as toggleMediaMute, togglePip as togglePipOf } from './controls';
 import { BackButton, PBtn } from './parts';
 import { itemTitle, useTitle } from '../lib/title';
+import { isOffline } from '../offline/mode';
 
 /* ───────────────────────── Route entry ───────────────────────── */
 
@@ -157,7 +158,9 @@ export function Player({ id }: { id: string }) {
   }, [id, attempt]);
 
   if (state.error || (state.item && !isPlayable(state.item))) {
-    const copy = state.error
+    const copy = state.error && isOffline()
+      ? { title: tr('Not on this computer'), text: tr('This title isn’t downloaded. It plays once you’re back online.') }
+      : state.error
       ? state.error instanceof ApiError && state.error.status === 404
         ? { title: tr('Title not found'), text: tr('It may have been removed from the library.') }
         : { title: tr("Couldn't load this title"), text: state.error.message || tr('The server did not answer.') }
@@ -241,6 +244,7 @@ function statusText(stream: ActiveStream, isAudio: boolean, vw: number, vh: numb
   const ch = channelsLabel(a?.Channels);
   if (isAudio) return [tr(stream.kind), (a?.Codec ?? '').toUpperCase(), ch].filter(Boolean).join(' · ');
   if (stream.kind === 'Transcoding') return [tr('Transcoding'), resLabel(vw, vh)].filter(Boolean).join(' · ');
+  if (stream.kind === 'Downloaded') return [tr('Downloaded'), stream.label || resLabel(vw, vh), ch].filter(Boolean).join(' · ');
   const v = videoStream(s);
   const pic = [resLabel(v?.Width, v?.Height), hdrLabel(v?.VideoRangeType)].filter(Boolean).join(' ');
   const how = stream.engine === 'soft' ? tr('Decoded here') : stream.engine === 'remux' ? tr('Repackaged here') : tr(stream.kind);
@@ -274,26 +278,6 @@ const prefQuality = (q: PlaybackPrefs['maxQuality']): QualityId => (q === '4k' |
 function makeBitrateFor(prefs: PlaybackPrefs) {
   const cap = prefs.maxQuality !== 'auto' ? qualityBitrate(prefQuality(prefs.maxQuality)) : null;
   return (q: QualityId, loc: NetworkLocation = locationStore.get() ?? 'home') => (q === 'auto' ? autoBitrate(deviceStore.get(), loc, cap) : qualityBitrate(q));
-}
-
-/* This device's settings, as the device profile takes them. */
-function profileOptions(d: DeviceSettings): ProfileOptions {
-  return {
-    maxAudioChannels: d.audioChannels,
-    cbrAudio: d.cbrAudio,
-    maxWidth: maxVideoWidth(d.maxResolution),
-    limitResolution: d.limitResolution,
-    preferFmp4: d.preferFmp4,
-    hevc: d.hevc,
-    av1: d.av1,
-    hdr: d.hdr,
-    dts: d.dts,
-    truehd: d.truehd,
-    mkv: d.mkv,
-    burnIn: d.subtitleBurnIn,
-    pictureSubtitles: d.pictureSubtitles,
-    styledSubtitles: d.subtitleEngine === 'auto'
-  };
 }
 
 /* Same stream after the item's streams were re-read (a downloaded subtitle shifts indexes). */

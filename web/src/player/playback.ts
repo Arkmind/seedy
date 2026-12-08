@@ -9,6 +9,7 @@ import { t } from '../lib/i18n';
 import { browserSupport, buildDeviceProfile, convertingProfile, mediaSourceApi, PROFILE_DEFAULTS, type ProfileOptions } from './device-profile';
 import { closeLiveStream, liveDeviceProfile, stopEncoding, trackClose } from './live-profile';
 import { recordDecoder } from '../api/seedy';
+import { localStream, savedSubtitleUrl } from '../offline/playback';
 import { MediaBridge } from './media';
 import type { SoftMedia } from './soft-media';
 import type { PreparedRemux, RemuxMedia } from './remux-media';
@@ -59,8 +60,11 @@ export interface ActiveStream {
   playSessionId: string;
   source: MediaSource;
   method: PlayMethod;
-  /* What the status pill says: a remux through HLS is still "Direct stream". */
-  kind: 'Direct play' | 'Direct stream' | 'Transcoding';
+  /* What the status pill says: a remux through HLS is still "Direct stream"; a title saved in this browser plays as
+     "Downloaded". */
+  kind: 'Direct play' | 'Direct stream' | 'Transcoding' | 'Downloaded';
+  /* The saved picture ("1080p"), for a downloaded title. */
+  label?: string;
   url: string;
   isHls: boolean;
   /* Progressive transcodes start their timeline at the requested position. */
@@ -187,6 +191,9 @@ function transcodeKind(url: string): ActiveStream['kind'] {
 
 /* [paused]: the stream opens without playing (Lumen would otherwise start it by itself). */
 async function requestStream(item: BaseItem, opts: StreamOptions, paused = false): Promise<ActiveStream> {
+  /* Saved in this browser: it plays from there (offline/playback.ts). */
+  const saved = await localStream(item, opts).catch(() => null);
+  if (saved) return saved;
   /* A live TV channel: the server picks its source and opens the live stream; it always goes through the server. */
   const live = item.Type === 'TvChannel';
   const msId = live ? undefined : opts.mediaSourceId ?? item.MediaSources?.[0]?.Id ?? item.Id;
@@ -365,6 +372,8 @@ export function subtitleFormat(s: MediaStream): SubtitleFormat {
 
 /* Address of a subtitle stream in the format the server delivers it in (WebVTT unless ASS or PGS). */
 export function subtitleUrl(item: BaseItem, source: MediaSource, s: MediaStream, format: SubtitleFormat = subtitleFormat(s)): string {
+  const saved = savedSubtitleUrl(item.Id, s, format);
+  if (saved) return saved;
   const ext = format === 'ass' ? ((s.Codec ?? '').toLowerCase() === 'ssa' ? 'ssa' : 'ass') : format === 'pgs' ? 'pgssub' : 'vtt';
   if (s.DeliveryUrl && !/^https?:/i.test(s.DeliveryUrl)) {
     return withApiKey(s.DeliveryUrl.replace(/\/Stream\.[a-z0-9]+(\?|$)/i, `/Stream.${ext}$1`));

@@ -4,6 +4,7 @@ import { createStore, removeLocal, safeLocal, saveLocal } from '../lib/store';
 import { formatNumber } from '../lib/i18n';
 import { softMode, type SoftMode } from './soft-profile';
 import { DEFAULT_SUBTITLES } from '../lib/app-state';
+import type { ProfileOptions } from './device-profile';
 
 /* Settings behind Settings · Playback and Settings · Subtitles, as the player reads them.
    "This device" settings live in this browser (localStorage, `seedy.device.*`); the rest follow the profile
@@ -429,4 +430,24 @@ export function applyCastQuality(sessionId: string) {
   const bps = deviceStore.get().qualityCast;
   if (!bps) return;
   void post<void>(`/Sessions/${sessionId}/Command`, { Name: 'SetMaxStreamingBitrate', Arguments: { MaxBitrate: String(bps) } }).catch(() => undefined);
+}
+
+/* This device's settings, as the device profile takes them. */
+export function profileOptions(d: DeviceSettings): ProfileOptions {
+  return {
+    maxAudioChannels: d.audioChannels,
+    cbrAudio: d.cbrAudio,
+    maxWidth: maxVideoWidth(d.maxResolution),
+    limitResolution: d.limitResolution,
+    preferFmp4: d.preferFmp4,
+    hevc: d.hevc,
+    av1: d.av1,
+    hdr: d.hdr,
+    dts: d.dts,
+    truehd: d.truehd,
+    mkv: d.mkv,
+    burnIn: d.subtitleBurnIn,
+    pictureSubtitles: d.pictureSubtitles,
+    styledSubtitles: d.subtitleEngine === 'auto'
+  };
 }
