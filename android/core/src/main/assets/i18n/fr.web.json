@@ -4787,6 +4787,8 @@
  "{n} / 100": "{n} / 100",
  "{n} EP": "{n} EP",
  "{n} EPs": "{n} EP",
+ "{n} GB": "{n} Go",
+ "{n} MB": "{n} Mo",
  "{n} MB/s": "{n} Mo/s",
  "{n} active": "{n} actifs",
  "{n} ahead": "{n} d’avance",
