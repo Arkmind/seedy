@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -101,6 +102,10 @@ import io.github.arkmind.seedy.mobile.signin.QuickConnectSheet
 import io.github.arkmind.seedy.mobile.signin.SignInFor
 import io.github.arkmind.seedy.mobile.signin.UnreachableScreen
 import io.github.arkmind.seedy.mobile.update.UpdatedNotice
+import io.github.arkmind.seedy.mobile.offline.BackOnlineNote
+import io.github.arkmind.seedy.mobile.offline.DownloadsScreen
+import io.github.arkmind.seedy.mobile.offline.OfflineApp
+import io.github.arkmind.seedy.mobile.offline.OfflineWatch
 import io.github.arkmind.seedy.mobile.update.UpdatePrompt
 import io.github.arkmind.seedy.mobile.wrapped.WrappedRoute
 import io.github.arkmind.seedy.player.Network
@@ -138,6 +143,7 @@ fun MobileApp(core: SeedyCore, appVersion: String = "") {
             is SessionState.SignedOut -> SignInFlow(core, s.server, quickConnectNext, finderQuickConnect) { quickConnectNext = false }
             is SessionState.Unreachable -> Unreachable(core, s.server, finderQuickConnect)
             is SessionState.SignedIn -> SignedIn(core, s.session, appVersion)
+            is SessionState.Offline -> OfflineApp(core, s.session, appVersion)
         }
     }
 }
@@ -234,9 +240,12 @@ private fun Unreachable(core: SeedyCore, server: SavedServer, onFinderQuickConne
             welcomed.await()
         })
     }
+    val saved by produceState(0, server) { value = core.sessions.offlineCount(server) }
+    val scope = rememberCoroutineScope()
     UnreachableScreen(
         server, retryIn = if (retry.running) null else retry.left, onRetry = retry::now, onChooseServer = { choosing = true },
         answered = answered, onWelcomed = { welcomed.complete(Unit) },
+        downloads = saved, onDownloads = { scope.launch { core.sessions.watchOffline(server) } },
     )
 }
 
@@ -245,7 +254,8 @@ private data object TabsKey
 @Composable
 private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) {
     val scope = rememberCoroutineScope()
-    val images = remember(session) { Images(session.api) }
+    // Pictures saved with downloads are drawn from the phone.
+    val images = remember(session) { Images(session.api, core.offline::art) }
     // The phone's Requests tab, as the web's: Seerr, or music or book requests (TV's Requests stays Seerr's).
     val me by session.seedyFlow.collectAsState()
     val viewer = rememberViewer(session, images).let { v -> if (me?.media?.let { it.music || it.books } == true) v.copy(requests = true) else v }
@@ -297,6 +307,8 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
             }
         }
     }
+    // Downloads pick up where they stopped, Smart Download runs in the background; no connection: offline mode.
+    OfflineWatch(core, session, inPlayer = { stack.lastOrNull() is Route.Player })
     CompositionLocalProvider(LocalViewer provides viewer, LocalSession provides session, LocalCore provides core, LocalMobileNav provides nav, LocalAudio provides audio) {
         AudioScope {
             Box(Modifier.fillMaxSize()) {
@@ -362,6 +374,11 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
                         entry<Route.LiveTv> { LiveTvRoute() }
                         entry<Route.Settings> { WithTabBar(tabs, tab, nav, reserve = true) { SettingsRoute(appVersion) } }
                         entry<Route.SettingsPage> { SettingsPageRoute(it.page, appVersion) }
+                        entry<Route.Downloads> {
+                            WithTabBar(tabs, tab, nav, reserve = true) {
+                                DownloadsScreen(session, onBack = nav::back, onSettings = { nav.go(Route.SettingsPage("downloads")) }, onOpen = nav::open, bottomPadding = 0.dp)
+                            }
+                        }
                         entry<Route.History> { WithTabBar(tabs, tab, nav, reserve = true) { HistoryRoute() } }
                         entry<Route.Favorites> { WithTabBar(tabs, tab, nav, reserve = true) { FavoritesRoute() } }
                         entry<Route.Player> { PlayerRoute(it.id, it.startTicks, it.maxBitrate) }
@@ -386,6 +403,8 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
                         onWait = { asking = null },
                     )
                 }
+                // Board "Android · Back online": what the server got of what was watched offline.
+                BackOnlineNote(Modifier.align(Alignment.BottomCenter).padding(bottom = barHeight() + 12.dp))
                 // Board "Android · Update ready": a newer Seedy, offered from the top of the tabs (not on a return to a player).
                 val playing = stack.lastOrNull().let { it is Route.Player || it is Route.NowPlaying || it is Route.AudiobookPlayer }
                 UpdatePrompt(visible = rememberUpdateAllowed(atTop = stack.size == 1, inPlayer = playing))

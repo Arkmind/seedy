@@ -2,6 +2,7 @@ package io.github.arkmind.seedy.mobile.signin
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontFamily
@@ -39,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import io.github.arkmind.seedy.core.data.SavedServer
 import io.github.arkmind.seedy.core.data.host
 import io.github.arkmind.seedy.core.i18n.t
+import io.github.arkmind.seedy.core.i18n.tn
 import io.github.arkmind.seedy.mobile.parts.tap
 import io.github.arkmind.seedy.ui.components.BrandMark
 import io.github.arkmind.seedy.ui.components.DeepScenes
@@ -70,6 +73,8 @@ fun UnreachableScreen(
     onChooseServer: () -> Unit,
     answered: Boolean = false,
     onWelcomed: () -> Unit = {},
+    downloads: Int = 0,
+    onDownloads: () -> Unit = {},
 ) {
     val still = rememberStillMotion()
     val welcome by rememberUpdatedState(onWelcomed)
@@ -113,6 +118,16 @@ fun UnreachableScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         SText(t("Choose another server"), size = 15.sp, weight = 800, color = SeedyColors.White)
+                    }
+                    // What this profile saved on the phone plays without the server.
+                    if (downloads > 0) Row(
+                        Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(15.dp)).border(1.5.dp, Color(0xFF3A3A3A), RoundedCornerShape(15.dp))
+                            .tap(enabled = !answered, onClick = onDownloads),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    ) {
+                        SIcon(WebIcons.Download, size = 18.dp, color = SeedyColors.White, stroke = 2.2f)
+                        SText(tn(downloads, "Watch your download", "Watch your {n} downloads"), size = 15.sp, weight = 800, color = SeedyColors.White)
                     }
                 }
                 Row(Modifier.padding(top = 18.dp).alpha(actions), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

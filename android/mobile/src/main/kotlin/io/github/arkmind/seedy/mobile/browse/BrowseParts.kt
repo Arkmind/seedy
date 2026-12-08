@@ -239,6 +239,8 @@ fun NoticeCard(
     onClick: (() -> Unit)? = null,
     padding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
     subColor: Color = SeedyColors.Text3,
+    /** The icon's colour (the accent unless a board says otherwise). */
+    iconColor: Color? = null,
     trailing: @Composable () -> Unit = { SIcon(AppIcons.Chevron, size = 18.dp, color = SeedyColors.Text2) },
 ) {
     Row(
@@ -249,7 +251,7 @@ fun NoticeCard(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.size(36.dp).background(SeedyColors.Surface, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-            SIcon(icon, size = 18.dp, color = LocalAccent.current, stroke = 2.2f)
+            SIcon(icon, size = 18.dp, color = iconColor ?: LocalAccent.current, stroke = 2.2f)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             SText(title, size = 14.sp, weight = 700, color = SeedyColors.White, maxLines = 2)

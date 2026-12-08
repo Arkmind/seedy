@@ -87,6 +87,10 @@ import io.github.arkmind.seedy.ui.theme.SText
 import io.github.arkmind.seedy.ui.theme.SeedyColors
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
+import io.github.arkmind.seedy.core.offline.OfflineState
+import io.github.arkmind.seedy.mobile.offline.SavedGlyph
+import io.github.arkmind.seedy.mobile.offline.SavedState
+import io.github.arkmind.seedy.ui.icons.OfflineIcons
 import java.time.LocalDate
 import java.util.UUID
 import kotlin.math.min
@@ -112,6 +116,24 @@ class DetailsActions(
     val onRequest: (List<Int>) -> Unit = {},
     /** Opens the More menu (null: no menu button). */
     val onMore: (() -> Unit)? = null,
+    /** Titles kept on this phone (Downloads): the Download button, the episodes' buttons, the offline page. */
+    val saved: SavedUi? = null,
+)
+
+/**
+ * What the details page shows about titles kept on this phone: the Download button's state ([title], null without
+ * one), each episode's, and what tapping them does. [offline]: opened without the server (board "Android · Offline,
+ * series details"): "Offline" at the top, no trailer, [note] under the actions, episodes not on the phone faded.
+ */
+class SavedUi(
+    val title: SavedState?,
+    val episode: (BaseItemDto) -> SavedState = { SavedState(null) },
+    val onTitle: () -> Unit = {},
+    val onEpisode: (BaseItemDto) -> Unit = {},
+    val offline: Boolean = false,
+    val note: Pair<String, String>? = null,
+    /** The season's line on the right of its picker ("2 on this phone"), instead of how much was watched. */
+    val seasonNote: String? = null,
 )
 
 /**
@@ -144,7 +166,7 @@ fun DetailsScreen(state: DetailsViewModel.State, actions: DetailsActions, canReq
                     items(3) { Box(Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth().height(72.dp).clip(RoundedCornerShape(12.dp)).background(SeedyColors.Panel)) }
                 } else if (eps != null) {
                     if (eps.isEmpty()) item { SText(t("No episodes in this season yet."), Modifier.padding(20.dp), size = 13.sp, color = SeedyColors.Text2) }
-                    items(eps, key = { it.id }) { ep -> EpisodeRow(ep, upNext = !state.again && ep.id == state.target?.item?.id, onPlay = { actions.onEpisode(ep) }) }
+                    items(eps, key = { it.id }) { ep -> EpisodeRow(ep, upNext = !state.again && ep.id == state.target?.item?.id, onPlay = { actions.onEpisode(ep) }, saved = actions.saved) }
                 }
                 similar(state, actions)
             }
@@ -193,6 +215,7 @@ private fun TopButtons(actions: DetailsActions, onMore: (() -> Unit)?) {
     ) {
         GlassButton(WebIcons.ArrowLeft, 22.dp, actions.onBack)
         Spacer(Modifier.weight(1f))
+        if (actions.saved?.offline == true) OfflineChip(Modifier.padding(end = 4.dp))
         if (onMore != null) GlassButton(AppIcons.MoreVertical, 22.dp, onMore)
     }
 }
@@ -229,6 +252,12 @@ private fun Top(state: DetailsViewModel.State, item: BaseItemDto, actions: Detai
                 PlayButton(state, item, actions.onPlay, enabled = !isList || !state.children.isNullOrEmpty())
                 Progress(state, item)
                 ActionGrid(state, item, actions)
+            }
+            actions.saved?.note?.let { (title, sub) ->
+                NoticeCard(
+                    OfflineIcons.CloudOff, title, sub, padding = PaddingValues(12.dp), subColor = SeedyColors.Text2, iconColor = SeedyColors.TextHero,
+                    trailing = {},
+                )
             }
             item.overview?.takeIf { it.isNotBlank() }?.let { SText(it, size = 13.sp, lineHeight = 1.55f, color = SeedyColors.TextHero, maxLines = 3) }
             val gaps = state.gaps
@@ -325,7 +354,7 @@ private fun ActionGrid(state: DetailsViewModel.State, item: BaseItemDto, actions
     val video = item.type == BaseItemKind.MOVIE || item.type == BaseItemKind.EPISODE || item.type == BaseItemKind.VIDEO
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         if (video || item.type == BaseItemKind.SERIES) {
-            Action(WebIcons.Trailer, t("Trailer"), actions.onTrailer, Modifier.weight(1f), enabled = state.hasTrailer)
+            Action(WebIcons.Trailer, t("Trailer"), actions.onTrailer, Modifier.weight(1f), enabled = state.hasTrailer && actions.saved?.offline != true)
         }
         if (video && !played && item.inProgress) Action(WebIcons.Restart, t("Start over"), actions.onStartOver, Modifier.weight(1f))
         // Watchlist, Watched and Favorite (as the web's Movie details · watched board): a light disc behind the icon once on.
@@ -335,7 +364,11 @@ private fun ActionGrid(state: DetailsViewModel.State, item: BaseItemDto, actions
         }
         Action(WebIcons.Check, t("Watched"), actions.onPlayed, Modifier.weight(1f), stroke = if (played) 2.6f else 2.2f, on = played)
         Action(if (fav) AppIcons.HeartFilled else WebIcons.Heart, t("Favorite"), actions.onFavorite, Modifier.weight(1f), on = fav)
-        if (item.type == BaseItemKind.SERIES || item.type == BaseItemKind.BOX_SET || item.type == BaseItemKind.PLAYLIST || item.type == BaseItemKind.FOLDER) {
+        val saved = actions.saved?.title
+        // Board "Android · Series details": Download takes Shuffle's place (Shuffle moves to the More menu).
+        if (saved != null && (video || item.type == BaseItemKind.SERIES)) {
+            DownloadAction(saved, actions.saved.offline, actions.saved.onTitle, Modifier.weight(1f))
+        } else if (item.type == BaseItemKind.SERIES || item.type == BaseItemKind.BOX_SET || item.type == BaseItemKind.PLAYLIST || item.type == BaseItemKind.FOLDER) {
             Action(WebIcons.Shuffle, t("Shuffle"), actions.onShuffle, Modifier.weight(1f))
         }
     }
@@ -414,19 +447,57 @@ private fun SeasonBar(state: DetailsViewModel.State, actions: DetailsActions, to
                 }
             }
         }
-        seasonChip(eps, today)?.let { WatchedChip(it) }
+        val note = actions.saved?.seasonNote
+        if (note != null) SText(note, size = 12.sp, color = SeedyColors.Text3, maxLines = 1) else seasonChip(eps, today)?.let { WatchedChip(it) }
+    }
+}
+
+/** The Download button: "Download", a ring while it comes, "On phone" once it's here. */
+@Composable
+private fun DownloadAction(s: SavedState, offline: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    val label = when (s.state) {
+        null -> t("Download")
+        OfflineState.Done -> t("On phone")
+        OfflineState.Failed -> t("Try again")
+        OfflineState.Paused -> t("Paused")
+        OfflineState.Queued -> t("Waiting")
+        OfflineState.Downloading -> "${(s.fraction * 100).toInt()}%"
+    }
+    Column(
+        modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(12.dp)).tap(enabled = !offline || s.state == OfflineState.Done, onClick = onClick).padding(vertical = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+            if (s.state == null) SIcon(WebIcons.Download, size = 22.dp, color = SeedyColors.Text) else SavedGlyph(s, size = 22.dp)
+        }
+        SText(label, size = 12.sp, weight = 600, color = SeedyColors.Text, maxLines = 1)
+    }
+}
+
+/** "⊘ Offline": the page was opened without the server. */
+@Composable
+fun OfflineChip(modifier: Modifier = Modifier, background: Color = SeedyColors.Glass) {
+    Row(
+        modifier.height(30.dp).clip(RoundedCornerShape(999.dp)).background(background).padding(start = 10.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        SIcon(OfflineIcons.CloudOff, size = 15.dp, color = SeedyColors.TextHero, stroke = 2.2f)
+        SText(t("Offline"), size = 12.sp, weight = 800, color = SeedyColors.TextHero, maxLines = 1)
     }
 }
 
 /** One episode: its picture (watched mark, progress), "2 · The Pass", "52 min · 34 min left", and a play button. */
 @Composable
-private fun EpisodeRow(ep: BaseItemDto, upNext: Boolean, onPlay: () -> Unit) {
+private fun EpisodeRow(ep: BaseItemDto, upNext: Boolean, onPlay: () -> Unit, saved: SavedUi? = null) {
     val viewer = LocalViewer.current
-    val playable = !ep.isVirtual
+    val here = saved?.episode?.invoke(ep)
+    // Offline, only what's on the phone plays.
+    val away = saved?.offline == true && here?.state != OfflineState.Done
+    val playable = !ep.isVirtual && !away
     Row(
         Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp).bleed(6.dp).clip(RoundedCornerShape(12.dp))
             .background(if (upNext) SeedyColors.Row else Color.Transparent).tap(enabled = playable, onClick = onPlay).padding(6.dp)
-            .alpha(if (playable) 1f else 0.45f),
+            .alpha(if (away) 0.4f else if (playable) 1f else 0.45f),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.width(128.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) {
@@ -436,11 +507,18 @@ private fun EpisodeRow(ep: BaseItemDto, upNext: Boolean, onPlay: () -> Unit) {
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             SText(join(ep.episodeNumber, ep.name), size = 14.sp, weight = 700, color = SeedyColors.White, maxLines = 2)
-            val meta = seasonEpisodeMeta(ep)
-            if (meta.isNotEmpty()) SText(meta, size = 12.sp, color = SeedyColors.Text3, maxLines = 1)
+            val meta = here?.meta ?: seasonEpisodeMeta(ep)
+            if (meta.isNotEmpty()) SText(meta, size = 12.sp, color = SeedyColors.Text3, maxLines = 2)
         }
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).tap(enabled = playable, onClick = onPlay), contentAlignment = Alignment.Center) {
-            SIcon(AppIcons.PlayOutline, size = 20.dp, color = SeedyColors.Text2)
+        if (here != null && saved != null && !ep.isVirtual) {
+            Box(
+                Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).tap(enabled = !away) { saved.onEpisode(ep) },
+                contentAlignment = Alignment.Center,
+            ) { SavedGlyph(here, away = saved.offline) }
+        } else {
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).tap(enabled = playable, onClick = onPlay), contentAlignment = Alignment.Center) {
+                SIcon(AppIcons.PlayOutline, size = 20.dp, color = SeedyColors.Text2)
+            }
         }
     }
 }
