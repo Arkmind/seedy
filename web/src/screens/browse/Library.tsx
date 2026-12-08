@@ -629,7 +629,7 @@ function SuggestRow({ title, sub, q, seeAll }: { title: string; sub?: string; q:
   if (!data?.length) return null;
   return (
     <Row title={title} sub={sub} seeAll={seeAll} label={title}>
-      {data.map((it) => <ItemCard key={it.Id} item={it} width={300} meta={join(yearOf(it), it.Genres?.[0])} watched={!!it.UserData?.Played} />)}
+      {data.map((it) => <ItemCard key={it.Id} item={it} width={300} meta={join(yearOf(it), it.Genres?.[0])} />)}
     </Row>
   );
 }

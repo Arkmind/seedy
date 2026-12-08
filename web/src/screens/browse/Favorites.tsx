@@ -103,7 +103,7 @@ export function Favorites() {
                   <div class="lib-grid is-wide">
                     {g.items.map((ep) => (
                       <div key={ep.Id} class="grid-slot fav-episode">
-                        <ItemCard item={ep} tag={episodeTag(ep)} meta={join(episodeTag(ep), ep.Name)} watched={!!ep.UserData?.Played} />
+                        <ItemCard item={ep} tag={episodeTag(ep)} meta={join(episodeTag(ep), ep.Name)} />
                         <button
                           type="button"
                           class="lib-tool fav-unheart"
