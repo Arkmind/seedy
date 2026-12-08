@@ -188,6 +188,12 @@ async function handle(req: IncomingMessage, res: ServerResponse, path: string, q
     return send(res, 200, { quiet: false, items: items.map((item, i) => ({ item, profiles: Math.max(2, 9 - i), plays: 20 - i })) }), true;
   }
   if (path === '/Seedy/Plays/Origin') return send(res, 204), true;
+  const picks = path.match(/^\/Seedy\/Items\/([^/]+)\/Picks$/);
+  if (picks) {
+    // No collections here: Jellyfin's similar titles stand in.
+    const r = await jf(req, `/Items/${picks[1]}/Similar?userId=${uid}&limit=8&fields=${FIELDS}`);
+    return send(res, 200, { Items: (r.Items as Json[]).filter((x) => !x.IsFolder).slice(0, 3), TotalRecordCount: 3 }), true;
+  }
 
   if (path === '/Seedy/Plays' && m === 'GET') {
     const items = (await jf(req, `/Items?userId=${uid}&Recursive=true&IncludeItemTypes=Movie,Episode&SortBy=Random&Limit=12&fields=${FIELDS}`)).Items as Json[];

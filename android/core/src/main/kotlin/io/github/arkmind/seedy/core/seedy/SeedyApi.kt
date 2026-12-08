@@ -55,6 +55,14 @@ class SeedyApi(private val api: ApiClient) {
             queryParameters = mapOf("limit" to limit, "fields" to fields.joinToString(",") { it.serialName }),
         ).content.items
 
+    /** What to watch after a movie: the next film of its collection first (John Wick → Chapter 2), then similar titles; older plugins answer 404. */
+    suspend fun moviePicks(id: UUID, limit: Int, fields: List<ItemFields> = emptyList()): List<BaseItemDto> =
+        api.get<BaseItemDtoQueryResult>(
+            "/Seedy/Items/{id}/Picks",
+            pathParameters = mapOf("id" to id),
+            queryParameters = mapOf("limit" to limit, "fields" to fields.joinToString(",") { it.serialName }),
+        ).content.items
+
     /** Takes a title out of Continue watching (see core/browse/Continue.kt). */
     suspend fun removeFromContinue(id: UUID) {
         api.delete<Unit>("/Seedy/Home/Continue/{id}", mapOf("id" to id))

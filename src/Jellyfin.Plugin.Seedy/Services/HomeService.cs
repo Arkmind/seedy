@@ -85,6 +85,19 @@ public sealed partial class HomeService
         EnableUserData = true
     };
 
+    /// <summary>What cards need, plus the fields a client asked for.</summary>
+    /// <param name="fields">Extra item fields, comma-separated.</param>
+    /// <returns>The options.</returns>
+    public static DtoOptions CardOptionsWith(string? fields)
+    {
+        var options = CardOptions;
+        var extra = (fields ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(f => Enum.TryParse<ItemFields>(f, true, out var v) ? v : (ItemFields?)null)
+            .OfType<ItemFields>();
+        options.Fields = [.. options.Fields.Union(extra)];
+        return options;
+    }
+
     // ── Rows ──
 
     /// <summary>Gets the person's rows in order.</summary>

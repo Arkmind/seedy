@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { ApiError, get } from '../api/client';
-import { PLAYER_FIELDS, getEpisodes, getItem, getMediaSegments, getSimilar } from '../api/jellyfin';
+import { PLAYER_FIELDS, getEpisodes, getItem, getMediaSegments, getMoviePicks } from '../api/jellyfin';
 import { castTarget } from '../lib/cast';
 import { isAudioItem } from '../audio/api';
 import { holdSession, playItem, playTracks, releaseSession } from '../audio/engine';
@@ -439,7 +439,7 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
 
   const duration = ticksToSeconds(stream?.source.RunTimeTicks ?? item.RunTimeTicks) || m.mediaDuration;
 
-  /* ── Side data: segments, episodes, queue, similar ── */
+  /* ── Side data: segments, episodes, queue, movie picks ── */
   useEffect(() => {
     getMediaSegments(item.Id).then((r) => setSegments(r?.Items ?? []), () => setSegments([]));
     if (isEpisode && item.SeriesId && !item.OfficialRating) {
@@ -450,10 +450,7 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
     }
     if (params.queue.length) getItem(params.queue[0], ['Overview']).then(setQueueNext, () => setQueueNext(null));
     if (isMovie && custom.moviePicks && !isPreroll) {
-      getSimilar(item.Id, 8).then(
-        (r) => setPicks((r.Items ?? []).filter((x) => x.Id !== item.Id && !x.IsFolder && x.Type !== 'Series').slice(0, 3)),
-        () => setPicks([])
-      );
+      getMoviePicks(item.Id, 3).then((r) => setPicks(r.Items ?? []), () => setPicks([]));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.Id]);

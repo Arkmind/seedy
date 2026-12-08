@@ -54,7 +54,7 @@ public class ContinueController : ControllerBase
             return Unauthorized();
         }
 
-        return await _continue.ListAsync(user, parentId ?? Guid.Empty, Math.Clamp(limit, 1, 200), Options(fields)).ConfigureAwait(false);
+        return await _continue.ListAsync(user, parentId ?? Guid.Empty, Math.Clamp(limit, 1, 200), HomeService.CardOptionsWith(fields)).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -76,18 +76,7 @@ public class ContinueController : ControllerBase
         var custom = _prefs.Get(user.Id.ToString("N")).Custom;
         var days = custom.TryGetValue("home.nextUpDays", out var d) && d.ValueKind == JsonValueKind.Number && d.TryGetInt32(out var n) ? n : 365;
         var rewatching = custom.TryGetValue("home.rewatching", out var r) && r.ValueKind == JsonValueKind.True;
-        return await _continue.WithNextUpListAsync(user, Math.Clamp(limit, 1, 200), days, rewatching, Options(fields)).ConfigureAwait(false);
-    }
-
-    // What cards need, plus the fields asked for.
-    private static DtoOptions Options(string? fields)
-    {
-        var options = HomeService.CardOptions;
-        var extra = (fields ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(f => Enum.TryParse<ItemFields>(f, true, out var v) ? v : (ItemFields?)null)
-            .OfType<ItemFields>();
-        options.Fields = [.. options.Fields.Union(extra)];
-        return options;
+        return await _continue.WithNextUpListAsync(user, Math.Clamp(limit, 1, 200), days, rewatching, HomeService.CardOptionsWith(fields)).ConfigureAwait(false);
     }
 
     /// <summary>Takes a title out of Continue watching without marking it watched (an episode takes its show's others along).</summary>
