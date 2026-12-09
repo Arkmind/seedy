@@ -4,27 +4,60 @@ import android.content.Context
 import io.github.arkmind.seedy.core.SeedyCore
 import io.github.arkmind.seedy.core.offline.Connectivity
 import io.github.arkmind.seedy.core.offline.OfflineSync
+import io.github.arkmind.seedy.core.session.ServerReach
 import io.github.arkmind.seedy.core.session.UserSession
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.jellyfin.sdk.api.client.exception.ApiClientException
+import org.jellyfin.sdk.api.client.exception.InvalidStatusException
+import org.jellyfin.sdk.api.client.extensions.systemApi
 
 /**
  * While signed in (phone and TV): starts the download engine (downloads pick up where they stopped), keeps Smart
- * Download's background pass scheduled, tidies watched downloads, and when the connection goes for a few seconds
- * (outside the player) switches to offline mode if this profile has something saved and Settings › Go offline on its
- * own is on.
+ * Download's background pass scheduled, tidies watched downloads, saves the pictures of shows saved before they came
+ * along, and switches to offline mode (outside the player) when this profile has something saved and Settings › Go
+ * offline on its own is on: a few seconds after the connection goes, or when the server stops answering.
  */
 object OfflineWatch {
-    suspend fun run(context: Context, core: SeedyCore, session: UserSession, playing: () -> Boolean) {
+    suspend fun run(context: Context, core: SeedyCore, session: UserSession, playing: () -> Boolean): Unit = coroutineScope {
         OfflineEngine.get(context)
         SmartDownload.schedule(context)
         runCatching { SmartDownload.tidy(context, core, OfflineSync.keyOf(session)) }
         if (core.device.current.smartDownload) SmartDownload.soon(context)
-        Connectivity.flow(context).collectLatest { online ->
-            if (online) return@collectLatest
-            delay(4000)
-            while (playing()) delay(2000)
-            if (core.device.current.offlineAuto && !Connectivity.online(context)) core.sessions.goOffline()
+        launch { runCatching { OfflineDownloads.showArt(core, session) } }
+        launch {
+            Connectivity.flow(context).collectLatest { online ->
+                if (online) return@collectLatest
+                delay(4000)
+                while (playing()) delay(2000)
+                if (core.device.current.offlineAuto && !Connectivity.online(context)) core.sessions.goOffline()
+            }
+        }
+        // The network looks fine but a request got no answer (Wi-Fi or a VPN with no way out, the server away): ask the
+        // server once more, and when it still doesn't answer, what's saved.
+        launch {
+            ServerReach.failing.collectLatest { failing ->
+                if (!failing) return@collectLatest
+                while (playing()) delay(2000)
+                if (core.device.current.offlineAuto && !answers(session)) core.sessions.goOffline()
+            }
+        }
+        Unit
+    }
+
+    /** Whether the server answers at all (an error is an answer). */
+    private suspend fun answers(session: UserSession): Boolean = withContext(Dispatchers.IO) {
+        try {
+            session.api.systemApi.getPingSystem()
+            true
+        } catch (_: InvalidStatusException) {
+            true
+        } catch (_: ApiClientException) {
+            false
         }
     }
 

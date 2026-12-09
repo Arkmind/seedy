@@ -345,13 +345,40 @@ object OfflineDownloads {
         item.seriesId?.takeIf { item.seriesPrimaryImageTag != null }?.let { add(Triple(it, ImageType.PRIMARY, 600)) }
     }
 
-    /** The show's seasons and episodes, for its offline page (every episode, saved or not). */
-    private suspend fun saveShow(session: UserSession, index: OfflineIndex, key: OfflineIndex.Key, seriesId: UUID) {
+    /**
+     * The show's seasons and episodes, for its offline page (every episode, saved or not), with a small picture of each
+     * episode so the ones not saved still show theirs offline (pictures already there are kept).
+     */
+    private suspend fun saveShow(session: UserSession, index: OfflineIndex, key: OfflineIndex.Key, seriesId: UUID) = withContext(Dispatchers.IO) {
         val browse = Browse(session)
-        val series = runCatching { browse.item(seriesId) }.getOrNull() ?: return
+        val series = runCatching { browse.item(seriesId) }.getOrNull() ?: return@withContext
         val seasons = runCatching { browse.seasons(seriesId) }.getOrDefault(emptyList())
         val episodes = runCatching { browse.episodes(seriesId, null) }.getOrDefault(emptyList())
-        index.saveShow(key, OfflineShow(series, seasons, episodes.groupBy { it.seasonId?.toString().orEmpty() }))
+        val old = index.show(key, seriesId.toString())?.art.orEmpty()
+        val dir = index.showDir(key, seriesId.toString())
+        val art = buildMap {
+            for (ep in episodes) {
+                if (ImageType.PRIMARY !in ep.imageTags.orEmpty()) continue
+                val k = "${ep.id}:${ImageType.PRIMARY.serialName}"
+                val name = "${ep.id}.jpg"
+                val file = File(dir, name)
+                if ((old[k] == name && file.exists()) || fetch(session.api.withApiKey("/Items/${ep.id}/Images/Primary?maxWidth=400&quality=80"), file)) put(k, name)
+            }
+        }
+        index.saveShow(key, OfflineShow(series, seasons, episodes.groupBy { it.seasonId?.toString().orEmpty() }, art))
+    }
+
+    /** Shows saved before their episodes' pictures came along get them (while the server answers). */
+    suspend fun showArt(core: SeedyCore, session: UserSession) {
+        val index = core.offline
+        index.load()
+        val key = OfflineSync.keyOf(session)
+        val series = index.list(key).filter { it.done && it.isEpisode }.mapNotNull { it.item.seriesId }.distinct()
+        for (id in series) {
+            val show = index.show(key, id.toString())
+            val pictures = show?.episodes?.values?.flatten()?.any { ImageType.PRIMARY in it.imageTags.orEmpty() } != false
+            if (show?.art.isNullOrEmpty() && pictures) saveShow(session, index, key, id)
+        }
     }
 
     /** The profile as it is now, so Seedy can open it without the server. */

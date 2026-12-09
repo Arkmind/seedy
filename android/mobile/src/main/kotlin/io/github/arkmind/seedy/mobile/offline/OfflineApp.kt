@@ -116,7 +116,7 @@ private data object OfflineTabs
 fun OfflineApp(core: SeedyCore, session: UserSession, appVersion: String) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val images = remember(session) { Images(session.api, core.offline::art) }
+    val images = remember(session) { Images(session.api, core.offline::offlineArt) }
     val viewer = rememberViewer(session, images).copy(requests = false)
     val stack = remember(session) { mutableStateListOf<Any>(OfflineTabs) }
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
