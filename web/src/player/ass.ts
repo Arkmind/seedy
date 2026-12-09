@@ -39,6 +39,8 @@ export interface AssEvent {
   marginL: number;
   marginR: number;
   marginV: number;
+  /* Banner, Scroll up… (libass only). */
+  effect: string;
   text: string;
   order: number;
   parsed?: ParsedEvent;
@@ -51,6 +53,32 @@ export interface AssTrack {
   scaledBorder: boolean;
   styles: Map<string, AssStyle>;
   events: AssEvent[];
+  /* The script as delivered, for libass. */
+  source: string;
+  libass?: boolean;
+}
+
+/* What only libass draws: animation (\t), karaoke (\k), clips, drawings, blur, 3D rotation and shearing, a rotation
+   origin, the long \fade and per-axis borders and shadows. */
+const LIBASS_TAGS = /\\(?:t\s*\(|k[fo]?\d|K\d|i?clip\s*\(|p[1-9]|blur|be\d|fr[xy]|fa[xy]|org\s*\(|fade\s*\(|[xy](?:bord|shad))/;
+/* Effects baked into lines a frame or two long, as karaoke templates make. */
+const SHORT_LINE = 0.1;
+const SHORT_LINES = 20;
+
+/* Whether the script needs libass to look right: everything above, banners and scrolls, vertical text, or effects
+   made of frame-by-frame lines. Seedy's own renderer draws the rest (dialogue, positioned signs, fades, moves). */
+export function needsLibass(track: AssTrack): boolean {
+  if (track.libass !== undefined) return track.libass;
+  let short = 0;
+  let need = [...track.styles.values()].some((s) => s.font.trim().startsWith('@'));
+  for (const ev of track.events) {
+    if (need) break;
+    const tags = ev.text.includes('{') ? [...ev.text.matchAll(/\{([^}]*)\}/g)].map((m) => m[1]).join('') : '';
+    need = /^(banner|scroll)/i.test(ev.effect.trim()) || LIBASS_TAGS.test(tags) || /\\fn\s*@/.test(tags)
+      || (ev.end - ev.start <= SHORT_LINE && ++short >= SHORT_LINES);
+  }
+  track.libass = need;
+  return need;
 }
 
 const DEFAULT_STYLE: AssStyle = {
@@ -97,7 +125,7 @@ export async function loadAss(url: string, signal?: AbortSignal): Promise<AssTra
 
 export function parseAss(src: string): AssTrack {
   const text = src.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
-  const track: AssTrack = { playResX: 0, playResY: 0, wrapStyle: 0, scaledBorder: true, styles: new Map(), events: [] };
+  const track: AssTrack = { playResX: 0, playResY: 0, wrapStyle: 0, scaledBorder: true, styles: new Map(), events: [], source: text };
   let section = '';
   let styleFormat: string[] = [];
   let eventFormat: string[] = [];
@@ -190,6 +218,7 @@ export function parseAss(src: string): AssTrack {
           marginL: Number(get('marginl')) || 0,
           marginR: Number(get('marginr')) || 0,
           marginV: Number(get('marginv')) || 0,
+          effect: get('effect'),
           text: get('text'),
           order: order++
         };

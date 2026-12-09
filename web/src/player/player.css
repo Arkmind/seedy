@@ -198,6 +198,7 @@
 
 /* Styled ASS/SSA, laid out on the picture's own area. */
 .pl-ass { position: absolute; }
+.pl-libass { position: absolute; pointer-events: none; }
 .pl-ass-group { position: absolute; display: flex; gap: 0; }
 .pl-ass-line { line-height: 1.2; overflow-wrap: break-word; text-wrap: balance; }
 .pl-ass-line.is-placed { position: absolute; width: max-content; }

@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""A short MKV with styled ASS subtitles and the fonts they use packed in, like an anime fansub release, to check that
-players draw them with the file's fonts: ./make-ass-fonts.py [out.mkv] (default: data/media/Home videos/).
+"""A short MKV with styled ASS subtitles and the fonts they use packed in, like an anime fansub release:
+./make-styled-subs.py [out.mkv] (default: data/media/Home videos/).
+
+Track 1 "Animated" needs libass: letters growing (\t), a karaoke sweep (\kf), a clip, blur, a drawing and a frame
+counter made of one line per frame. Track 2 "Styled" is still and checks the fonts: every line says which font it
+should show in. Compare with libass: ffmpeg -ss T -copyts -i out.mkv -vf subtitles=out.mkv:si=0 -frames:v 1 ref.png
 
 The fonts are installed ones (Liberation, Ubuntu) renamed so no machine has them: "Seedy Opening" (regular + bold
-files), and a collection (.ttc) holding "Seedy Signs" (also named シーディー看板 in Japanese) and "Seedy Signs Alt".
-Every line says which font it should show in."""
+files), and a collection (.ttc) holding "Seedy Signs" (also named シーディー看板 in Japanese) and "Seedy Signs Alt"."""
 
 import os
 import struct
@@ -120,8 +123,29 @@ Dialogue: 0,0:00:00.00,0:00:40.00,Default,,0,0,0,,Plain dialogue in Arial (not p
 """
 
 
+HEAD = ASS.split('[Events]')[0].replace('Title: Seedy packed fonts test', 'Title: Seedy animated subtitles test')
+HEAD = HEAD.replace('Style: Sign,', 'Style: Kara,Seedy Opening,64,&H0000E0FF,&H00FF9030,&H00200000,&H80000000,-1,0,0,0,100,100,0,0,1,3,0,5,40,40,40,1\nStyle: Sign,')
+
+
+def animated():
+    lines = [
+        r'{\pos(640,90)\t(0,20000,\fscx220\fscy220)}Grow',
+        r'{\pos(640,220)}{\kf300}Sing {\kf300}a{\kf300}long {\kf300}with {\kf300}me',
+        r'{\pos(640,330)\clip(0,0,760,720)}Clipped at the right edge',
+        r'{\pos(640,430)\blur4\bord6\3c&HFF00FF&}Blurred glow',
+        r'{\an7\pos(60,520)\p1\c&H40FF40&\bord0}m 0 0 l 140 0 140 70 0 70{\p0}',
+    ]
+    out = [f'Dialogue: 0,0:00:00.00,0:00:40.00,Kara,,0,0,0,,{t}' for t in lines]
+    # One line per frame (24 fps): the frame number, moving across the screen every 4 s.
+    cs = lambda f: f'{f // 86400}:{f // 1440 % 60:02d}:{f // 24 % 60:02d}.{round(f % 24 * 100 / 24):02d}'
+    for f in range(40 * 24):
+        x = 260 + (f % 96) * 8
+        out.append(f'Dialogue: 0,{cs(f)},{cs(f + 1)},Default,,0,0,0,,{{\\an5\\pos({x},640)}}frame {f}')
+    return HEAD + '[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n' + '\n'.join(out) + '\n'
+
+
 def main():
-    out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, 'data/media/Home videos/Packed fonts test/Packed fonts test.mkv')
+    out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, 'data/media/Home videos/Styled subtitles test/Styled subtitles test.mkv')
     os.makedirs(os.path.dirname(out), exist_ok=True)
     jp = 'シーディー看板'
     with tempfile.TemporaryDirectory() as tmp:
@@ -136,15 +160,19 @@ def main():
         for name, data in files.items():
             with open(os.path.join(tmp, name), 'wb') as f:
                 f.write(data)
-        subs = os.path.join(tmp, 'subs.ass')
+        subs = os.path.join(tmp, 'styled.ass')
         with open(subs, 'w', encoding='utf-8') as f:
             f.write(ASS)
+        anim = os.path.join(tmp, 'animated.ass')
+        with open(anim, 'w', encoding='utf-8') as f:
+            f.write(animated())
         cmd = ['ffmpeg', '-v', 'error', '-y',
                '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=24:duration=40',
                '-f', 'lavfi', '-i', 'sine=frequency=440:duration=40',
-               '-i', subs, '-map', '0', '-map', '1', '-map', '2',
+               '-i', anim, '-i', subs, '-map', '0', '-map', '1', '-map', '2', '-map', '3',
                '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-c:s', 'ass',
-               '-metadata:s:s:0', 'language=eng', '-metadata:s:s:0', 'title=Styled']
+               '-metadata:s:s:0', 'language=eng', '-metadata:s:s:0', 'title=Animated',
+               '-metadata:s:s:1', 'language=eng', '-metadata:s:s:1', 'title=Styled']
         for i, name in enumerate(files):
             cmd += ['-attach', os.path.join(tmp, name), f'-metadata:s:t:{i}', 'mimetype=application/x-truetype-font']
         subprocess.run(cmd + [out], check=True)

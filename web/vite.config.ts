@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import preact from '@preact/preset-vite';
 import { seedyMock } from './dev/mock-plugin';
+import { jassub } from './vite/jassub';
 import { libmedia } from './vite/libmedia';
 import { lumen } from './vite/lumen';
 import { serviceWorker } from './vite/sw';
@@ -17,7 +18,7 @@ const SEEDY_VERSION = process.env.VERSION || /<Version>([^<]+)<\/Version>/.exec(
 export default defineConfig(({ command }) => ({
   base: command === 'serve' ? '/seedy/' : './',
   define: { __SEEDY_VERSION__: JSON.stringify(SEEDY_VERSION) },
-  plugins: [preact(), libmedia(), lumen(), words(), serviceWorker(), ...(process.env.SEEDY_MOCK === '1' ? [seedyMock()] : [])],
+  plugins: [preact(), libmedia(), jassub(), lumen(), words(), serviceWorker(), ...(process.env.SEEDY_MOCK === '1' ? [seedyMock()] : [])],
   build: {
     outDir: '../src/Jellyfin.Plugin.Seedy/Web',
     emptyOutDir: true,

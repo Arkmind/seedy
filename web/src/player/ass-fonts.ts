@@ -155,8 +155,8 @@ const isFont = (a: MediaAttachment) =>
 const attachmentUrl = (item: BaseItem, source: MediaSource, a: MediaAttachment) =>
   a.DeliveryUrl && /^https?:/i.test(a.DeliveryUrl) ? a.DeliveryUrl : withApiKey(a.DeliveryUrl || `/Videos/${item.Id}/${source.Id}/Attachments/${a.Index}`);
 
-async function download(urls: string[], signal: AbortSignal): Promise<FontFile[]> {
-  const out: FontFile[] = [];
+async function download(urls: string[], signal: AbortSignal): Promise<ArrayBuffer[]> {
+  const out: ArrayBuffer[] = [];
   let next = 0;
   // Two at a time and at low priority: the video comes first.
   const worker = async () => {
@@ -164,7 +164,7 @@ async function download(urls: string[], signal: AbortSignal): Promise<FontFile[]
       const url = urls[next++];
       try {
         const res = await fetch(url, { signal, priority: 'low' } as RequestInit);
-        if (res.ok) out.push(...readFonts(await res.arrayBuffer()));
+        if (res.ok) out.push(await res.arrayBuffer());
       } catch { /* a font that won't load is left out */ }
     }
   };
@@ -173,13 +173,16 @@ async function download(urls: string[], signal: AbortSignal): Promise<FontFile[]
 }
 
 /* The video file's fonts stay loaded while it plays, so switching subtitle tracks reuses them. */
-let current: {
+interface Loaded {
   key: string;
   ctrl: AbortController;
+  /* The files as downloaded (libass reads them itself). */
+  raw: Promise<ArrayBuffer[]>;
   files: Promise<FontFile[]>;
   registered: Map<string, AssFont | null>;
   faces: FontFace[];
-} | null = null;
+}
+let current: Loaded | null = null;
 let serial = 0;
 
 /* Drops the loaded fonts (leaving the player, or another video). */
@@ -190,18 +193,31 @@ export function releaseAssFonts() {
   current = null;
 }
 
-/* The packed fonts the track names, ready to draw with; empty when the file brings none. */
-export async function loadAssFonts(track: AssTrack, item: BaseItem, source: MediaSource): Promise<AssFonts> {
+/* This video's fonts, downloading them the first time; null when it brings none. */
+function packed(item: BaseItem, source: MediaSource): Loaded | null {
   const attachments = (source.MediaAttachments ?? []).filter(isFont);
-  const out: AssFonts = new Map();
-  if (!attachments.length || typeof FontFace === 'undefined') return out;
+  if (!attachments.length) return null;
   const key = `${item.Id}:${source.Id}`;
   if (current?.key !== key) {
     releaseAssFonts();
     const ctrl = new AbortController();
-    current = { key, ctrl, files: download(attachments.map((a) => attachmentUrl(item, source, a)), ctrl.signal), registered: new Map(), faces: [] };
+    const raw = download(attachments.map((a) => attachmentUrl(item, source, a)), ctrl.signal);
+    current = { key, ctrl, raw, files: raw.then((bufs) => bufs.flatMap(readFonts)), registered: new Map(), faces: [] };
   }
-  const mine = current;
+  return current;
+}
+
+/* The font files packed in the video, for libass; none when it brings none. */
+export function packedFontFiles(item: BaseItem, source: MediaSource): Promise<ArrayBuffer[]> {
+  return packed(item, source)?.raw ?? Promise.resolve([]);
+}
+
+/* The packed fonts the track names, ready to draw with; empty when the file brings none. */
+export async function loadAssFonts(track: AssTrack, item: BaseItem, source: MediaSource): Promise<AssFonts> {
+  const out: AssFonts = new Map();
+  if (typeof FontFace === 'undefined') return out;
+  const mine = packed(item, source);
+  if (!mine) return out;
   const files = await mine.files;
   if (current !== mine) return out;
   const pending: Promise<unknown>[] = [];

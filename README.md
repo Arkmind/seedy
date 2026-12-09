@@ -79,9 +79,9 @@ tries hard not to make your server convert anything it doesn't have to.
 - **Photos**: a timeline by month and day with "On this day" memories and a rail to jump to a year or month, folders,
   videos, favorites and photos by camera. A full-screen viewer with zoom, swipe, a slideshow, the date, camera,
   exposure and place each photo was taken, and downloads of the originals (a folder comes down as one zip).
-- **The player**: chapters and seek previews on the scrubber, audio and subtitle tracks (styled ASS/SSA and PGS are
-  drawn in the browser), Up next, a pause screen, picks at the end of a movie, Watch together (SyncPlay) and casting
-  to other Jellyfin apps.
+- **The player**: chapters and seek previews on the scrubber, audio and subtitle tracks (styled ASS/SSA in the fonts
+  the file brings, animated ones by libass, and PGS are drawn in the browser), Up next, a pause screen, picks at the
+  end of a movie, Watch together (SyncPlay) and casting to other Jellyfin apps.
 - **Repackaging in the browser** (Settings › Playback › Advanced, on by default): MKV files the browser won't take as
   they are, and Dolby, DTS or TrueHD sound it can't play, are repackaged and converted in the browser by
   [Lumen](https://github.com/LK59/lumen), so the server only sends the file. The browser still decodes the picture
@@ -338,6 +338,7 @@ web/                      Preact + TypeScript + Vite
                           experimental player (soft-*.ts)
   src/audio               the audio player: queue, player bar, Now playing, audiobooks
   vite/libmedia.ts        serves libmedia and its decoders for the experimental player
+  vite/jassub.ts          serves JASSUB (libass) for animated styled subtitles
   vite/lumen.ts           builds and serves Lumen's engine for repackaging in the browser
   src/i18n/fr             French translations
 android/                  Kotlin + Jetpack Compose
@@ -368,7 +369,9 @@ Seedy builds on [Jellyfin](https://jellyfin.org) and talks to [Seerr](https://gi
 The web app uses [Preact](https://preactjs.com) (MIT), [hls.js](https://github.com/video-dev/hls.js) (Apache-2.0),
 [libmedia](https://github.com/zhaohappy/libmedia) (LGPL-3.0-or-later, with decoders from FFmpeg) for the experimental
 player, [Lumen](https://github.com/LK59/lumen) (AGPL-3.0, with decoders from FFmpeg and libFLAC) for repackaging in
-the browser, and the [Noto Sans](https://fonts.google.com/noto) fonts (SIL Open Font License).
+the browser, [JASSUB](https://github.com/ThaUnknown/jassub) (libass, FreeType, HarfBuzz and FriBidi; LGPL-2.1-or-later
+and permissive licenses) for animated styled subtitles, and the [Noto Sans](https://fonts.google.com/noto) fonts (SIL
+Open Font License).
 
 The Android app uses the [Jellyfin Kotlin SDK](https://github.com/jellyfin/jellyfin-sdk-kotlin) (LGPL-3.0),
 [Jetpack Compose](https://developer.android.com/compose) and Compose for TV,
