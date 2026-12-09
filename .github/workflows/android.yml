@@ -10,6 +10,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same pull request cancels the run it replaces; runs on master all finish (they fill the cache).
+concurrency:
+  group: android-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -23,11 +28,13 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: android-actions/setup-android@v3
-        with:
-          # Its default list asks for "tools", which the SDK manager no longer has; Gradle fetches the rest.
-          packages: platform-tools
+      # No setup-android: the runner image has the SDK (ANDROID_HOME) with its licence accepted, and Gradle fetches any
+      # platform or build tools it lacks.
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          # Lets the configuration cache be saved and restored, so Gradle skips working out the task graph (~10 s).
+          # Without the secret (forks, or not set yet) it is simply worked out again.
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
       - name: Shared tokens, French and icons are current
         working-directory: .
@@ -39,11 +46,9 @@ jobs:
         working-directory: .
         run: scripts/android-dead-handlers.sh
 
-      - name: Unit tests and screenshots
-        run: ./gradlew testDebugUnitTest verifyRoborazziDebug
-
-      - name: Build the debug APK
-        run: ./gradlew :app:assembleDebug
+      # One Gradle run, so the APK's dexing overlaps the tests instead of waiting for them.
+      - name: Unit tests, screenshots and the debug APK
+        run: ./gradlew testDebugUnitTest verifyRoborazziDebug :app:assembleDebug
 
       - uses: actions/upload-artifact@v4
         if: failure()
