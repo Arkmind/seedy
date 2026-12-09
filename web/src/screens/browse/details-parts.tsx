@@ -1,11 +1,11 @@
 import { Fragment, type ComponentChildren } from 'preact';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { getEpisodes, getLocalTrailers, getSimilar, setPlayed } from '../../api/jellyfin';
 import { backdropUrl, cardArt } from '../../api/images';
 import type { BaseItem, Person } from '../../api/types';
 import { viewsStore } from '../../lib/app-state';
 import {
-  dayOf, fitTitle, fmtDate, fmtDayMonth, fmtWeekdayDate, listText, pct, plural, progressFraction, ratingLabel, remainingSeconds, runtime,
+  dayOf, fitTitle, fmtDate, fmtDayMonth, fmtWeekdayDate, isClamped, listText, pct, plural, progressFraction, ratingLabel, remainingSeconds, runtime,
   score as fmtScore, timeLeft
 } from '../../lib/format';
 import { Link, href, navigate } from '../../lib/router';
@@ -60,6 +60,43 @@ export function fallbackLibraryName(item: BaseItem): string {
 
 export interface InfoRow { label: string; value?: ComponentChildren }
 
+/* The big title: four lines at most, ending in "…"; then hovering it (or tapping it) shows the whole name. */
+function HeroTitle({ title }: { title: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const pointer = useRef('mouse');
+  const timer = useRef(0);
+  const [tip, setTip] = useState(false);
+  const hide = () => { window.clearTimeout(timer.current); setTip(false); };
+  const show = (delay: number) => {
+    window.clearTimeout(timer.current);
+    const h = ref.current?.firstElementChild;
+    if (!h || !isClamped(h)) return;
+    if (delay) timer.current = window.setTimeout(() => setTip(true), delay);
+    else setTip(true);
+  };
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(() => hide(), [title]);
+  useEffect(() => {
+    if (!tip) return;
+    const away = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) hide(); };
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
+  }, [tip]);
+  return (
+    <div
+      ref={ref}
+      class="dhero-name"
+      onPointerDown={(e) => { pointer.current = e.pointerType; }}
+      onPointerEnter={(e) => { if (e.pointerType === 'mouse') show(300); }}
+      onPointerLeave={(e) => { if (e.pointerType === 'mouse') hide(); }}
+      onClick={() => { if (pointer.current !== 'mouse') { if (tip) hide(); else show(0); } }}
+    >
+      <h1 class={'dhero-title fit-title' + (title.length > 22 ? ' is-long' : '')} style={fitTitle(title)}>{title}</h1>
+      {tip && <div class="dhero-name-tip" aria-hidden="true">{title}</div>}
+    </div>
+  );
+}
+
 export function DetailsHero({ art: artIn, itemId, overline, overlineTo, title, meta, badges, overview, actions, progress, notice, info, poster }: {
   art?: string;
   /* The title whose theme video / theme song may play here (Settings · Display). */
@@ -113,7 +150,7 @@ export function DetailsHero({ art: artIn, itemId, overline, overlineTo, title, m
                 ? <Link to={overlineTo} class="dhero-back"><Icon name="chevronLeft" size={16} stroke={2.2} />{overline}</Link>
                 : <span class="dhero-back">{overline}</span>
             )}
-            <h1 class={'dhero-title fit-title' + (title.length > 22 ? ' is-long' : '')} style={fitTitle(title)}>{title}</h1>
+            <HeroTitle title={title} />
             {meta && <div class="dhero-meta">{meta}</div>}
             {badges && badges.length > 0 && (
               <div class="dhero-badges" aria-label={t('Formats')}>

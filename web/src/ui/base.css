@@ -51,8 +51,16 @@ svg { flex: none; }
 }
 
 /* Big uppercase hero titles: --title-size, shrunk so the longest word (--fit-chars, from fitTitle()) stays on one
-   line of the parent, which is a size container. */
+   line of the parent, which is a size container, and so a long name (--fit-len) takes about --fit-lines lines, though
+   no smaller than --title-min. A capital is 0.57em wide on average; 0.82 leaves room for the ragged ends of lines that
+   hold only a few words. */
 .fit-title { font-size: var(--title-size, 64px); overflow-wrap: anywhere; }
 @supports (width: 1cqi) {
-  .fit-title { font-size: min(var(--title-size, 64px), 100cqi / (var(--fit-chars, 1) * 0.8)); }
+  .fit-title {
+    font-size: min(
+      var(--title-size, 64px),
+      100cqi / (var(--fit-chars, 1) * 0.8),
+      max(var(--title-min, 32px), 100cqi * var(--fit-lines, 4) / (var(--fit-len, 1) * 0.82))
+    );
+  }
 }

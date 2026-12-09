@@ -248,8 +248,17 @@ export function ratingLabel(rating?: string | null): string {
   return rating.trim().replace(RATING_COUNTRY, '');
 }
 
-/* Style for a .fit-title heading: its longest word, so the title can shrink to keep that word on one line. */
+/* Style for a .fit-title heading: its longest word, so the title can shrink to keep that word on one line, and its
+   length, so a long name shrinks to fit a few lines. */
 export function fitTitle(text?: string | null): Record<string, string> {
-  const longest = Math.max(4, ...(text ?? '').split(/\s+/).map((w) => w.length));
-  return { '--fit-chars': String(longest) };
+  const words = (text ?? '').trim().split(/\s+/);
+  const longest = Math.max(4, ...words.map((w) => w.length));
+  return { '--fit-chars': String(longest), '--fit-len': String(Math.max(12, words.join(' ').length)) };
+}
+
+/* Whether a line-clamped box hides lines. Glyphs taller than a tight line height already run a little past the box,
+   so only overflow of half a line or more counts. */
+export function isClamped(el: Element): boolean {
+  const line = parseFloat(getComputedStyle(el).lineHeight) || 0;
+  return el.scrollHeight > el.clientHeight + line / 2;
 }
