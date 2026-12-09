@@ -104,8 +104,25 @@
   display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 20px;
   padding-bottom: 14px; pointer-events: none !important;
 }
-.pl-titles { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.pl-h1 { margin: 0; font-size: 40px; line-height: 1.05; font-weight: 800; color: #ffffff; text-shadow: 0 0 2px #000000; }
+.pl-titles { display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 1100px; }
+/* Two lines at most, ending in "…"; the show's name gives way before "S1 E3". Chrome still paints the lines after
+   the clamp, so the padding is measured on Noto Sans: room for the last line's descenders (0.09em past the line) and
+   accents (0.05em above), short of the next line's ascenders (0.16em in). */
+.pl-name { position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.pl-overline { display: flex; min-width: 0; white-space: nowrap; }
+.pl-overline-lead { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pl-overline-tail { flex: none; white-space: pre; }
+.pl-h1 {
+  margin: -0.05em 0 -0.09em; padding: 0.05em 0 0.09em; font-size: 40px; line-height: 1.05; font-weight: 800; color: #ffffff; text-shadow: 0 0 2px #000000;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere;
+}
+.pl-name-tip {
+  position: absolute; left: 0; bottom: calc(100% + 12px); width: max-content; max-width: min(640px, calc(100vw - 32px));
+  display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-radius: var(--r-panel);
+  background: var(--seedy-bg); box-shadow: 0 0 0 1px var(--seedy-hairline), 0 18px 48px rgba(0, 0, 0, 0.55);
+  pointer-events: none; animation: pop-in 140ms ease-out;
+}
+.pl-name-tip-title { font-size: 18px; line-height: 1.3; font-weight: 800; color: #ffffff; overflow-wrap: anywhere; }
 .pl-ends { font-size: 14px; color: var(--seedy-text-2); }
 .pl-skip { flex: none; }
 .pl-skip:not(.pl-fade) { animation: fade-in 200ms ease-out; }
@@ -302,8 +319,12 @@
 .pl-paused-body { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 80px; }
 .pl-paused-col { max-width: 600px; display: flex; flex-direction: column; gap: 14px; }
 .pl-paused-kicker { font-size: 15px; font-weight: 600; color: var(--seedy-text-2); }
-.pl-paused-title { margin: 0; font-size: 72px; line-height: 0.9; font-weight: 900; letter-spacing: -0.02em; text-transform: uppercase; color: #ffffff; overflow-wrap: anywhere; }
-.pl-paused-sub { font-size: 22px; font-weight: 700; color: var(--seedy-text); }
+/* Three lines at most; the padding clears accents above and stops short of the hidden fourth line's capitals. */
+.pl-paused-title {
+  margin: -0.11em 0 -0.06em; padding: 0.11em 0 0.06em; font-size: 72px; line-height: 0.9; font-weight: 900; letter-spacing: -0.02em; text-transform: uppercase; color: #ffffff; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
+}
+.pl-paused-sub { font-size: 22px; font-weight: 700; color: var(--seedy-text); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .pl-paused-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 14px; color: var(--seedy-text-2); }
 .pl-paused-rating { color: var(--seedy-text-hero); line-height: 1.5; }
 .pl-paused-overview {
