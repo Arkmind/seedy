@@ -36,6 +36,21 @@ jobs:
           # Without the secret (forks, or not set yet) it is simply worked out again.
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
+      # Robolectric fetches its Android jar (~190 MB) from Maven Central when the tests start, outside Gradle's cache.
+      # Kept here so the tests neither wait for it nor fail when Maven Central has a hiccup. Keyed on Robolectric's
+      # version and the SDK levels the tests pin (@Config(sdk = [..])).
+      - name: Robolectric jar cache key
+        id: robolectric
+        working-directory: .
+        run: |
+          v=$(sed -n 's/^robolectric = "\(.*\)"/\1/p' android/gradle/libs.versions.toml)
+          sdks=$(grep -rhoE 'sdk = \[[0-9, ]+\]' android/*/src/test | grep -oE '[0-9]+' | sort -un | paste -sd- -)
+          echo "key=robolectric-$v-sdk$sdks" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: ${{ steps.robolectric.outputs.key }}
+
       - name: Shared tokens, French and icons are current
         working-directory: .
         run: |
