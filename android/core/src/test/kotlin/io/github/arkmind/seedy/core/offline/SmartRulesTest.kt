@@ -10,12 +10,28 @@ class SmartRulesTest {
 
     @Test
     fun nextEpisodesComeFirstThenNewThenTheFollowingOnesInTurns() {
-        val fresh = episode(showB, 3, 1)
+        val fresh = b[1]
         val list = movie(10)
         val pick = movie(20)
         val c = SmartRules.candidates(listOf(SmartRules.Show(showA.toString(), a), SmartRules.Show(showB.toString(), b)), ahead = 3, new = listOf(fresh), watchlist = listOf(list), picks = listOf(pick))
-        assertEquals(listOf(a[0], b[0], fresh, a[1], b[1], a[2], b[2], list, pick).map { it.id }, c.map { it.item.id })
-        assertEquals(listOf("next", "next", "new", "next", "next", "next", "next", "watchlist", "picks"), c.map { it.reason })
+        assertEquals(listOf(a[0], b[0], fresh, a[1], a[2], b[2], list, pick).map { it.id }, c.map { it.item.id })
+        assertEquals(listOf("next", "next", "new", "next", "next", "next", "watchlist", "picks"), c.map { it.reason })
+    }
+
+    @Test
+    fun aNewEpisodeCountsOnlyWhenItsShowIsUpToIt() {
+        // Someone on season 2 of show B, and a whole later season just arrived.
+        val later = (1..6).map { episode(showB, 4, it) }
+        val c = SmartRules.candidates(listOf(SmartRules.Show(showB.toString(), b)), ahead = 2, new = later + b[1])
+        assertEquals(listOf(b[0], b[1]).map { it.id }, c.map { it.item.id })
+        assertEquals(listOf("next", "new"), c.map { it.reason })
+    }
+
+    @Test
+    fun withNextEpisodesOffOnlyTheNewOnesAShowIsUpToCount() {
+        val c = SmartRules.candidates(listOf(SmartRules.Show(showB.toString(), b)), ahead = 2, new = listOf(b[0], episode(showB, 4, 1)), next = false)
+        assertEquals(listOf(b[0].id), c.map { it.item.id })
+        assertEquals(listOf("new"), c.map { it.reason })
     }
 
     @Test

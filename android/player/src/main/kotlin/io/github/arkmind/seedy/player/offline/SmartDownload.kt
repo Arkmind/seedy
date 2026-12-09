@@ -122,7 +122,7 @@ object SmartDownload {
                 if (finished) add(next)
             }
         }
-        val shows = if (!s.smartNext) emptyList() else watching.mapNotNull { next ->
+        val shows = watching.mapNotNull { next ->
             val seriesId = next.seriesId ?: return@mapNotNull null
             val following = runCatching {
                 api.showApi.getEpisodes(
@@ -133,7 +133,7 @@ object SmartDownload {
             SmartRules.Show(seriesId.toString(), (listOf(next) + following).distinctBy { it.id })
         }
         val followed = watching.mapNotNull { it.seriesId }.toSet()
-        // Episodes added in the last few days to shows the profile watches.
+        // Episodes added in the last few days to shows the profile watches (the rules keep the ones each show is up to).
         val new = if (!s.smartNew) emptyList() else runCatching {
             val since = System.currentTimeMillis() - 4 * 24 * 3600_000L
             api.libraryApi.getLatestMedia(
@@ -167,7 +167,7 @@ object SmartDownload {
                 }.getOrDefault(emptyList())
             }.filter { it.type == BaseItemKind.MOVIE && it.userData?.played != true }.distinctBy { it.id }.take(s.smartPicksCount)
         }.getOrDefault(emptyList())
-        return SmartRules.candidates(shows, s.smartAhead, new, watchlist, picks)
+        return SmartRules.candidates(shows, s.smartAhead, new, watchlist, picks, next = s.smartNext)
     }
 
     /**

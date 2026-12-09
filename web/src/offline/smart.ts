@@ -23,12 +23,15 @@ export interface SmartPlan { add: Candidate[]; remove: string[]; keep: Set<strin
 
 const unplayed = (it: BaseItem) => !it.UserData?.Played;
 
-export function candidates(shows: Show[], ahead: number, fresh: BaseItem[] = [], watchlist: BaseItem[] = [], picks: BaseItem[] = []): Candidate[] {
+/* A new episode counts only when its show is up to it (among its next `ahead`), not in a later season someone hasn't
+   reached. `next` false (Smart Download's next episodes off): the shows only say which new episodes count. */
+export function candidates(shows: Show[], ahead: number, fresh: BaseItem[] = [], watchlist: BaseItem[] = [], picks: BaseItem[] = [], next = true): Candidate[] {
   const queues = shows.slice(0, MAX_SHOWS).map((s) => s.episodes.filter(unplayed).slice(0, Math.max(0, ahead)));
+  const upcoming = new Set(queues.flat().map((it) => it.Id));
   const out: Candidate[] = [];
-  queues.forEach((q) => { if (q[0]) out.push({ item: q[0], reason: 'next' }); });
-  fresh.filter(unplayed).forEach((it) => out.push({ item: it, reason: 'new' }));
-  for (let round = 1; round < ahead; round++) queues.forEach((q) => { if (q[round]) out.push({ item: q[round], reason: 'next' }); });
+  if (next) queues.forEach((q) => { if (q[0]) out.push({ item: q[0], reason: 'next' }); });
+  fresh.filter((it) => unplayed(it) && upcoming.has(it.Id)).forEach((it) => out.push({ item: it, reason: 'new' }));
+  if (next) for (let round = 1; round < ahead; round++) queues.forEach((q) => { if (q[round]) out.push({ item: q[round], reason: 'next' }); });
   watchlist.filter(unplayed).forEach((it) => out.push({ item: it, reason: 'watchlist' }));
   picks.filter(unplayed).forEach((it) => out.push({ item: it, reason: 'picks' }));
   const seen = new Set<string>();
@@ -78,15 +81,13 @@ export async function findCandidates(ctx: Context, s: ProfileSettings): Promise<
     }
   }
   const shows: Show[] = [];
-  if (s.next) {
-    for (const next of watching) {
-      if (!next.SeriesId) continue;
-      const following = items(await api<{ Items?: BaseItem[] }>(ctx, 'GET', `/Shows/${next.SeriesId}/Episodes`, {
-        query: { userId: ctx.userId, startItemId: next.Id, limit: s.ahead + 1, isMissing: false, enableUserData: true, fields }
-      }).catch(() => undefined));
-      const list = [next, ...following.filter((e) => e.Id !== next.Id)];
-      shows.push({ seriesId: next.SeriesId, episodes: list });
-    }
+  for (const next of watching) {
+    if (!next.SeriesId) continue;
+    const following = items(await api<{ Items?: BaseItem[] }>(ctx, 'GET', `/Shows/${next.SeriesId}/Episodes`, {
+      query: { userId: ctx.userId, startItemId: next.Id, limit: s.ahead + 1, isMissing: false, enableUserData: true, fields }
+    }).catch(() => undefined));
+    const list = [next, ...following.filter((e) => e.Id !== next.Id)];
+    shows.push({ seriesId: next.SeriesId, episodes: list });
   }
   const followed = new Set(watching.map((e) => e.SeriesId).filter(Boolean));
   let fresh: BaseItem[] = [];
@@ -121,5 +122,5 @@ export async function findCandidates(ctx: Context, s: ProfileSettings): Promise<
     }
     picks = picks.slice(0, s.picksCount);
   }
-  return candidates(shows, s.ahead, fresh, watchlist, picks);
+  return candidates(shows, s.ahead, fresh, watchlist, picks, s.next);
 }
