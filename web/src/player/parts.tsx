@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { isClamped } from '../lib/format';
 import { t } from '../lib/i18n';
 import { Icon } from '../ui/icons';
 
@@ -46,14 +47,13 @@ export function PlayerTitle({ lead, tail, name, visible }: { lead?: string; tail
   const timer = useRef(0);
   /* What the card repeats: only the lines that were cut. */
   const [tip, setTip] = useState<{ over: boolean; name: boolean } | null>(null);
-  const isCut = (sel: string) => {
-    const n = ref.current?.querySelector<HTMLElement>(sel);
-    return !!n && (n.scrollHeight > n.clientHeight + 1 || n.scrollWidth > n.clientWidth + 1);
-  };
+  const find = (sel: string) => ref.current?.querySelector<HTMLElement>(sel);
   const hide = () => { window.clearTimeout(timer.current); setTip(null); };
   const show = (delay: number) => {
     window.clearTimeout(timer.current);
-    const cut = { over: isCut('.pl-overline-lead'), name: isCut('.pl-h1') };
+    const lead = find('.pl-overline-lead');
+    const h1 = find('.pl-h1');
+    const cut = { over: !!lead && lead.scrollWidth > lead.clientWidth + 1, name: !!h1 && isClamped(h1) };
     if (!cut.over && !cut.name) return;
     if (delay) timer.current = window.setTimeout(() => setTip(cut), delay);
     else setTip(cut);
