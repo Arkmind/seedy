@@ -30,14 +30,24 @@ object SmartRules {
 
     /**
      * The candidates in the order they're kept: each show's next episode, then [new] ones, then the shows' following
-     * episodes in turns (every show's second, then every show's third…), then [watchlist], then [picks].
+     * episodes in turns (every show's second, then every show's third…), then [watchlist], then [picks]. A new episode
+     * counts only when its show is up to it (among its next [ahead]), not in a later season someone hasn't reached.
+     * [next] false (Smart Download's next episodes off): [shows] only say which new episodes count.
      */
-    fun candidates(shows: List<Show>, ahead: Int, new: List<BaseItemDto> = emptyList(), watchlist: List<BaseItemDto> = emptyList(), picks: List<BaseItemDto> = emptyList()): List<Candidate> {
+    fun candidates(
+        shows: List<Show>,
+        ahead: Int,
+        new: List<BaseItemDto> = emptyList(),
+        watchlist: List<BaseItemDto> = emptyList(),
+        picks: List<BaseItemDto> = emptyList(),
+        next: Boolean = true,
+    ): List<Candidate> {
         val queues = shows.take(MAX_SHOWS).map { s -> s.episodes.filter { it.userData?.played != true }.take(ahead.coerceAtLeast(0)) }
+        val upcoming = queues.flatten().map { it.id }.toSet()
         return buildList {
-            queues.forEach { q -> q.firstOrNull()?.let { add(Candidate(it, "next")) } }
-            new.filter { it.userData?.played != true }.forEach { add(Candidate(it, "new")) }
-            for (round in 1 until ahead) queues.forEach { q -> q.getOrNull(round)?.let { add(Candidate(it, "next")) } }
+            if (next) queues.forEach { q -> q.firstOrNull()?.let { add(Candidate(it, "next")) } }
+            new.filter { it.userData?.played != true && it.id in upcoming }.forEach { add(Candidate(it, "new")) }
+            if (next) for (round in 1 until ahead) queues.forEach { q -> q.getOrNull(round)?.let { add(Candidate(it, "next")) } }
             watchlist.filter { it.userData?.played != true }.forEach { add(Candidate(it, "watchlist")) }
             picks.filter { it.userData?.played != true }.forEach { add(Candidate(it, "picks")) }
         }.distinctBy { it.item.id }

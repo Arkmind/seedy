@@ -10,6 +10,7 @@ import io.github.arkmind.seedy.core.offline.OfflineIndex
 import io.github.arkmind.seedy.core.server.Servers
 import io.github.arkmind.seedy.core.session.Sessions
 import io.github.arkmind.seedy.core.session.SignIn
+import io.github.arkmind.seedy.core.session.ServerReach
 import io.github.arkmind.seedy.core.session.TitleLanguage
 import okhttp3.OkHttpClient
 import org.jellyfin.sdk.api.okhttp.OkHttpFactory
@@ -19,7 +20,7 @@ import org.jellyfin.sdk.model.ClientInfo
 /** The app's long-lived parts, created once by the Application. */
 class SeedyCore(context: Context, appVersion: String) {
     val context: Context = context.applicationContext
-    private val http = OkHttpFactory(OkHttpClient.Builder().addInterceptor(TitleLanguage).build())
+    private val http = OkHttpFactory(OkHttpClient.Builder().addInterceptor(ServerReach.interceptor).addInterceptor(TitleLanguage).build())
     val jellyfin = createJellyfin {
         this.context = context.applicationContext
         clientInfo = ClientInfo(name = clientName(context), version = appVersion)

@@ -4,28 +4,52 @@ import android.content.Context
 import io.github.arkmind.seedy.core.SeedyCore
 import io.github.arkmind.seedy.core.offline.Connectivity
 import io.github.arkmind.seedy.core.offline.OfflineSync
+import io.github.arkmind.seedy.core.session.ServerReach
 import io.github.arkmind.seedy.core.session.UserSession
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * While signed in (phone and TV): starts the download engine (downloads pick up where they stopped), keeps Smart
- * Download's background pass scheduled, tidies watched downloads, and when the connection goes for a few seconds
- * (outside the player) switches to offline mode if this profile has something saved and Settings › Go offline on its
- * own is on.
+ * Download's background pass scheduled, tidies watched downloads, saves the pictures of shows saved before they came
+ * along, and switches to offline mode (outside the player) when this profile has something saved and Settings › Go
+ * offline on its own is on: a few seconds after the connection goes, or when the server stops answering.
  */
 object OfflineWatch {
-    suspend fun run(context: Context, core: SeedyCore, session: UserSession, playing: () -> Boolean) {
+    suspend fun run(context: Context, core: SeedyCore, session: UserSession, playing: () -> Boolean): Unit = coroutineScope {
         OfflineEngine.get(context)
         SmartDownload.schedule(context)
         runCatching { SmartDownload.tidy(context, core, OfflineSync.keyOf(session)) }
         if (core.device.current.smartDownload) SmartDownload.soon(context)
-        Connectivity.flow(context).collectLatest { online ->
-            if (online) return@collectLatest
-            delay(4000)
-            while (playing()) delay(2000)
-            if (core.device.current.offlineAuto && !Connectivity.online(context)) core.sessions.goOffline()
+        launch { runCatching { OfflineDownloads.showArt(core, session) } }
+        launch {
+            Connectivity.flow(context).collectLatest { online ->
+                if (online) return@collectLatest
+                delay(4000)
+                while (playing()) delay(2000)
+                if (core.device.current.offlineAuto && !Connectivity.online(context)) core.sessions.goOffline()
+            }
         }
+        // The network looks fine but a request got no answer, or none has come for a few seconds (Wi-Fi or a VPN with no
+        // way out, the server away): ask the server on a connection of its own, and when it doesn't answer, what's saved.
+        launch {
+            ServerReach.state.collectLatest { r ->
+                val since = r.waitingSince
+                when {
+                    r.failed -> Unit
+                    since != null -> delay((since + 5000 - System.currentTimeMillis()).coerceAtLeast(0))
+                    else -> return@collectLatest
+                }
+                while (playing()) delay(2000)
+                if (!core.device.current.offlineAuto) return@collectLatest
+                if (!withContext(Dispatchers.IO) { ServerReach.answers(session.api.baseUrl.orEmpty()) }) core.sessions.goOffline()
+            }
+        }
+        Unit
     }
 
     /**

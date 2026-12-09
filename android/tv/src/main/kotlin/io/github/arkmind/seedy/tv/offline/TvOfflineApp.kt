@@ -110,7 +110,7 @@ private data object OfflinePlaces
 fun TvOfflineApp(core: SeedyCore, session: UserSession) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val images = remember(session) { Images(session.api, core.offline::art) }
+    val images = remember(session) { Images(session.api, core.offline::offlineArt) }
     val viewer = rememberViewer(session, images).copy(requests = false)
     val stack = remember(session) { mutableStateListOf<Any>(OfflinePlaces) }
     val nav = remember(stack) { TvNav(stack) }

@@ -77,9 +77,17 @@ data class OfflineEntry(
 @Serializable
 data class LocalProgress(val positionTicks: Long, val played: Boolean, val at: Long, val synced: Boolean = false)
 
-/** A show something was saved from: its seasons and each season's episodes (saved or not), for the offline page. */
+/**
+ * A show something was saved from: its seasons and each season's episodes (saved or not), for the offline page, with
+ * the episodes' pictures ([art]: "ownerId:Primary" → file name in the show's folder) so those not saved still have one.
+ */
 @Serializable
-data class OfflineShow(val series: BaseItemDto, val seasons: List<BaseItemDto> = emptyList(), val episodes: Map<String, List<BaseItemDto>> = emptyMap())
+data class OfflineShow(
+    val series: BaseItemDto,
+    val seasons: List<BaseItemDto> = emptyList(),
+    val episodes: Map<String, List<BaseItemDto>> = emptyMap(),
+    val art: Map<String, String> = emptyMap(),
+)
 
 /** A change made offline that the server gets once it's back: "favorite" or "watchlist" on [itemId], turned [on]. */
 @Serializable
@@ -131,12 +139,23 @@ class OfflineIndex(context: Context) {
     /** Saved pictures by "ownerId:Type", as file:// addresses (rebuilt when the entries change). */
     @Volatile private var artMap: Map<String, String> = emptyMap()
 
+    /** [artMap] and the smaller pictures saved with the shows (every episode's), for the offline pages. */
+    @Volatile private var offlineArtMap: Map<String, String> = emptyMap()
+
     private fun rebuildArt(all: Map<Key, List<OfflineEntry>>) {
-        artMap = buildMap {
+        val own = buildMap {
             for ((key, list) in all) for (e in list) {
                 if (e.state == OfflineState.Failed) continue
                 val dir = filesDir(key, e.itemId, create = false)
                 for ((k, name) in e.art) if (k !in this) put(k, File(dir, name).toURI().toString())
+            }
+        }
+        artMap = own
+        offlineArtMap = buildMap {
+            putAll(own)
+            for (key in all.keys) for ((id, show) in shows(key)) {
+                val dir = showDir(key, id, create = false)
+                for ((k, name) in show.art) if (k !in this) put(k, File(dir, name).toURI().toString())
             }
         }
     }
@@ -269,18 +288,26 @@ class OfflineIndex(context: Context) {
             val map = shows(key) + (show.series.id.toString() to show)
             synchronized(shows) { shows[key] = map }
             write(File(dir(key), SHOWS), ShowsSerializer, map)
+            rebuildArt(_entries.value)
         }
     }
 
-    /** Forgets shows with nothing saved any more. */
+    /** Forgets shows with nothing saved any more, with their pictures. */
     suspend fun pruneShows(key: Key) = mutex.withLock {
         withContext(Dispatchers.IO) {
             val keep = list(key).mapNotNull { it.seriesId }.toSet()
-            val map = shows(key).filterKeys { it in keep }
+            val all = shows(key)
+            val map = all.filterKeys { it in keep }
             synchronized(shows) { shows[key] = map }
             write(File(dir(key), SHOWS), ShowsSerializer, map)
+            (all.keys - map.keys).forEach { showDir(key, it, create = false).deleteRecursively() }
+            rebuildArt(_entries.value)
         }
     }
+
+    /** A show's own folder for its episodes' pictures. */
+    fun showDir(key: Key, seriesId: String, create: Boolean = true): File =
+        File(filesBase, "${key.serverId}/${key.userId}/shows/$seriesId").also { if (create) it.mkdirs() }
 
     fun profile(key: Key): OfflineProfile? = read(File(dir(key, create = false), PROFILE), OfflineProfile.serializer())
 
@@ -308,8 +335,12 @@ class OfflineIndex(context: Context) {
         withContext(Dispatchers.IO) {
             val keys = _entries.value.keys
             _entries.value = _entries.value.mapValues { emptyList() }
+            synchronized(shows) { for (key in keys) shows[key] = emptyMap() }
             rebuildArt(_entries.value)
-            for (key in keys) write(File(dir(key), ENTRIES), EntriesSerializer, emptyList())
+            for (key in keys) {
+                write(File(dir(key), ENTRIES), EntriesSerializer, emptyList())
+                write(File(dir(key), SHOWS), ShowsSerializer, emptyMap())
+            }
             filesBase.deleteRecursively()
         }
     }
@@ -319,6 +350,9 @@ class OfflineIndex(context: Context) {
      * offline pages (and the online ones, which then don't download it again) draw it.
      */
     fun art(ownerId: UUID, type: String): String? = artMap["$ownerId:$type"]
+
+    /** [art], and offline the episodes' smaller pictures saved with their show (online, the server's are sharper). */
+    fun offlineArt(ownerId: UUID, type: String): String? = offlineArtMap["$ownerId:$type"]
 
     private fun <T> read(file: File, serializer: KSerializer<T>): T? =
         runCatching { if (file.exists()) json.decodeFromString(serializer, file.readText()) else null }.getOrNull()

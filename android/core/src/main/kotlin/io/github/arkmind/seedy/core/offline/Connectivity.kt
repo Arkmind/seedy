@@ -4,18 +4,25 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-/** Whether this device has a network at all (a LAN without internet counts: the server may be on it). */
+/**
+ * Whether this device has a network at all (a LAN without internet counts: the server may be on it). A VPN alone
+ * doesn't: it carries nothing without a network under it, yet an always-on VPN stays up in airplane mode.
+ */
 object Connectivity {
     fun online(context: Context): Boolean {
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return true
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
-        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        @Suppress("DEPRECATION")
+        return cm.allNetworks.any { n -> cm.getNetworkCapabilities(n)?.let(::carries) == true }
     }
+
+    private fun carries(caps: NetworkCapabilities): Boolean =
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
 
     /** [online], now and each time it changes. */
     fun flow(context: Context): Flow<Boolean> = callbackFlow {
@@ -25,19 +32,24 @@ object Connectivity {
             awaitClose()
             return@callbackFlow
         }
-        // From the callback's own arguments: right after onLost, activeNetwork can still name the network that went.
+        // Every network that isn't a VPN (Wi-Fi, mobile data, Ethernet), from the callback's own arguments.
         val callback = object : ConnectivityManager.NetworkCallback() {
-            var current: Network? = null
+            val up = mutableSetOf<Network>()
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-                current = network
-                trySend(caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET))
+                if (carries(caps)) up += network else up -= network
+                trySend(up.isNotEmpty())
             }
             override fun onLost(network: Network) {
-                if (current == null || current == network) { current = null; trySend(false) }
+                up -= network
+                trySend(up.isNotEmpty())
             }
         }
         trySend(online(context))
-        cm.registerDefaultNetworkCallback(callback)
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            .build()
+        cm.registerNetworkCallback(request, callback)
         awaitClose { cm.unregisterNetworkCallback(callback) }
     }.distinctUntilChanged()
 }
