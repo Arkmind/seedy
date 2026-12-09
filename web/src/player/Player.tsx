@@ -62,7 +62,7 @@ import { LivePlayer } from './LivePlayer';
 import { sendToDevice } from '../ui/cast-menu';
 import { toggleFullscreen as toggleFullscreenOf, useFullscreen } from '../lib/fullscreen';
 import { pipSupported, saveVolume, setVolume as setMediaVolume, toggleMute as toggleMediaMute, togglePip as togglePipOf } from './controls';
-import { BackButton, PBtn } from './parts';
+import { BackButton, NAME_TIP, PBtn, PlayerTitle } from './parts';
 import { itemTitle, useTitle } from '../lib/title';
 import { isOffline } from '../offline/mode';
 
@@ -951,7 +951,7 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
     const arm = () => {
       hideTimer.current = window.setTimeout(() => {
         /* Keep the controls while one of their menus is open. */
-        if (document.querySelector('.popover')) arm();
+        if (document.querySelector('.popover, .' + NAME_TIP)) arm();
         else setActive(false);
       }, 3000);
     };
@@ -1305,11 +1305,12 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
 
   const topName = isEpisode ? item.SeriesName ?? item.Name : isAudio ? item.Album ?? item.Name : item.Name;
   const topSub = isEpisode ? seasonEpisodeLong(item) : isAudio ? item.AlbumArtist ?? item.Artists?.[0] ?? '' : item.ProductionYear ? String(item.ProductionYear) : '';
-  const overline = isEpisode
-    ? [item.SeriesName, episodeTag(item)].filter(Boolean).join(' · ')
-    : isAudio
+  /* Episodes: the show's name gives way, "S1 E3" stays. */
+  const overline: { lead?: string; tail?: string } = isEpisode
+    ? { lead: item.SeriesName ?? undefined, tail: episodeTag(item) }
+    : { lead: isAudio
       ? [item.AlbumArtist ?? item.Artists?.[0], item.Album].filter(Boolean).join(' · ')
-      : [item.ProductionYear, ...(item.Genres ?? []).slice(0, 2)].filter(Boolean).join(' · ');
+      : [item.ProductionYear, ...(item.Genres ?? []).slice(0, 2)].filter(Boolean).join(' · ') };
   const quickStatus = stream ? statusText(stream, isAudio, m.vw, m.vh) : '';
   const currentQuality = stream ? resLabel(m.vw || videoStream(stream.source)?.Width, m.vh || videoStream(stream.source)?.Height) : '';
   const canFindSubs = !isAudio && !!(user?.Policy?.IsAdministrator || user?.Policy?.EnableSubtitleManagement || me.isAdmin);
@@ -1399,7 +1400,7 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
         onPointerDown={(e) => {
           lastPointer.current = e.pointerType;
           /* A click that only closes an open menu shouldn't also pause. */
-          swallowClick.current = !!document.querySelector('.popover');
+          swallowClick.current = !!document.querySelector('.popover, .' + NAME_TIP);
         }}
         onClick={() => {
           if (swallowClick.current) { swallowClick.current = false; return; }
@@ -1468,8 +1469,7 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
         <div ref={bottomRef} class="pl-bottom">
           <div class="pl-info">
             <div class="pl-titles pl-fade">
-              {overline && <span class="overline">{overline}</span>}
-              <h1 class="pl-h1">{item.Name}</h1>
+              <PlayerTitle lead={overline.lead} tail={overline.tail} name={item.Name ?? ''} visible={controlsVisible} />
               {duration > 0 && <span class="pl-ends">{endsAt(remaining, m.rate)} · {timeLeft(Math.ceil(remaining / 60) * 60)}</span>}
             </div>
             {skipBtn && (
