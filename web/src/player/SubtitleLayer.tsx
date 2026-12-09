@@ -1,6 +1,7 @@
 import { Fragment, type VNode } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { activeEvents, eventFrame, outlineShadow, parseEvent, rgba, styleOf, type AssTrack, type RunStyle } from './ass';
+import { fontKey, type AssFonts } from './ass-fonts';
 import { activePgs, decodePicture, type PgsCue, type PgsPicture } from './pgs';
 import { SUB_PX, cueCss, type PictureFit, type SubtitleStyle } from './settings';
 import type { Cue } from './subtitles';
@@ -10,7 +11,7 @@ import type { Cue } from './subtitles';
 
 export type LoadedSubtitles =
   | { kind: 'vtt'; cues: Cue[] }
-  | { kind: 'ass'; track: AssTrack }
+  | { kind: 'ass'; track: AssTrack; fonts?: AssFonts }
   | { kind: 'pgs'; cues: PgsCue[] };
 
 interface Box { w: number; h: number }
@@ -71,7 +72,7 @@ export function SubtitleLayer({ subs, time, style, lifted, hidden, fit, videoWid
   return (
     <div ref={ref} class="pl-sublayer" aria-hidden={hidden ? 'true' : undefined} style={hidden ? { visibility: 'hidden' } : undefined}>
       {subs?.kind === 'vtt' && <TextCues cues={subs.cues} time={time} style={style} lifted={lifted} />}
-      {subs?.kind === 'ass' && <AssCues track={subs.track} time={time} rect={assRect} view={visible(assRect, box)} />}
+      {subs?.kind === 'ass' && <AssCues track={subs.track} fonts={subs.fonts} time={time} rect={assRect} view={visible(assRect, box)} />}
       {subs?.kind === 'pgs' && <PgsCanvas cue={activePgs(subs.cues, time)} box={box} fit={fit} />}
     </div>
   );
@@ -133,10 +134,13 @@ function activeText(cues: Cue[], t: number): Cue[] {
 
 /* ── ASS/SSA ── */
 
-function runCss(r: RunStyle, sy: number, sx: number, borderStyle: number): Record<string, string> {
-  const size = r.size * sy / 1.12;
+function runCss(r: RunStyle, sy: number, sx: number, borderStyle: number, fonts?: AssFonts): Record<string, string> {
+  // A font packed in the file comes first and is sized as libass sizes it; otherwise one installed here, or the app's.
+  const packed = fonts?.get(fontKey(r.font));
+  const name = `"${r.font.replace(/"/g, '')}", var(--font)`;
+  const size = r.size * sy * (packed?.scale ?? 1 / 1.12);
   const css: Record<string, string> = {
-    fontFamily: `"${r.font.replace(/"/g, '')}", var(--font)`,
+    fontFamily: packed ? `"${packed.family}", ${name}` : name,
     fontSize: size.toFixed(2) + 'px',
     fontWeight: r.bold ? String(r.bold) : '400',
     fontStyle: r.italic ? 'italic' : 'normal',
@@ -166,7 +170,7 @@ const H_ALIGN = (an: number) => (an % 3 === 1 ? 'left' : an % 3 === 2 ? 'center'
 
 /* Positioned events follow the picture (`rect`); lines placed by their margins stay on the part that's on screen
    (`view`), so dialogue set in a cropped bar still shows. */
-function AssCues({ track, time, rect, view }: { track: AssTrack; time: number; rect: Rect; view: Rect }) {
+function AssCues({ track, fonts, time, rect, view }: { track: AssTrack; fonts?: AssFonts; time: number; rect: Rect; view: Rect }) {
   const evs = activeEvents(track, time);
   if (!evs.length || !rect.w) return null;
   const sx = rect.w / track.playResX;
@@ -183,7 +187,7 @@ function AssCues({ track, time, rect, view }: { track: AssTrack; time: number; r
     const mL = ev.marginL || st.marginL;
     const mR = ev.marginR || st.marginR;
     const mV = ev.marginV || st.marginV;
-    const body = p.runs.map((r, i) => <span key={i} style={runCss(r.style, sy, sx, p.borderStyle)}>{r.text}</span>);
+    const body = p.runs.map((r, i) => <span key={i} style={runCss(r.style, sy, sx, p.borderStyle, fonts)}>{r.text}</span>);
     const lineStyle: Record<string, string> = {
       textAlign: H_ALIGN(p.align),
       whiteSpace: p.wrap === 2 ? 'pre' : 'pre-wrap',
