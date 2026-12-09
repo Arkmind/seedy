@@ -12,9 +12,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.jellyfin.sdk.api.client.exception.ApiClientException
-import org.jellyfin.sdk.api.client.exception.InvalidStatusException
-import org.jellyfin.sdk.api.client.extensions.systemApi
 
 /**
  * While signed in (phone and TV): starts the download engine (downloads pick up where they stopped), keeps Smart
@@ -37,28 +34,22 @@ object OfflineWatch {
                 if (core.device.current.offlineAuto && !Connectivity.online(context)) core.sessions.goOffline()
             }
         }
-        // The network looks fine but a request got no answer (Wi-Fi or a VPN with no way out, the server away): ask the
-        // server once more, and when it still doesn't answer, what's saved.
+        // The network looks fine but a request got no answer, or none has come for a few seconds (Wi-Fi or a VPN with no
+        // way out, the server away): ask the server on a connection of its own, and when it doesn't answer, what's saved.
         launch {
-            ServerReach.failing.collectLatest { failing ->
-                if (!failing) return@collectLatest
+            ServerReach.state.collectLatest { r ->
+                val since = r.waitingSince
+                when {
+                    r.failed -> Unit
+                    since != null -> delay((since + 5000 - System.currentTimeMillis()).coerceAtLeast(0))
+                    else -> return@collectLatest
+                }
                 while (playing()) delay(2000)
-                if (core.device.current.offlineAuto && !answers(session)) core.sessions.goOffline()
+                if (!core.device.current.offlineAuto) return@collectLatest
+                if (!withContext(Dispatchers.IO) { ServerReach.answers(session.api.baseUrl.orEmpty()) }) core.sessions.goOffline()
             }
         }
         Unit
-    }
-
-    /** Whether the server answers at all (an error is an answer). */
-    private suspend fun answers(session: UserSession): Boolean = withContext(Dispatchers.IO) {
-        try {
-            session.api.systemApi.getPingSystem()
-            true
-        } catch (_: InvalidStatusException) {
-            true
-        } catch (_: ApiClientException) {
-            false
-        }
     }
 
     /**
