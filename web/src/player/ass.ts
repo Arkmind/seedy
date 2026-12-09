@@ -261,8 +261,8 @@ export function parseEvent(track: AssTrack, ev: AssEvent): ParsedEvent {
     if (t) out.runs.push({ text: t, style: { ...cur } });
   };
   const applyTags = (block: string) => {
-    // Tags start with a backslash; parenthesised arguments may hold commas.
-    const tagRe = /\\(\d?[a-z]+)(\([^)]*\)|[^\\]*)/gi;
+    // Tags start with a backslash; parenthesised arguments may hold commas. \fn and \r take a name right after them.
+    const tagRe = /\\(fn|r|\d?[a-z]+)(\([^)]*\)|[^\\]*)/gi;
     let t: RegExpExecArray | null;
     while ((t = tagRe.exec(block))) {
       const name = t[1].toLowerCase();
