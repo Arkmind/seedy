@@ -295,7 +295,10 @@ function AnchoredMenu({ anchor, open, onClose, label, children }: {
       aria-label={label}
       style={{ top: pos.top + 'px', left: pos.left + 'px', width: pos.width + 'px' }}
       onKeyDown={(e) => {
-        if (e.key.startsWith('Arrow') && ref.current && moveIn(ref.current, e.key)) e.preventDefault();
+        if (!e.key.startsWith('Arrow') || !ref.current) return;
+        if (moveIn(ref.current, e.key)) { e.preventDefault(); return; }
+        // ↑ from the top row closes it, as ↓ on the button opened it.
+        if (e.key === 'ArrowUp') { e.preventDefault(); closeRef.current(); anchor.current?.focus(); }
       }}
       onFocusOut={(e) => {
         const next = e.relatedTarget as Node | null;

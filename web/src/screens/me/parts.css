@@ -193,7 +193,6 @@ body.me-dragging, body.me-dragging * { cursor: grabbing !important; user-select:
 .me-css-box:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--seedy-accent); }
 
 /* ── Controls ── */
-.me-keys-panel { gap: 12px; }
 .me-keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 0 28px; }
 .me-key-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--seedy-line); }
 .me-key-what { font-size: 14px; color: var(--seedy-text); }

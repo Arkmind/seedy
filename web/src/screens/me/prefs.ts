@@ -33,7 +33,10 @@ export const CUSTOM = {
   dismissedArrivals: 'home.dismissedArrivals',
   dismissedMediaArrivals: 'home.dismissedMediaArrivals',
   /* Settings · Downloads rows that follow the profile (offline/model.ts ProfileSettings). */
-  downloads: 'downloads.profile'
+  downloads: 'downloads.profile',
+  /* Settings · Controls: arrow keys and Tab move around Seedy (lib/keynav.ts), and the card in focus shows its keys. */
+  keyNav: 'controls.keyNav',
+  cardHints: 'controls.cardHints'
 } as const;
 
 const CUSTOM_DEFAULTS = {
@@ -51,7 +54,9 @@ const CUSTOM_DEFAULTS = {
   [CUSTOM.episodeImages]: true,
   [CUSTOM.dismissedArrivals]: [] as number[],
   [CUSTOM.dismissedMediaArrivals]: [] as string[],
-  [CUSTOM.downloads]: {} as Record<string, unknown>
+  [CUSTOM.downloads]: {} as Record<string, unknown>,
+  [CUSTOM.keyNav]: true,
+  [CUSTOM.cardHints]: true
 };
 
 type CustomKey = keyof typeof CUSTOM_DEFAULTS;

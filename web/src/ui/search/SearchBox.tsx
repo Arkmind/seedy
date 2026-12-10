@@ -11,7 +11,7 @@ import { detailsPath, playPath } from '../cards';
 import { Icon } from '../icons';
 import { NbIcon } from '../navbar/icons';
 import { addRecent } from './recent';
-import { editable, moveFocusFrom, tvActive } from '../../screens/me/effects';
+import { arrowsMove, editable, moveFocusFrom } from '../../screens/me/effects';
 import { bestMeta, bestPlay, pick, rowMeta, rowTitle, type BestPlay, type Hit } from './engine';
 import { Marked, moveChip, PersonLine, SEARCH_MIN, SEARCH_PAUSE, SearchIdle, Thumb, useSearchResults } from './parts';
 import { PhoneSearch } from './PhoneSearch';
@@ -126,8 +126,9 @@ export function SearchBox({ glass, pageMode, phone, placeholder }: { glass?: boo
   };
 
   const onInputKey = (e: JSX.TargetedKeyboardEvent<HTMLInputElement>) => {
-    // TV remotes and gamepads: at the box's edges the arrows move on, as from any other control.
-    if (tvActive.get() && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+    // Arrow-key navigation (Settings › Controls, TV remotes, gamepads): at the box's edges the arrows move on, as from
+    // any other control.
+    if (arrowsMove() && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
       const el = e.currentTarget;
       const atStart = el.selectionStart === 0 && el.selectionEnd === 0;
       const atEnd = el.selectionStart === el.value.length;

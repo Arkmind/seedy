@@ -33,7 +33,8 @@ export function useSelection(visible: BaseItem[]): Selection {
   useEffect(() => {
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !document.querySelector('[role="dialog"], .popover')) { setActive(false); setPicked(new Map()); }
+      // Taken: Esc leaves picking, not the page (lib/keynav.ts goes back on an Esc nothing took).
+      if (e.key === 'Escape' && !document.querySelector('[role="dialog"], .popover')) { e.preventDefault(); setActive(false); setPicked(new Map()); }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);

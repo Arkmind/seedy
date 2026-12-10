@@ -84,3 +84,5 @@ html.seedy-tv .card:focus-within .card-hover { opacity: 1; }
 
 /* ── "?" overlay ── */
 .sheet .me-keys { margin-top: -6px; }
+/* The "?" sheet: one list per place. */
+.me-keys-sub { margin: 4px 0 0; font-size: 15px; font-weight: 800; color: #ffffff; }

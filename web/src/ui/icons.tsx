@@ -14,6 +14,7 @@ const ICONS = {
   play: { w: 0, fill: true, body: p('M7 4.5v15l12-7.5z') },
   playRound: { w: 0, fill: true, body: p('M8 5v14l11-7z') },
   info: { w: 2, body: <><circle cx="12" cy="12" r="9" />{p('M12 11v5')}{p('M12 8h.01')}</> },
+  keyboard: { w: 2, body: <>{p('M3 6h18a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z')}{p('M6 10h.01')}{p('M10 10h.01')}{p('M14 10h.01')}{p('M18 10h.01')}{p('M7 14h10')}</> },
   heart: { w: 2, body: p('M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z') },
   /* The watchlist: a bookmark (Adding to the watchlist board). */
   bookmark: { w: 2, body: p('M7 3h10a1 1 0 0 1 1 1v17l-6-4-6 4V4a1 1 0 0 1 1-1z') },

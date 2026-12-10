@@ -11,6 +11,7 @@ import { tvActive } from '../screens/me/effects';
 import { isAudioItem } from '../audio/api';
 import { playItem } from '../audio/engine';
 import { Icon } from './icons';
+import { CardKeys } from './kbd';
 import { meStore } from '../lib/app-state';
 import { canWatchlist, titleOnWatchlist, toggleWatchlist, toggleWatchlistTitle, useWatchlistKey, watchlistStore, watchlistTarget } from '../lib/watchlist';
 import { t } from '../lib/i18n';
@@ -229,6 +230,7 @@ export function ItemCard(p: ItemCardProps) {
         {canPlay && <span class="card-hover" aria-hidden="true" />}
         {canPlay && <CardPlay item={item} label={playLabel(item, name)} origin={p.origin} onPlay={p.onOpen} />}
         {progress !== undefined && progress > 0 && <Progress fraction={progress} size={p.barSize ?? 8} class="card-bar" />}
+        <CardKeys play={canPlay} />
         {typeof p.hoverTools === 'function' ? p.hoverTools(item, setLive) : p.hoverTools}
       </div>
       <Link to={target} class="card-text" tabIndex={-1} onClick={() => p.onOpen?.()}>
@@ -304,6 +306,7 @@ export function LibraryCard({ item, meta, tools, runtimeLabel, origin, select }:
         {played && <WatchedCheck />}
         {count > 0 && !played && <span class="count-pill">{t('Unwatched')} <b>{count}</b></span>}
         {!played && progress > 0 && <Progress fraction={progress} size={6} class="card-bar" />}
+        {!picking && <CardKeys play={canPlay} />}
         <div class="lib-hover">
           {runtimeLabel && <span class="tag lib-runtime">{runtimeLabel}</span>}
         </div>
@@ -392,6 +395,7 @@ export function PosterCard({ item, width, canRequest, onRequest, requesting, sho
           {poster ? <Img src={poster} class="art" /> : <span aria-hidden="true" class="art-title">{title}</span>}
         </Link>
         <TypePill type={upcoming ? 'upcoming' : item.mediaType} />
+        <CardKeys play={inLibrary(item)} />
         {!upcoming && <SeerrStatusPill status={item.status} />}
         {!showRequestButton && !tv && (
           <div class="poster-hover">
@@ -476,6 +480,7 @@ export function Top10Card({ rank, item: given, meta, onOpen, tools }: {
           {item.UserData?.Played && <WatchedCheck />}
           {canPlay && <span class="card-hover" aria-hidden="true" />}
           {canPlay && <CardPlay item={item} label={playLabel(item, item.Name)} onPlay={onOpen} />}
+          <CardKeys play={canPlay} />
           {tools?.(item, setLive)}
         </div>
         <span class="card-text">

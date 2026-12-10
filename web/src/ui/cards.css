@@ -208,3 +208,27 @@ html.seedy-tv .card-tool { display: none; }
    alone, at the TV weight, rather than twice. */
 html.seedy-tv .card-media > a:focus, html.seedy-tv .top10 > a.top10-link:focus { outline: none; }
 html.seedy-tv .card-media:focus-within, html.seedy-tv .top10 > a.top10-link:focus ~ .top10-card .card-media { outline-width: 3px; outline-offset: 4px; }
+
+/* ── Keys: key caps (Settings › Controls, the keyboard tour) and the hints a card shows in keyboard focus ── */
+.kt-kbd {
+  flex: none; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap;
+  background: #1f1f1f; box-shadow: inset 0 -2px 0 #0e0e0e, 0 0 0 1px #2a2a2a; color: #ffffff;
+  font-family: 'Noto Sans Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 700;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+.kt-kbd.is-sm { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 6px; font-size: 11px; }
+.kt-kbd.is-md { min-width: 32px; height: 30px; padding: 0 9px; border-radius: 8px; font-size: 13px; }
+.kt-kbd.is-lg { min-width: 44px; height: 44px; padding: 0 14px; border-radius: 11px; font-size: 16px; }
+.kt-kbd.is-on { background: var(--seedy-accent); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.25); color: #1e1e1e; }
+/* Settings › Controls › Key hints on cards: shown only while the keys are in use (:focus-visible). */
+.card-keys {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; gap: 6px; padding: 8px;
+  background: linear-gradient(0deg, rgba(0, 0, 0, 0.8), rgba(0, 0, 0, 0)); pointer-events: none;
+  opacity: 0; transition: opacity var(--t-fast) var(--ease);
+}
+.card-keys > span { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: #ffffff; white-space: nowrap; }
+.card-keys.is-shown,
+html.kb-hints .card-media:has(> :focus-visible) .card-keys,
+html.kb-hints .top10-link:focus-visible ~ .top10-card .card-keys { opacity: 1; }
+/* Over a progress bar, the hints sit above it. */
+.card-media:has(> .card-bar) .card-keys { padding-bottom: 22px; }
