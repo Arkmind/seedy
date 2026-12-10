@@ -30,6 +30,20 @@ const NO_RANGES = {
 const MEDIA_TYPES = ['Video', 'Audio', 'Data', 'Subtitle'];
 const COVER_ART = 0x400;
 
+/* libmedia's preLoadTime (its default, 4 s, is gone at once when the server restarts). It counts packets of the
+   busiest stream, so what it keeps read ahead is between one and two times this: up to a minute, within a memory
+   budget for very high bitrates. */
+const AHEAD_SECONDS = 30;
+const AHEAD_BYTES = 200 * 1024 * 1024;
+function readAhead(bitrate?: number): number {
+  if (!bitrate || bitrate <= 0) return 15;
+  return Math.max(4, Math.min(AHEAD_SECONDS, Math.floor((AHEAD_BYTES * 8) / (2 * bitrate))));
+}
+
+/* libmedia's error when it couldn't read on (DemuxPipeline's demuxError): a server that stopped answering, a file that
+   breaks off. It still holds what it read ahead and goes on playing it. */
+const READ_ERROR = /^demux error/;
+
 /* The CSS size libmedia turns into `px` canvas pixels: it multiplies by the pixel ratio and the canvas drops the
    fraction, so round up by a hair rather than lose a pixel row to 1079.9999. */
 function cssPixels(px: number, ratio: number) {
@@ -59,11 +73,14 @@ export interface SoftOpenOptions {
   audioTrack?: number;
   /* The video's frame rate, to tell when decoding falls behind. */
   fps?: number;
+  /* The stream's bits per second, for how far ahead to read. */
+  bitrate?: number;
   /* Container, as libmedia names it (mkv, mp4, ts, avi, m3u8). */
   ext?: string;
 }
 
-export type SoftErrorCode = 'slow' | 'failed';
+/* slow: decoding here can't keep up. lost: reading stopped and what was read ahead has played out. */
+export type SoftErrorCode = 'slow' | 'failed' | 'lost';
 
 export class SoftMedia extends EventTarget implements MediaLike {
   error: { code: SoftErrorCode; message: string } | null = null;
@@ -98,6 +115,8 @@ export class SoftMedia extends EventTarget implements MediaLike {
   private stalled = false;
   /* Rendered frames and clock over the last few seconds, against what the video's frame rate needs. */
   private watch = { at: 0, frames: 0, time: 0, behind: 0, graceUntil: 0 };
+  /* Reading stopped (READ_ERROR) while playing: what was read ahead plays out, then the error is 'lost'. */
+  private readLost: unknown = null;
   /* Picture in picture: the page's <video> plays a copy of the canvas while the browser's window is up. */
   private pip: { video: HTMLVideoElement; stream: MediaStream; onPause: () => void; onLeave: () => void } | null = null;
   /* A picture in picture window this player takes over once its canvas exists (after a track change). */
@@ -126,6 +145,7 @@ export class SoftMedia extends EventTarget implements MediaLike {
         enableHardware: true,
         enableWebCodecs: true,
         enableWorker: true,
+        preLoadTime: readAhead(o.bitrate),
         // Always decode here: playing through the <video> element is what the normal player already does.
         checkUseMSE: () => false,
         findBestStream: (streams, type) => {
@@ -155,6 +175,11 @@ export class SoftMedia extends EventTarget implements MediaLike {
         this.emit('playing');
       });
       p.on('ended', () => {
+        // libmedia ends where its reading stopped: out of what it had, not at the end of the film.
+        if (this.readLost && !(this.dur > 0 && this.time >= this.dur - 3)) {
+          this.fail('lost', this.readLost);
+          return;
+        }
         this.running = false;
         this.want = false;
         this.finished = true;
@@ -164,7 +189,14 @@ export class SoftMedia extends EventTarget implements MediaLike {
         this.emit('pause');
         this.emit('ended');
       });
-      p.on('error', (e: unknown) => this.fail('failed', e));
+      p.on('error', (e: unknown) => {
+        if (this.started && READ_ERROR.test(e instanceof Error ? e.message : String(e))) {
+          if (!this.readLost) console.warn('[seedy] experimental player: reading stopped, playing what was read ahead', e);
+          this.readLost ??= e;
+          return;
+        }
+        this.fail('failed', e);
+      });
       // The browser won't start sound without a click: wait paused for one rather than play silently.
       p.on('resume', () => {
         this.blocked = true;
@@ -234,14 +266,20 @@ export class SoftMedia extends EventTarget implements MediaLike {
       this.stalled = true;
       this.emit('waiting');
     }
+    // What was read before reading stopped has run out.
+    if (this.readLost && this.stalled && now - this.lastMove > 2000) {
+      this.fail('lost', this.readLost);
+      return;
+    }
     if (now - this.watch.at >= 4000) this.checkSpeed(p, now);
   }
 
   /* Behind for two windows in a row with packets waiting: decoding, not the network, is what's slow. */
   private checkSpeed(p: AVPlayer, now: number) {
     const w = this.watch;
-    // A hidden page (another tab, a minimized or covered window) draws no frames: libmedia skips what nobody sees.
-    if (document.visibilityState === 'hidden' && !this.inPip()) {
+    // A hidden page (another tab, a minimized or covered window) draws no frames: libmedia skips what nobody sees. With
+    // reading stopped, the last of what was read ahead runs out unevenly.
+    if ((document.visibilityState === 'hidden' && !this.inPip()) || this.readLost) {
       w.at = 0;
       w.behind = 0;
       w.graceUntil = now + 5000;
@@ -290,6 +328,11 @@ export class SoftMedia extends EventTarget implements MediaLike {
     const target = Math.max(0, Number.isFinite(this.dur) ? Math.min(to, this.dur) : to);
     this.time = target;
     this.finished = false;
+    // A seek drops what libmedia read ahead, and it can't read any more: this is where the next stream starts.
+    if (this.readLost) {
+      this.fail('lost', this.readLost);
+      return;
+    }
     const p = this.player;
     // Before the file is open, this is where it will start.
     if (!p || !this.ready) return;

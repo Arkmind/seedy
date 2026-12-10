@@ -396,6 +396,8 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
   /* "Play another version": the version the next start uses. */
   const nextSource = useRef<MediaSource | null>(null);
   const [busy, setBusy] = useState(false);
+  /* The server stopped answering mid-stream: what's loaded plays on while the session waits for it. */
+  const [away, setAway] = useState(false);
   /* Whether playback should be running (the element pauses by itself on errors and stream switches). */
   const wantPlay = useRef(true);
   const originSent = useRef(false);
@@ -481,6 +483,8 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
     if (err instanceof Error && err.name === 'AbortError') return;
     if (skipBrokenPreroll()) return;
     if (err instanceof PlaybackError) setFatal(errorCopy(err.code));
+    // The proxy in front of the server (502, 504) or the server starting up (503): not a reason the server gave.
+    else if (err instanceof ApiError && err.status >= 502 && err.status <= 504) setFatal(errorCopy('network'));
     else if (err instanceof ApiError) setFatal({ title: tr("Couldn't start playback"), text: err.message });
     else setFatal(errorCopy('network'));
     sessRef.current?.stop({ failed: true });
@@ -490,8 +494,9 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
     if (!s) return;
     const me = mediaRef.current?.error;
     console.warn('[seedy] playback error', code, st.method, part ?? '', me ? `${me.code} ${me.message}` : '');
-    /* The experimental player couldn't play it, or not fast enough: the server converts it, as without that player. */
-    if (st.engine === 'soft') {
+    /* The experimental player couldn't play it, or not fast enough: the server converts it, as without that player.
+       ('network': the server stayed away, which converting wouldn't change.) */
+    if (st.engine === 'soft' && code !== 'network') {
       const slow = code === 'soft-slow';
       toast(slow && softPlayerSlow()
         ? tr('This device couldn’t keep up again, so the experimental player is now off (Settings › Playback)')
@@ -502,7 +507,7 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
       return;
     }
     /* Repackaging here broke down: the server repackages it, as without it. */
-    if (st.engine === 'remux') {
+    if (st.engine === 'remux' && code !== 'network') {
       toast(tr('This couldn’t be played as it is here, so the server is preparing it'));
       s.change({ remux: false }).then((ns) => { if (ns && wantPlay.current && !inGroup()) s.play(); }, fail);
       return;
@@ -556,6 +561,10 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
       const sess = new PlaybackSession(itemRef.current, el, {
         onStream: (st) => setStream(st),
         onFatal: (code, st, part) => onFatalRef.current(code, st, part),
+        onAway: (gone, reopened) => {
+          setAway(gone);
+          if (reopened && wantPlay.current && !inGroup()) sess.play();
+        },
         softHost: () => softRef.current,
         isolate: isolateReload,
         together: inGroup
@@ -1006,12 +1015,13 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
   /* ── Pause screen ── */
   useEffect(() => {
     setPauseScreen(false);
-    if (!shownPaused || m.ended || !stream || fatal || panel || upNext === 'shown' || endFlow === 'shown' || scrubbing || ask) return;
+    // Stopped by the server going away, not by the viewer.
+    if (!shownPaused || away || m.ended || !stream || fatal || panel || upNext === 'shown' || endFlow === 'shown' || scrubbing || ask) return;
     if (prefs.pauseScreenSeconds <= 0) return;
     const t = window.setTimeout(() => setPauseScreen(true), prefs.pauseScreenSeconds * 1000);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shownPaused, m.ended, wake, !!stream, !!fatal, panel, upNext, endFlow, scrubbing, prefs.pauseScreenSeconds, !!ask]);
+  }, [shownPaused, away, m.ended, wake, !!stream, !!fatal, panel, upNext, endFlow, scrubbing, prefs.pauseScreenSeconds, !!ask]);
 
   /* The screen stays on while a video plays; paused, the computer may sleep as usual. */
   useWakeLock(!isAudio && !!stream && !fatal && !m.paused && !m.ended);
@@ -1447,7 +1457,12 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
         />
       )}
 
-      {!fatal && !endShown && (!stream || busy || (m.waiting && !m.paused) || groupLoading(sync)) && <div class="pl-spinner spinner" aria-label={tr('Loading')} />}
+      {!fatal && !endShown && (!stream || busy || (m.waiting && !m.paused) || (away && wantPlay.current && media().paused) || groupLoading(sync)) && <div class="pl-spinner spinner" aria-label={tr('Loading')} />}
+      {away && !fatal && (
+        <div class="pl-away" role="status">
+          <span class="status-pill is-pending"><span class="pip" />{tr('Reconnecting to the server…')}</span>
+        </div>
+      )}
 
       {!endShown && !upNextShown && (
         <header class="pl-top">

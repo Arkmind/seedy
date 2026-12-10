@@ -177,6 +177,19 @@ export function setOfflineHandler(fn: OfflineHandler | null) {
   offlineHandler = fn;
 }
 
+/* Whether the server has stopped answering: no connection, or a restart (the proxy in front of it answers 502 meanwhile,
+   Jellyfin itself 503 until it has started). Offline mode plays what's saved here and has no server to ask. */
+export async function serverAway(): Promise<boolean> {
+  if (offlineHandler) return false;
+  try {
+    const res = await fetch(url('/System/Ping'), { cache: 'no-store', signal: AbortSignal.timeout(10_000) });
+    if (res.status < 500) markSeen();
+    return res.status >= 500;
+  } catch {
+    return true;
+  }
+}
+
 let onUnauthorized: ((token: string | null | undefined) => void) | null = null;
 export function setUnauthorizedHandler(fn: (token: string | null | undefined) => void) {
   onUnauthorized = fn;
