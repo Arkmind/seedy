@@ -178,11 +178,16 @@ export function setOfflineHandler(fn: OfflineHandler | null) {
 }
 
 /* Whether the server has stopped answering: no connection, or a restart (the proxy in front of it answers 502 meanwhile,
-   Jellyfin itself 503 until it has started). Offline mode plays what's saved here and has no server to ask. */
+   Jellyfin itself 503 until it has started; /System/Ping answers before the rest, so it can't tell). Offline mode plays
+   what's saved here and has no server to ask. */
 export async function serverAway(): Promise<boolean> {
   if (offlineHandler) return false;
   try {
-    const res = await fetch(url('/System/Ping'), { cache: 'no-store', signal: AbortSignal.timeout(10_000) });
+    const res = await fetch(url('/Users/Me'), {
+      headers: { Authorization: authHeader(), Accept: 'application/json' },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10_000)
+    });
     if (res.status < 500) markSeen();
     return res.status >= 500;
   } catch {

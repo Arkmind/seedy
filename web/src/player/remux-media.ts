@@ -265,8 +265,10 @@ export class RemuxMedia extends EventTarget implements MediaLike {
     }
   }
 
-  /* The server answered a range with something else (403, 500…). */
+  /* The server answered a range with something else (403, 500…). A proxy with no server behind it (502, 504) or a
+     server still starting (503) refuses nothing: Lumen tries again, playing what it has meanwhile. */
   refused(status: number) {
+    if (status >= 502 && status <= 504) return;
     const now = performance.now();
     this.refusals = { count: now - this.refusals.at > REFUSAL_WINDOW_MS ? 1 : this.refusals.count + 1, at: now };
     if (this.refusals.count === REFUSALS) this.fail(`the server refuses the file (${status})`);

@@ -394,9 +394,9 @@ const TOGETHER_STALL_SECONDS = 10;
    long before it's an error. Jellyfin restarts in seconds; a reboot of the machine takes minutes. */
 const AWAY_LOOK_MS = 3000;
 const AWAY_LIMIT_MS = 10 * 60_000;
-/* The experimental player that ran out of what it had read opens again in place, once in this long; more often, the
-   server converts it instead. */
-const LOST_REOPEN_MS = 60_000;
+/* A stream that lost its connection while the server still answers (or answers again already) opens again in place,
+   once in this long; more often, it's an error (or the server converts it, for the experimental player). */
+const REOPEN_MS = 60_000;
 
 function bufferedEnd(r: TimeRanges): number {
   try { return r.length ? r.end(r.length - 1) : 0; } catch { return 0; }
@@ -460,8 +460,8 @@ export class PlaybackSession {
   private away: { since: number; timer: number } | null = null;
   /* A broken stream waiting to hear whether the server is there. */
   private asking = false;
-  /* When the experimental player last opened again after losing its input. */
-  private lostAt = 0;
+  /* When a stream that lost its connection last opened again in place. */
+  private reopenedAt = 0;
 
   constructor(public item: BaseItem, media: MediaBridge | HTMLVideoElement, private events: SessionEvents, opts: StreamOptions) {
     this.media = media instanceof MediaBridge ? media : new MediaBridge(media);
@@ -725,7 +725,9 @@ export class PlaybackSession {
     // Lumen recovers from the element's errors itself, and says when it can't.
     if (this.stopped || !this.stream || this.hls || this.remux) return;
     if (!this.el.getAttribute('src')) return;
-    this.broke('media', this.stream, elementPart(this.el.error));
+    // The download broke off (a dropped connection, a restarting server): nothing about the file or this browser.
+    if (this.el.error?.code === MediaError.MEDIA_ERR_NETWORK) this.broke('network', this.stream);
+    else this.broke('media', this.stream, elementPart(this.el.error));
   }
 
   /* A stream that broke. When the server has stopped answering (restarting, the connection dropped), nothing is wrong
@@ -745,10 +747,11 @@ export class PlaybackSession {
       this.asking = false;
       if (this.stopped || this.stream !== stream) return;
       if (away) this.waitForServer();
-      else if (code === 'soft-lost' && Date.now() - this.lostAt > LOST_REOPEN_MS) {
-        // The server was away only a moment (libmedia doesn't read again after an error): open it again here.
-        this.lostAt = Date.now();
-        console.warn('[seedy] the experimental player ran out of what it had read; opening it again at', this.position());
+      else if ((code === 'network' || code === 'soft-lost') && Date.now() - this.reopenedAt > REOPEN_MS) {
+        // The connection broke but the server answers (it may have been away only a moment, and libmedia never reads
+        // again after an error): open the stream again where it stood.
+        this.reopenedAt = Date.now();
+        console.warn('[seedy] the stream lost its connection; opening it again at', this.position());
         this.change({}).then((ns) => { if (ns) this.events.onAway?.(false, true); }, () => this.broke('network', stream));
       } else this.events.onFatal(fatal, stream, part);
     });
