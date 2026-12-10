@@ -1438,6 +1438,7 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
           clock={dev.subtitleAnimations && bridgeRef.current ? { media: bridgeRef.current, offset: (stream?.timeOffset ?? 0) - cueShift } : undefined}
           style={subStyle}
           lifted={controlsVisible}
+          lift={lift}
           hidden={endShown || pauseScreen || !!ask || (nativeCues && loaded.kind === 'vtt')}
           fit={dev.pictureFit}
           videoWidth={m.vw || videoStream(source)?.Width || 0}
