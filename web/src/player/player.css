@@ -318,7 +318,7 @@
 .pl-paused-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.45); }
 .pl-paused-shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.4) 50%, rgba(0, 0, 0, 0) 80%); }
 .pl-paused-body { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 80px; }
-.pl-paused-col { max-width: 600px; display: flex; flex-direction: column; gap: 14px; }
+.pl-paused-col { flex: 0 1 800px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 .pl-paused-kicker { font-size: 15px; font-weight: 600; color: var(--seedy-text-2); }
 /* Three lines at most; the padding clears accents above and stops short of the hidden fourth line's capitals. */
 .pl-paused-title {
