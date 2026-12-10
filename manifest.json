@@ -2,6 +2,14 @@
   {
     "versions": [
       {
+        "version": "0.6.3.0",
+        "changelog": "# What's Changed\n- Find your way with the keyboard\n  On the web, arrows, Tab and Enter reach every page, and a short tour shows how\n- Watch a show again\n  Start over or go back, and Next up follows the episodes you really watched\n- Anime subtitles clear the controls\n  On the web, styled subtitles move above the controls like the others\n\n## Fixes\n- Going back to an older episode only moves Continue watching after you've watched it for a while, not a few seconds.\n- In a title's ⋯ menu, the playlist and collection lists close when you hover another entry, and their search box takes the cursor.\n- The home hero and the pause screen give long descriptions more room.\n\n## Updating\n- Update the Seedy plugin from Jellyfin's plugin catalogue, then restart Jellyfin.\n- Phones and TVs: Seedy offers this version itself (or update from Google Play).\n\n**Full changelog**: https://github.com/Arkmind/seedy/compare/v0.6.2...v0.6.3",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/Arkmind/seedy/releases/download/v0.6.3/seedy_0.6.3.0.zip",
+        "checksum": "cd150c4312c32a1c573a2e7cb6797805",
+        "timestamp": "2026-12-10T10:27:48Z"
+      },
+      {
         "version": "0.6.2.0",
         "changelog": "# What's Changed\n- Karaoke and animated subtitles\n  On the web, anime subtitles keep their own fonts, karaoke and effects\n- Offline in seconds\n  Your phone switches even with a VPN on, or when the server stops answering\n- Smart Download keeps your place\n  New episodes are saved only once your show is up to them\n- Long names fit on the web\n  Cut after a few lines in the player and on title pages; hover or tap to read all\n\n## Fixes\n- Offline, a show's season page on the phone shows every episode's picture, not only the saved ones.\n- Episodes Smart Download saved from seasons you haven't reached go at its next run.\n- Animated subtitles can be turned off for a slow computer: Settings › Subtitles › Animated subtitles.\n\n## Updating\n- Update the Seedy plugin from Jellyfin's plugin catalogue, then restart Jellyfin.\n- Phones and TVs: Seedy offers this version itself (or update from Google Play).\n\n**Full changelog**: https://github.com/Arkmind/seedy/compare/v0.6.1...v0.6.2",
         "targetAbi": "12.0.0.0",
