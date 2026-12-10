@@ -1,5 +1,5 @@
 import type { ComponentChildren, RefObject } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { JELLYFIN_WEB } from '../../../api/client';
 import type { BaseItem } from '../../../api/types';
 import { t, tn } from '../../../lib/i18n';
@@ -32,7 +32,25 @@ export function ItemMenu({ item, children, shortcut }: {
   const [open, setOpen] = useState(false);
   const [sub, setSub] = useState<'playlist' | 'collection' | null>(null);
   const [preview, setPreview] = useState<DeletePreview | null>(null);
-  const close = () => { setOpen(false); setSub(null); };
+  const leaving = useRef<number>();
+  const stay = () => { window.clearTimeout(leaving.current); leaving.current = undefined; };
+  /* Stable, so the popover doesn't refocus its first entry (and pull focus out of the side menu's search) on every render. */
+  const close = useCallback(() => { stay(); setOpen(false); setSub(null); }, []);
+  useEffect(() => stay, []);
+  /* Hovering another entry closes the side menu, after a moment so a diagonal path to it can cross the entries below. */
+  const onHover = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse' || !sub) return;
+    const el = e.target as HTMLElement;
+    if (el.closest('.im-side, [data-sub]')) { stay(); return; }
+    const wrap = e.currentTarget as HTMLElement;
+    if (!el.closest('.menu-item') || leaving.current !== undefined) return;
+    leaving.current = window.setTimeout(() => {
+      leaving.current = undefined;
+      /* Keyboard focus was in the side menu's search: hand it to the entry under the pointer. */
+      if (document.activeElement?.closest('.im-side')) wrap.querySelector<HTMLElement>(':scope > .im-menu .menu-item:hover')?.focus({ preventScroll: true });
+      setSub(null);
+    }, 300);
+  };
   const manage = canManage();
   const deletable = canDelete(item);
   /* People can't go in playlists; collections don't go in collections. */
@@ -92,7 +110,7 @@ export function ItemMenu({ item, children, shortcut }: {
         <Icon name="more" size={22} />
       </button>
       <Popover anchor={ref as RefObject<HTMLElement>} open={open} onClose={close} align="start" width={304}>
-        <div class={'im-menu-wrap' + (sub ? ' has-sub' : '')}>
+        <div class={'im-menu-wrap' + (sub ? ' has-sub' : '')} onPointerOver={onHover}>
           <div class="menu im-menu" role="menu" aria-label={t('More actions for {name}', { name: item.Name ?? '' })}>
             {children?.(close)}
             {listable && <SubItem icon="playlistAdd" label={t('Add to playlist')} open={sub === 'playlist'} onOpen={() => setSub('playlist')} />}
