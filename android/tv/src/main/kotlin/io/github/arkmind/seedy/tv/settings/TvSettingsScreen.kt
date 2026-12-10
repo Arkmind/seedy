@@ -547,10 +547,13 @@ private fun SubtitlesSection(state: SettingsState, actions: SettingsActions, f: 
             TvSectionTitle(t("Rendering"))
             TvChoiceRow(t("Burn subtitles in"), t("Auto burns in picture subtitles only when needed"), Choices.burnIns(), d.burnIn, { v -> actions.setDevice { it.copy(burnIn = v) } }, device = true)
             TvSwitchRow(t("Show picture subtitles on this TV"), t("Draw PGS and VobSub here instead of on the server"), d.pictureSubtitles, { v -> actions.setDevice { it.copy(pictureSubtitles = v) } }, device = true)
+            TvSwitchRow(t("Styled subtitles"), t("Fonts, karaoke and effects in ASS and SSA. Off shows them as plain text"), d.styledSubtitles, { v -> actions.setDevice { it.copy(styledSubtitles = v) } }, device = true)
         }
         Column(Modifier.width(440.bp).padding(top = 22.bp), verticalArrangement = Arrangement.spacedBy(12.bp)) {
             TvPreview(state)
-            SText(t("Preview updates as you change the look. Styled (ASS) and picture (PGS) subtitles keep their own look."), size = 17.bsp, color = SeedyColors.Text3)
+            val own = if (d.styledSubtitles) t("Preview updates as you change the look. Styled (ASS) and picture (PGS) subtitles keep their own look.")
+            else t("Preview updates as you change the look. Picture (PGS) subtitles keep their own look.")
+            SText(own, size = 17.bsp, color = SeedyColors.Text3)
         }
     }
 }

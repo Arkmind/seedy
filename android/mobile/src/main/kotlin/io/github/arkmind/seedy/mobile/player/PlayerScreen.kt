@@ -119,6 +119,8 @@ fun PhonePlayerScreen(
     swipeLevels: SwipeLevels? = null,
     /** A swipe shown as under way (screenshot tests). */
     swiping: Swipe? = null,
+    /** Styled subtitles (libass) over the video, dialogue kept this far above the bottom edge (the controls). */
+    styledSubtitles: @Composable (clear: Dp) -> Unit = {},
     panel: @Composable () -> Unit = {},
 ) {
     var swipe by remember { mutableStateOf<Swipe?>(null) }
@@ -155,8 +157,9 @@ fun PhonePlayerScreen(
                 },
             ),
         )
+        val up = controls && !locked
+        styledSubtitles(if (up && (look?.position == "lifted" || (look == null && lift))) 150.dp else 0.dp)
         if (look != null) {
-            val up = controls && !locked
             LookSubtitles(state, look, lifted = up && look.position == "lifted")
         } else {
             Subtitles(state, lifted = controls && !locked && lift, subtitleSize = subtitleSize)

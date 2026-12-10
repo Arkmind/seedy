@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
 import android.text.format.DateFormat
 import androidx.media3.common.util.UnstableApi
+import io.github.arkmind.seedy.player.StyledSubtitlesOverlay
 import io.github.arkmind.seedy.player.problemText
 import java.time.LocalDateTime
 import androidx.compose.runtime.rememberCoroutineScope
@@ -251,6 +252,11 @@ fun TvPlayerRoute(id: UUID, startTicks: Long? = null) {
                 onActivity = { touched++ },
             ),
             video = { if (!state.endShown) videoFrame() },
+            styledSubtitles = { clear ->
+                state.styled?.takeIf { !state.endShown }?.let { subs ->
+                    StyledSubtitlesOverlay(subs, player.exo, state.subtitleOffsetMs, clear, scale = picture.scale)
+                }
+            },
             panel = {
                 when (tool) {
                     TvTool.Subtitles, TvTool.Audio -> TvTracksPanel(
