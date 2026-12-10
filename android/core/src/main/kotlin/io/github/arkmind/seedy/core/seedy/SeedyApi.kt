@@ -55,6 +55,16 @@ class SeedyApi(private val api: ApiClient) {
             queryParameters = mapOf("limit" to limit, "fields" to fields.joinToString(",") { it.serialName }),
         ).content.items
 
+    /**
+     * Next up as the person set it (Settings · Home screen), shows being watched again included; with [seriesId], that
+     * show's next episode for its Play button. Older plugins answer 404.
+     */
+    suspend fun nextUp(limit: Int, seriesId: UUID? = null, fields: List<ItemFields> = emptyList()): List<BaseItemDto> =
+        api.get<BaseItemDtoQueryResult>(
+            "/Seedy/Home/NextUp",
+            queryParameters = mapOf("limit" to limit, "seriesId" to seriesId?.toString(), "fields" to fields.joinToString(",") { it.serialName }),
+        ).content.items
+
     /** What to watch after a movie: the next film of its collection first (John Wick → Chapter 2), then similar titles; older plugins answer 404. */
     suspend fun moviePicks(id: UUID, limit: Int, fields: List<ItemFields> = emptyList()): List<BaseItemDto> =
         api.get<BaseItemDtoQueryResult>(

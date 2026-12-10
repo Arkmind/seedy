@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect } from 'preact/hooks';
-import { getItems, getLatest, getResume, getSimilar, getUpcomingEpisodes, getWatching, inProgress } from '../../api/jellyfin';
+import { getItems, getLatest, getNextUp, getResume, getSimilar, getUpcomingEpisodes, getWatching, inProgress } from '../../api/jellyfin';
 import { tmdbImage } from '../../api/images';
 import { seerrDiscover, seerrUpcoming } from '../../api/seedy';
 import type { BaseItem } from '../../api/types';
@@ -16,7 +16,6 @@ import {
   Sentinel, useItemList, usePaged, useRequests, useSeerrPages, watchChanged
 } from './parts';
 import './lists.css';
-import { getNextUpForMe } from '../me/prefs';
 import { t } from '../../lib/i18n';
 import { useTitle } from '../../lib/title';
 
@@ -97,7 +96,7 @@ function ContinueList() {
 
 function NextUpList() {
   const changed = useStore(watchChanged);
-  const state = useAsync(() => getNextUpForMe(100).then((r) => r.Items), [changed]);
+  const state = useAsync(() => getNextUp(100).then((r) => r.Items), [changed]);
   return (
     <ListFrame title={t('Next up')} count={state.data ? plural(state.data.length, 'show') : undefined}>
       <Body state={state} empty={<EmptyState icon="tv" title={t('You\'re all caught up')} text={t('When a show you watch has a next episode, it shows up here.')} />}>

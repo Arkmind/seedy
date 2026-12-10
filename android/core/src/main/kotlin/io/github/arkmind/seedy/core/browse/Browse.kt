@@ -68,7 +68,9 @@ class Browse(private val session: UserSession) {
     /** Where a show or season stands: its episode in progress, unless the person moved past it (see [continueWatching]). */
     suspend fun resume(parentId: UUID): BaseItemDto? = io { session.continueWatching(limit = 1, parentId = parentId, fields = CardFields).firstOrNull() }
 
+    /** A show's next episode: the plugin's counts a show being watched again (an older plugin leaves it to Jellyfin). */
     suspend fun nextUp(seriesId: UUID): BaseItemDto? = io {
+        session.seedyApi?.let { s -> runCatching { s.nextUp(1, seriesId, CardFields) }.getOrNull()?.let { return@io it.firstOrNull() } }
         api.showApi.getNextUp(
             userId = userId, seriesId = seriesId, limit = 1, enableUserData = true, enableResumable = false, enableRewatching = false,
             fields = CardFields, enableTotalRecordCount = false,

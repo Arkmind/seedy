@@ -1,8 +1,8 @@
-import { authHeader, currentUserId, get, post, request, url } from '../../api/client';
+import { authHeader, post, request, url } from '../../api/client';
 import { fileBase64 } from '../../api/images';
-import { CARD_FIELDS, getMe, getUserViews } from '../../api/jellyfin';
+import { getMe, getUserViews } from '../../api/jellyfin';
 import { getMe as getSeedyMe, savePrefs, type PlaybackPrefs, type UserPrefs } from '../../api/seedy';
-import type { ItemsResult, User, UserConfiguration } from '../../api/types';
+import type { User, UserConfiguration } from '../../api/types';
 import { applyBranding, meStore, playbackPrefs, setPrefsBusyCheck, userStore, viewsStore } from '../../lib/app-state';
 import { createStore, safeLocal, saveLocal, useStore } from '../../lib/store';
 import type { SaveState } from '../../ui/controls';
@@ -319,18 +319,6 @@ export function setDevice<K extends keyof DevicePrefs>(key: K, value: DevicePref
 /* Another tab changed a device setting. */
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => { if (e.key?.startsWith('seedy.device.')) deviceStore.set(readDevice()); });
-}
-
-/* ── Next up, as the person set it (Settings · Home screen) ── */
-
-export function getNextUpForMe(limit = 16, opts: { seriesId?: string; parentId?: string } = {}) {
-  const days = readCustom(CUSTOM.nextUpDays);
-  const cutoff = days > 0 ? new Date(Date.now() - days * 86_400_000).toISOString() : undefined;
-  return get<ItemsResult>('/Shows/NextUp', {
-    userId: currentUserId(), limit, seriesId: opts.seriesId, parentId: opts.parentId, enableUserData: true, imageTypeLimit: 1,
-    enableResumable: false, enableRewatching: readCustom(CUSTOM.rewatching), disableFirstEpisode: false, nextUpDateCutoff: cutoff,
-    enableImageTypes: 'Primary,Backdrop,Thumb,Logo', fields: [...CARD_FIELDS, 'DateLastMediaAdded'].join(','), enableTotalRecordCount: false
-  });
 }
 
 /* With "Use episode pictures" off, episodes in Next up and Continue watching show their show's artwork instead. */

@@ -26,7 +26,7 @@ import {
 import { TrailerLayer, useHeroTrailer } from './trailer';
 import { ArrivedNotice } from '../me/arrivals';
 import { WrappedBanner } from '../wrapped/banner';
-import { CUSTOM, getNextUpForMe, savePrefsPatch as queuePrefs, readCustom, userConfig } from '../me/prefs';
+import { CUSTOM, savePrefsPatch as queuePrefs, readCustom, userConfig } from '../me/prefs';
 import './home.css';
 import { t } from '../../lib/i18n';
 import { useTitle } from '../../lib/title';
@@ -380,7 +380,7 @@ function NextUpRow({ row }: { row: HomeRow }) {
   const title = row.title ?? t('Next up');
   // Next up follows Settings · Home screen: drop shows after N days, include rewatches.
   const changed = useStore(watchChanged);
-  const { items, pending } = useRowData(() => getNextUpForMe(16).then((r) => r.Items), [changed]);
+  const { items, pending } = useRowData(() => getNextUp(16).then((r) => r.Items), [changed]);
   if (pending) return <RowSkeleton title={title} width={340} />;
   if (!items.length) return null;
   return (

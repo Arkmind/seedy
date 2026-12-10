@@ -414,17 +414,7 @@ public sealed partial class HomeService
             return resume;
         }
 
-        var next = _tv.GetNextUp(
-            new NextUpQuery
-            {
-                User = user,
-                SeriesId = series.Id,
-                Limit = 1,
-                EnableResumable = true,
-                EnableTotalRecordCount = false,
-                NextUpDateCutoff = DateTime.MinValue
-            },
-            new DtoOptions(false)).Items.FirstOrDefault();
+        var next = _continue.NextEpisode(user, series.Id, resumable: true);
         if (next is not null)
         {
             return next;

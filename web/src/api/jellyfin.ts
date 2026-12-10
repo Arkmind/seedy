@@ -145,12 +145,10 @@ export const getWatching = (limit = 16) =>
 /* A title in progress (Continue watching's), rather than a next episode not started. */
 export const inProgress = (item: BaseItem) => (item.UserData?.PlaybackPositionTicks ?? 0) > 0;
 
-export const getNextUp = (limit = 16, seriesId?: string, parentId?: string) =>
-  get<ItemsResult>('/Shows/NextUp', {
-    userId: currentUserId(), limit, seriesId, parentId, enableUserData: true, imageTypeLimit: 1, enableResumable: false,
-    enableRewatching: false, disableFirstEpisode: false, enableImageTypes: 'Primary,Backdrop,Thumb,Logo',
-    fields: [...CARD_FIELDS, 'DateLastMediaAdded'].join(','), enableTotalRecordCount: false
-  });
+/* Next up as the person set it (Settings · Home screen), shows being watched again included; with a show, its next
+   episode for its Play button. The server applies the settings. */
+export const getNextUp = (limit = 16, seriesId?: string) =>
+  get<ItemsResult>('/Seedy/Home/NextUp', { limit, seriesId, fields: [...CARD_FIELDS, 'DateLastMediaAdded'].join(',') });
 
 export const getLatest = (parentId: string, limit = 16, includeItemTypes?: string[]) =>
   get<BaseItem[]>('/Items/Latest', {

@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
+using Jellyfin.Database.Implementations.Entities;
 using Jellyfin.Plugin.Seedy.Services;
 using MediaBrowser.Controller.Dto;
 using MediaBrowser.Controller.Entities;
@@ -73,10 +74,45 @@ public class ContinueController : ControllerBase
             return Unauthorized();
         }
 
+        var (days, rewatching) = NextUpPrefs(user);
+        return await _continue.WithNextUpListAsync(user, Math.Clamp(limit, 1, 200), days, rewatching, HomeService.CardOptionsWith(fields)).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Next up as the person set it (Settings · Home screen). In a show they went back in (a rewatch, a season slept
+    /// through), it goes on from the episode they last watched through, where Jellyfin's goes on from the furthest one
+    /// seen. With a show, its next episode whenever it was last played, as its Play button needs it.
+    /// </summary>
+    /// <param name="limit">How many (1 to 200).</param>
+    /// <param name="seriesId">Only this show's next episode.</param>
+    /// <param name="fields">Extra item fields, comma-separated, on top of what cards need.</param>
+    /// <returns>The episodes.</returns>
+    [HttpGet("Home/NextUp")]
+    public ActionResult<QueryResult<BaseItemDto>> GetNextUp([FromQuery] int limit = 16, [FromQuery] Guid? seriesId = null, [FromQuery] string? fields = null)
+    {
+        var user = User.GetUser(_users);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        var options = HomeService.CardOptionsWith(fields);
+        if (seriesId is { } show && show != Guid.Empty)
+        {
+            return _continue.NextEpisodeList(user, show, options);
+        }
+
+        var (days, rewatching) = NextUpPrefs(user);
+        return _continue.NextUpList(user, Math.Clamp(limit, 1, 200), days, rewatching, options);
+    }
+
+    // Settings · Home screen: shows leave Next up after this many days (0: never); Jellyfin's rewatching Next up.
+    private (int Days, bool Rewatching) NextUpPrefs(User user)
+    {
         var custom = _prefs.Get(user.Id.ToString("N")).Custom;
         var days = custom.TryGetValue("home.nextUpDays", out var d) && d.ValueKind == JsonValueKind.Number && d.TryGetInt32(out var n) ? n : 365;
         var rewatching = custom.TryGetValue("home.rewatching", out var r) && r.ValueKind == JsonValueKind.True;
-        return await _continue.WithNextUpListAsync(user, Math.Clamp(limit, 1, 200), days, rewatching, HomeService.CardOptionsWith(fields)).ConfigureAwait(false);
+        return (days, rewatching);
     }
 
     /// <summary>Takes a title out of Continue watching without marking it watched (an episode takes its show's others along).</summary>

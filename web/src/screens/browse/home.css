@@ -28,9 +28,9 @@
 
 .hero-body {
   position: relative; z-index: 1; width: 100%; padding: 140px var(--gutter) 48px;
-  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px;
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 24px;
 }
-.hero-info { flex: 0 1 600px; min-width: 0; container-type: inline-size; display: flex; flex-direction: column; gap: 18px; animation: hero-in 600ms ease both; }
+.hero-info { flex: 0 1 800px; min-width: 0; container-type: inline-size; display: flex; flex-direction: column; gap: 18px; animation: hero-in 600ms ease both; }
 @keyframes hero-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .hero-over { display: flex; align-items: center; gap: 10px; }
 .hero-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--seedy-accent); flex: none; }
@@ -59,8 +59,10 @@
 .home-slot { display: contents; }
 .home-slot > * { scroll-snap-align: start; }
 
+/* The pager keeps to the text's right while the text can stay 560 px or so; then it takes its own line, on the right. */
 @media (max-width: 900px) {
-  .hero-body { padding-top: 200px; }
+  .hero-body { padding-top: 200px; flex-wrap: wrap; }
+  .hero-nav { margin-left: auto; }
 }
 
 @media (max-width: 720px) {
@@ -71,7 +73,6 @@
   .hero-shade-x { background: linear-gradient(0deg, rgba(14, 14, 14, 0.97) 0%, rgba(14, 14, 14, 0.8) 50%, rgba(14, 14, 14, 0.2) 100%); }
   .hero-overview { font-size: 15px; }
   .hero-actions .btn-primary { flex: 1 1 100%; padding: 0 20px; }
-  .hero-nav { margin-left: auto; }
   .home-main { gap: 36px; }
   .home-main .row-scroller > .card, .home-main .home-slot > .card { flex-basis: min(300px, 80vw) !important; width: min(300px, 80vw) !important; }
   .home-main .lib-tile { flex-basis: min(260px, 70vw) !important; width: min(260px, 70vw) !important; }
