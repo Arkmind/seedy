@@ -79,9 +79,9 @@ public class ContinueController : ControllerBase
     }
 
     /// <summary>
-    /// Next up as the person set it (Settings · Home screen), with the shows they're watching again, which Jellyfin's
-    /// own Next up leaves out once everything was seen. With a show, its next episode whenever it was last played, as
-    /// its Play button needs it.
+    /// Next up as the person set it (Settings · Home screen). In a show they went back in (a rewatch, a season slept
+    /// through), it goes on from the episode they last watched through, where Jellyfin's goes on from the furthest one
+    /// seen. With a show, its next episode whenever it was last played, as its Play button needs it.
     /// </summary>
     /// <param name="limit">How many (1 to 200).</param>
     /// <param name="seriesId">Only this show's next episode.</param>

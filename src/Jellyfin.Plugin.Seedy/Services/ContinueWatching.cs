@@ -38,6 +38,12 @@ public sealed class ContinueWatching : IHostedService
     // Episodes of a show looked at to tell whether the person moved past one.
     private const int ShowHistory = 50;
 
+    // An episode before the furthest one seen takes the show's place once played this long (half, for a short one).
+    private static readonly TimeSpan GoingBack = TimeSpan.FromMinutes(10);
+
+    // Jellyfin dates a play a moment after the play log closes it.
+    private static readonly TimeSpan SameTime = TimeSpan.FromMinutes(2);
+
     private readonly ILibraryManager _library;
     private readonly IUserDataManager _userData;
     private readonly IDtoService _dto;
@@ -187,7 +193,8 @@ public sealed class ContinueWatching : IHostedService
 
     /// <summary>
     /// Next up (Settings · Home screen): the next episode of each show, the show played last first, as the apps ask
-    /// Jellyfin for it, plus the shows being watched again that Jellyfin leaves out (see <see cref="Rewatches"/>).
+    /// Jellyfin for it, except in the shows the person went back in (a rewatch, a season slept through): there it's the
+    /// episode after the one they last watched through.
     /// </summary>
     /// <param name="user">The person.</param>
     /// <param name="limit">How many to return.</param>
@@ -200,7 +207,7 @@ public sealed class ContinueWatching : IHostedService
 
     /// <summary>
     /// A show's next episode, whenever it was last played, for its Play button: the one after the furthest seen, or,
-    /// for a show being watched again, the one after the episode finished last.
+    /// when the person went back in the show, the one after the episode they last watched through.
     /// </summary>
     /// <param name="user">The person.</param>
     /// <param name="seriesId">The show.</param>
@@ -219,8 +226,8 @@ public sealed class ContinueWatching : IHostedService
 
     private static DateTime Cutoff(int nextUpDays) => nextUpDays > 0 ? DateTime.UtcNow.AddDays(-nextUpDays) : DateTime.MinValue;
 
-    // Jellyfin's Next up (one show's, with a series id), then the shows being watched again it leaves out. Each comes
-    // with when its show was last played, looked up only when rewatches have to be slotted in (null: Jellyfin's order).
+    // Jellyfin's Next up (one show's, with a series id), with the shows the person went back in moved back. Each comes
+    // with when its show was last played, looked up only when those have to be slotted in (null: Jellyfin's order).
     private List<(Episode Item, DateTime? At)> NextUp(User user, int limit, Guid seriesId, DateTime cutoff, bool rewatching, bool resumable)
     {
         var next = _tv.GetNextUp(
@@ -235,77 +242,75 @@ public sealed class ContinueWatching : IHostedService
                 NextUpDateCutoff = cutoff
             },
             new DtoOptions(false)).Items.OfType<Episode>().Select(e => (Item: e, At: (DateTime?)null)).ToList();
-        var again = Rewatches(user, seriesId, cutoff, resumable, next.Select(n => n.Item.SeriesId).ToHashSet(), limit);
-        if (again.Count == 0)
+        var back = Rewinds(user, seriesId, cutoff, limit);
+        if (back.Count == 0)
         {
             return next;
         }
 
-        // Slotted in as Jellyfin orders Next up: the show played last first.
-        return next.Select(n => (n.Item, At: (DateTime?)ShowLastPlayed(user, n.Item.SeriesId)))
-            .Concat(again.Select(a => (a.Item, At: (DateTime?)a.At)))
+        // A show the person went back in goes on from there, in place of Jellyfin's pick, slotted in as Jellyfin orders
+        // Next up (the show played last first). Its episode in progress is in Continue watching.
+        var inProgress = _userData.GetUserDataBatch(back.Values.Select(b => (BaseItem)b.Item).ToList(), user)
+            .Where(d => d.Value.PlaybackPositionTicks > 0).Select(d => d.Key).ToHashSet();
+        return next.Where(n => !back.ContainsKey(n.Item.SeriesId))
+            .Select(n => (n.Item, At: (DateTime?)ShowLastPlayed(user, n.Item.SeriesId)))
+            .Concat(back.Values.Where(b => resumable || !inProgress.Contains(b.Item.Id)).Select(b => (b.Item, At: (DateTime?)b.At)))
             .OrderByDescending(n => n.At)
             .Take(limit)
             .ToList();
     }
 
-    // Shows being watched again. Jellyfin's Next up offers the episode after the furthest one seen, so once a person has
-    // seen up to the newest episode, starting the show over leaves it out of Next up (and of Continue watching, between
-    // two episodes) unless they turned on "Include shows I'm rewatching". A show counts here when its newest episode was
-    // seen and the episode finished last comes before it; its next episode is the one after that. Only real plays count
-    // (watched to the end or past the middle, from the play log): marking a show watched sets last played dates too.
-    private List<(Episode Item, DateTime At)> Rewatches(User user, Guid seriesId, DateTime cutoff, bool resumable, HashSet<Guid> skip, int limit)
+    // The shows the person went back in (see Rewind), each with the episode they're back at and when they watched the
+    // one before it through. As Jellyfin's Next up: the shows played last, without the libraries hidden from "Latest"
+    // (unless asked for one show).
+    private Dictionary<Guid, (Episode Item, DateTime At)> Rewinds(User user, Guid seriesId, DateTime cutoff, int limit)
     {
-        var userId = user.Id.ToString("N");
-
-        // As Jellyfin's Next up: the shows played last, without the libraries hidden from "Latest" (unless asked for one).
         var shown = seriesId == Guid.Empty ? ShownLibraries(user) : [];
-        var shows = (seriesId != Guid.Empty ? [seriesId] : _db.RecentShows(userId, cutoff, limit).Select(Guid.Parse))
-            .Where(s => !skip.Contains(s))
-            .Where(s => shown.Length == 0 || (_library.GetItemById(s) is { } series && _library.GetCollectionFolders(series).Any(f => shown.Contains(f.Id))))
-            .ToArray();
-        if (shows.Length == 0)
+        var through = _db.WatchedThrough(user.Id.ToString("N"), cutoff, seriesId == Guid.Empty ? null : seriesId.ToString("N"), limit)
+            .Select(t => (Show: Guid.Parse(t.ShowId), Item: Guid.Parse(t.ItemId), t.At))
+            .Where(t => shown.Length == 0 || (_library.GetItemById(t.Show) is { } series && _library.GetCollectionFolders(series).Any(f => shown.Contains(f.Id))))
+            .ToList();
+        var found = new Dictionary<Guid, (Episode, DateTime)>();
+        if (through.Count == 0)
         {
-            return [];
+            return found;
         }
 
-        var episodes = _library.GetItemList(new InternalItemsQuery(user)
+        var episodes = ShowEpisodes(user, through.Select(t => t.Show).ToArray());
+        var data = _userData.GetUserDataBatch(episodes.Values.SelectMany(e => e).ToList(), user);
+        foreach (var t in through)
+        {
+            if (episodes.TryGetValue(t.Show, out var eps) && Rewind(eps, data, t.Item, t.At) is >= 0 and var i)
+            {
+                found[t.Show] = (eps[i], t.At);
+            }
+        }
+
+        return found;
+    }
+
+    // Where the person went back to in a show: the episode after the one they last watched through (an episode played
+    // to the end, see SeedyDatabase.WatchedThrough), when that one comes before episodes they'd already seen and they
+    // haven't seen (or marked watched) the furthest one since. That's a rewatch, or going back after sleeping through a
+    // season with autoplay on. -1 when the show goes on from the furthest episode seen, as Jellyfin's Next up has it.
+    private static int Rewind(List<Episode> eps, Dictionary<Guid, UserItemData> data, Guid through, DateTime at)
+    {
+        var w = eps.FindIndex(e => e.Id == through);
+        var furthest = eps.FindLastIndex(e => Played(data, e));
+        return w >= 0 && w < furthest && LastPlayed(data, eps[furthest]) <= at + SameTime ? w + 1 : -1;
+    }
+
+    // Shows' regular episodes (specials apart), in order.
+    private Dictionary<Guid, List<Episode>> ShowEpisodes(User user, Guid[] shows)
+        => _library.GetItemList(new InternalItemsQuery(user)
         {
             AncestorIds = shows,
             IncludeItemTypes = [BaseItemKind.Episode],
             IsVirtualItem = false,
             Recursive = true,
             DtoOptions = new DtoOptions(false)
-        }).OfType<Episode>().Where(e => !IsSpecial(e) && shows.Contains(e.SeriesId)).ToList();
-        var data = _userData.GetUserDataBatch(episodes, user);
-        var found = new List<(Episode, DateTime)>();
-        foreach (var show in shows)
-        {
-            var eps = episodes.Where(e => e.SeriesId == show).OrderBy(Order).ToList();
-            if (eps.Count < 2)
-            {
-                continue;
-            }
-
-            var last = eps.IndexOf(eps.MaxBy(e => LastPlayed(data, e))!);
-            var at = LastPlayed(data, eps[last]);
-            if (at == DateTime.MinValue || at < cutoff || last == eps.Count - 1 || !Played(data, eps[last]) || !Played(data, eps[^1]))
-            {
-                continue;
-            }
-
-            var next = eps[last + 1];
-            if ((!resumable && data.TryGetValue(next.Id, out var d) && d.PlaybackPositionTicks > 0)
-                || !_db.WatchedAt(userId, eps[last].Id.ToString("N"), at))
-            {
-                continue;
-            }
-
-            found.Add((next, at));
-        }
-
-        return found;
-    }
+        }).OfType<Episode>().Where(e => !IsSpecial(e) && shows.Contains(e.SeriesId))
+            .GroupBy(e => e.SeriesId).ToDictionary(g => g.Key, g => g.OrderBy(Order).ToList());
 
     private static bool Played(Dictionary<Guid, UserItemData> data, BaseItem item) => data.TryGetValue(item.Id, out var d) && d.Played;
 
@@ -374,12 +379,60 @@ public sealed class ContinueWatching : IHostedService
             }
         }
 
+        var furthest = watched.Where(e => !IsSpecial(e)).Concat(inProgress.Where(e => !IsSpecial(e) && Played(data, e)))
+            .Select(e => ((int, int)?)Order(e)).Max();
+        GoneBack(user, seriesId, inProgress, data, furthest, hidden);
+
         foreach (var ep in inProgress.Where(e => !hidden.Contains(e.Id)).OrderByDescending(e => LastPlayed(data, e)).Skip(1))
         {
             hidden.Add(ep.Id);
         }
 
         return hidden;
+    }
+
+    // Going back in a show. Once the person watched an earlier episode through (see Rewind), the episodes in progress
+    // further on, from before, give way to the one after it. And an episode in progress before the furthest one seen
+    // only takes the show's place once played long enough, or when it's that next one: playing a bit of an old episode
+    // (for screenshots, say) doesn't move the show back. `furthest` comes from the recent history, so the show's
+    // episodes are only listed when something might go back.
+    private void GoneBack(User user, Guid seriesId, List<Episode> inProgress, Dictionary<Guid, UserItemData> data, (int, int)? furthest, HashSet<Guid> hidden)
+    {
+        var userId = user.Id.ToString("N");
+        var through = _db.WatchedThrough(userId, DateTime.MinValue, seriesId.ToString("N"), 1).Select(t => (Item: Guid.Parse(t.ItemId), t.At)).FirstOrDefault();
+        var throughEp = through.Item == Guid.Empty ? null : _library.GetItemById(through.Item) as Episode;
+        var open = inProgress.Where(e => !hidden.Contains(e.Id) && !IsSpecial(e)).ToList();
+        var maybe = open.Any(e => (furthest is { } f && Order(e).CompareTo(f) < 0)
+            || (throughEp is not null && Order(e).CompareTo(Order(throughEp)) > 0 && LastPlayed(data, e) < through.At));
+        if (!maybe)
+        {
+            return;
+        }
+
+        var eps = ShowEpisodes(user, [seriesId]).GetValueOrDefault(seriesId) ?? [];
+        var all = _userData.GetUserDataBatch(eps, user);
+        var last = eps.FindLastIndex(e => Played(all, e));
+        var back = throughEp is null ? -1 : Rewind(eps, all, through.Item, through.At);
+        foreach (var ep in open)
+        {
+            var i = eps.FindIndex(e => e.Id == ep.Id);
+            if (i < 0 || i == back)
+            {
+                continue;
+            }
+
+            var leftBehind = back >= 0 && i >= back && LastPlayed(data, ep) < through.At;
+            if (leftBehind || (i < last && !PlayedLongEnough(userId, ep, LastPlayed(data, ep))))
+            {
+                hidden.Add(ep.Id);
+            }
+        }
+    }
+
+    private bool PlayedLongEnough(string userId, Episode ep, DateTime at)
+    {
+        var half = TimeSpan.FromTicks((ep.RunTimeTicks ?? 0) / 2);
+        return _db.PlayedAround(userId, ep.Id.ToString("N"), at) >= (half > TimeSpan.Zero && half < GoingBack ? half : GoingBack);
     }
 
     private static DateTime LastPlayed(Dictionary<Guid, UserItemData> data, BaseItem item)
