@@ -2,9 +2,10 @@
 """A short MKV with styled ASS subtitles and the fonts they use packed in, like an anime fansub release:
 ./make-styled-subs.py [out.mkv] (default: data/media/Home videos/).
 
-Track 1 "Animated" needs libass: letters growing (\t), a karaoke sweep (\kf), a clip, blur, a drawing and a frame
-counter made of one line per frame. Track 2 "Styled" is still and checks the fonts: every line says which font it
-should show in. Compare with libass: ffmpeg -ss T -copyts -i out.mkv -vf subtitles=out.mkv:si=0 -frames:v 1 ref.png
+Track 1 "Animated" needs libass: letters growing (\t), a karaoke sweep (\kf), a clip, blur, a drawing, a frame
+counter made of one line per frame, and lines placed by their margins (two at the bottom, one at the top).
+Track 2 "Styled" is still and checks the fonts: every line says which font it should show in.
+Compare with libass: ffmpeg -ss T -copyts -i out.mkv -vf subtitles=out.mkv:si=0 -frames:v 1 ref.png
 
 The fonts are installed ones (Liberation, Ubuntu) renamed so no machine has them: "Seedy Opening" (regular + bold
 files), and a collection (.ttc) holding "Seedy Signs" (also named シーディー看板 in Japanese) and "Seedy Signs Alt"."""
@@ -135,7 +136,13 @@ def animated():
         r'{\pos(640,430)\blur4\bord6\3c&HFF00FF&}Blurred glow',
         r'{\an7\pos(60,520)\p1\c&H40FF40&\bord0}m 0 0 l 140 0 140 70 0 70{\p0}',
     ]
-    out = [f'Dialogue: 0,0:00:00.00,0:00:40.00,Kara,,0,0,0,,{t}' for t in lines]
+    # Placed by their margins: the bottom lines move above the player's controls, the \an8 one stays at the top.
+    out_margin = [
+        'Dialogue: 0,0:00:00.00,0:00:40.00,Default,,0,0,0,,Bottom dialogue, lifted over the controls',
+        'Dialogue: 0,0:00:00.00,0:00:40.00,Default,,0,0,0,,A second speaker stacks above it',
+        'Dialogue: 0,0:00:00.00,0:00:40.00,Default,,0,0,0,,{\\an8}Top line, never moves',
+    ]
+    out = [f'Dialogue: 0,0:00:00.00,0:00:40.00,Kara,,0,0,0,,{t}' for t in lines] + out_margin
     # One line per frame (24 fps): the frame number, moving across the screen every 4 s.
     cs = lambda f: f'{f // 86400}:{f // 1440 % 60:02d}:{f // 24 % 60:02d}.{round(f % 24 * 100 / 24):02d}'
     for f in range(40 * 24):

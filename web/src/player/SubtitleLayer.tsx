@@ -54,7 +54,7 @@ function visible(r: Rect, box: Box): Rect {
   return { x, y, w: Math.max(0, Math.min(box.w, r.x + r.w) - x), h: Math.max(0, Math.min(box.h, r.y + r.h) - y) };
 }
 
-export function SubtitleLayer({ subs, time, clock, style, lifted, hidden, fit, videoWidth, videoHeight, frame }: {
+export function SubtitleLayer({ subs, time, clock, style, lifted, lift = 300, hidden, fit, videoWidth, videoHeight, frame }: {
   subs: LoadedSubtitles | null;
   /* Media time with the sync offset already applied. */
   time: number;
@@ -63,6 +63,8 @@ export function SubtitleLayer({ subs, time, clock, style, lifted, hidden, fit, v
   style: SubtitleStyle;
   /* Controls are showing (lifted or top-of-screen text moves out of their way). */
   lifted: boolean;
+  /* How far above the bottom lifted subtitles sit (the controls' height). */
+  lift?: number;
   hidden?: boolean;
   fit: PictureFit;
   videoWidth: number;
@@ -73,10 +75,12 @@ export function SubtitleLayer({ subs, time, clock, style, lifted, hidden, fit, v
   const ref = useRef<HTMLDivElement>(null);
   const box = useBox(ref);
   const assRect = contentRect(frame ? { x: frame.left, y: frame.top, w: frame.width, h: frame.height } : { x: 0, y: 0, ...box }, videoWidth, videoHeight);
+  // Styled dialogue clears the controls like other subtitles; signs placed on the picture stay put.
+  const clear = lifted && style.position === 'lifted' ? lift : 0;
   return (
     <div ref={ref} class="pl-sublayer" aria-hidden={hidden ? 'true' : undefined} style={hidden ? { visibility: 'hidden' } : undefined}>
       {subs?.kind === 'vtt' && <TextCues cues={subs.cues} time={time} style={style} lifted={lifted} />}
-      {subs?.kind === 'ass' && <AssLayer key={trackKey(subs.track)} subs={subs} clock={clock} time={time} rect={assRect} view={visible(assRect, box)} />}
+      {subs?.kind === 'ass' && <AssLayer key={trackKey(subs.track)} subs={subs} clock={clock} time={time} rect={assRect} view={visible(assRect, box)} box={box} clear={clear} />}
       {subs?.kind === 'pgs' && <PgsCanvas cue={activePgs(subs.cues, time)} box={box} fit={fit} />}
     </div>
   );
@@ -148,14 +152,20 @@ const trackKey = (t: AssTrack) => {
 };
 
 /* libass for scripts that need it, once it's ready; Seedy's renderer meanwhile, and for good if libass can't run. */
-function AssLayer({ subs, clock, time, rect, view }: {
+function AssLayer({ subs, clock, time, rect, view, box, clear }: {
   subs: Extract<LoadedSubtitles, { kind: 'ass' }>;
   clock?: SubClock;
   time: number;
   rect: Rect;
   view: Rect;
+  box: Box;
+  /* Pixels above the player's bottom edge that dialogue placed by its margins keeps clear of. */
+  clear: number;
 }) {
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  // libass: the smallest bottom margin (script pixels) that keeps that dialogue on screen and above `clear`.
+  const sy = rect.h / subs.track.playResY;
+  const minMarginV = sy > 0 ? Math.max(0, Math.ceil((clear - (box.h - rect.y - rect.h)) / sy)) : 0;
   const libass = !!clock && state !== 'failed' && needsLibass(subs.track);
   // Animations turned off and on again: Seedy's renderer stays until libass draws again.
   useEffect(() => { if (!clock) setState((s) => (s === 'ready' ? 'loading' : s)); }, [!!clock]);
@@ -167,11 +177,14 @@ function AssLayer({ subs, clock, time, rect, view }: {
           fonts={subs.files ?? Promise.resolve([])}
           clock={clock}
           rect={rect}
+          minMarginV={minMarginV}
           onReady={() => setState('ready')}
           onFail={() => setState('failed')}
         />
       )}
-      {!(libass && state === 'ready') && <AssCues track={subs.track} fonts={subs.fonts} time={time} rect={rect} view={view} />}
+      {!(libass && state === 'ready') && (
+        <AssCues track={subs.track} fonts={subs.fonts} time={time} rect={rect} view={view} clear={clear - (box.h - view.y - view.h)} />
+      )}
     </>
   );
 }
@@ -212,7 +225,8 @@ const H_ALIGN = (an: number) => (an % 3 === 1 ? 'left' : an % 3 === 2 ? 'center'
 
 /* Positioned events follow the picture (`rect`); lines placed by their margins stay on the part that's on screen
    (`view`), so dialogue set in a cropped bar still shows. */
-function AssCues({ track, fonts, time, rect, view }: { track: AssTrack; fonts?: AssFonts; time: number; rect: Rect; view: Rect }) {
+/* [clear]: pixels above the bottom of `view` that bottom lines placed by their margins keep clear of (the controls). */
+function AssCues({ track, fonts, time, rect, view, clear = 0 }: { track: AssTrack; fonts?: AssFonts; time: number; rect: Rect; view: Rect; clear?: number }) {
   const evs = activeEvents(track, time);
   if (!evs.length || !rect.w) return null;
   const sx = rect.w / track.playResX;
@@ -269,7 +283,7 @@ function AssCues({ track, fonts, time, rect, view }: { track: AssTrack; fonts?: 
       <div class="pl-ass" style={at(view)}>
         {Array.from(groups.entries()).map(([an, lines]) => {
           const m = groupMargins.get(an)!;
-          const v = an >= 7 ? { top: (m.v * sy) + 'px' } : an >= 4 ? { top: '50%', transform: 'translateY(-50%)' } : { bottom: (m.v * sy) + 'px' };
+          const v = an >= 7 ? { top: (m.v * sy) + 'px' } : an >= 4 ? { top: '50%', transform: 'translateY(-50%)' } : { bottom: Math.max(m.v * sy, clear) + 'px' };
           return (
             <div
               key={'g' + an}
