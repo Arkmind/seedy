@@ -77,6 +77,12 @@ android {
         compose = true
         buildConfig = true
     }
+
+    // libass (styled subtitles) brings about 4 MB of native code per processor type: compressed in the APK it costs
+    // about 6 MB in all instead of 16, unpacked once when the app installs.
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+    }
 }
 
 dependencies {
