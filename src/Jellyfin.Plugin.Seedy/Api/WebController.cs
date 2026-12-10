@@ -100,6 +100,13 @@ public class WebController : ControllerBase
             }
 
             Response.Headers.XContentTypeOptions = "nosniff";
+            if (path.StartsWith("assets/", StringComparison.Ordinal) && path.EndsWith(".js", StringComparison.Ordinal))
+            {
+                // A script may start a worker in the experimental player's isolated page (libass and its threads):
+                // Chrome only runs one there that comes with an embedder policy of its own.
+                Response.Headers["Cross-Origin-Embedder-Policy"] = "credentialless";
+            }
+
             // Ranges let the party's song (and any other media asset) seek.
             return File(stream, ContentType(path), enableRangeProcessing: true);
         }

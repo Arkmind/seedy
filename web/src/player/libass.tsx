@@ -3,19 +3,34 @@ import type JASSUB from 'jassub';
 import type { ASSEvent, ASSStyle } from 'jassub/dist/worker/util';
 import type { MediaLike } from './media';
 
-declare const __JASSUB_VERSION__: string;
+declare const __JASSUB_DIR__: string;
 
 /* libass built for WebAssembly (JASSUB) draws the styled subtitles Seedy's own renderer can't: animation, karaoke,
-   clips, blur… (needsLibass in ass.ts). It's served from assets/jassub-<version>/ (vite/jassub.ts) and loaded the first
+   clips, blur… (needsLibass in ass.ts). It's served from assets/jassub-<version>-r<n>/ (vite/jassub.ts) and loaded the first
    time such a script plays; it draws in a worker, frame by frame with the video. */
 
-const base = () => new URL(`${import.meta.env.BASE_URL}assets/jassub-${__JASSUB_VERSION__}/`, document.baseURI).href;
+const base = () => new URL(`${import.meta.env.BASE_URL}assets/${__JASSUB_DIR__}/`, document.baseURI).href;
 let lib: Promise<typeof JASSUB> | null = null;
 
 function loadJassub(): Promise<typeof JASSUB> {
   lib ??= import(/* @vite-ignore */ base() + 'jassub.js').then((m: { default: typeof JASSUB }) => m.default);
   lib.catch(() => { lib = null; });
   return lib;
+}
+
+/* JASSUB's fallback font (Liberation Sans), handed to libass with the file's own fonts. libass falls back to it for a
+   font the file doesn't pack (Jellyfin renames Arial to "Arial Unicode MS"); left to JASSUB, it's fetched only once
+   libass asks, so the first frame that needs it goes without those lines (and stays so while paused). */
+const FALLBACK_FAMILY = 'liberation sans';
+let fallback: Promise<ArrayBuffer> | null = null;
+
+function fallbackFont(): Promise<ArrayBuffer | null> {
+  fallback ??= fetch(base() + 'default.woff2').then((res) => {
+    if (!res.ok) throw new Error(`fallback font: ${res.status}`);
+    return res.arrayBuffer();
+  });
+  fallback.catch(() => { fallback = null; });
+  return fallback.catch(() => null);
 }
 
 /* What the subtitles follow: the player's media (the page's <video>, or the experimental player standing in for it),
@@ -54,6 +69,23 @@ async function liftables(r: JASSUB): Promise<Liftables> {
   for (const f of found) calls.push(r.renderer.createEvent(f.line.event));
   await Promise.all(calls);
   return { lines: found.map((f) => f.line), first: events.length - found.length };
+}
+
+/* How long libass may take to start (its worker, the WebAssembly, the fonts, the script) before Seedy gives up on it. */
+const START_TIMEOUT = 30_000;
+
+/* JASSUB never answers when its worker can't start (the browser refused the script, a thread didn't load…): its worker
+   failing or a long silence counts as libass failing. */
+function started(r: JASSUB): Promise<void> {
+  const worker = (r as unknown as { _worker?: Worker })._worker;
+  let timer = 0;
+  return Promise.race([
+    r.ready,
+    new Promise<never>((_, reject) => {
+      worker?.addEventListener('error', (e) => reject(new Error(`libass worker: ${e.message || 'failed to start'}`)), { once: true });
+      timer = window.setTimeout(() => reject(new Error('libass did not start')), START_TIMEOUT);
+    })
+  ]).finally(() => clearTimeout(timer));
 }
 
 /* The script drawn by libass over the picture (`rect`). [onReady] once it draws, [onFail] if it can't here (an old
@@ -141,11 +173,18 @@ export function LibassCanvas({ source, fonts, clock, rect, minMarginV, onReady, 
     };
 
     (async () => {
-      const [Jassub, files] = await Promise.all([loadJassub(), fonts.catch(() => [] as ArrayBuffer[])]);
+      const [Jassub, files, spare] = await Promise.all([loadJassub(), fonts.catch(() => [] as ArrayBuffer[]), fallbackFont()]);
       if (!alive) return;
-      // Only the file's own fonts and JASSUB's default: asking for the computer's fonts would prompt the viewer.
-      r = new Jassub({ canvas, subContent: source, fonts: files.map((b) => new Uint8Array(b)), queryFonts: false });
-      await r.ready;
+      // Only the file's own fonts and JASSUB's default: asking for the computer's fonts would prompt the viewer. Naming
+      // the default keeps JASSUB from fetching it again; without it (it didn't load), JASSUB fetches it when needed.
+      r = new Jassub({
+        canvas,
+        subContent: source,
+        fonts: (spare ? [...files, spare] : files).map((b) => new Uint8Array(b)),
+        queryFonts: false,
+        ...(spare ? { defaultFont: FALLBACK_FAMILY } : {})
+      });
+      await started(r);
       if (!alive) return;
       // Lines in their final place before the first frame (Seedy's renderer shows meanwhile).
       lifts = liftables(r);

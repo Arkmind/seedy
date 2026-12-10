@@ -5,19 +5,25 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
 /* Styled subtitles with animations (src/player/libass.tsx) are drawn by JASSUB, libass built for WebAssembly. Like
-   libmedia it is served as a folder of its own, assets/jassub-<version>/, in the package's layout: its scripts find their
-   worker, the WebAssembly (and its threads) and the default font next to themselves. The two scripts are bundled with
-   esbuild, since they import a few small packages; the rest is copied as it is. */
+   libmedia it is served as a folder of its own, assets/jassub-<version>-r<revision>/, in the package's layout: its scripts
+   find their worker, the WebAssembly (and its threads) and the default font next to themselves. The two scripts are
+   bundled with esbuild, since they import a few small packages; the rest is copied as it is.
+   Its scripts also run as workers, in the experimental player's cross-origin isolated page too (?isolate=1): a worker
+   there must come with an embedder policy of its own, or Chrome refuses it (WebController sends it in production). */
 
 const PKG = fileURLToPath(new URL('../node_modules/jassub/', import.meta.url));
 const VERSION: string = JSON.parse(readFileSync(join(PKG, 'package.json'), 'utf8')).version;
-const BASE = `assets/jassub-${VERSION}`;
+/* Browsers keep these files a year under one name: a new revision when the way they're served changes (2: the
+   embedder policy). */
+const REVISION = 2;
+const DIR = `jassub-${VERSION}-r${REVISION}`;
+const BASE = `assets/${DIR}`;
 const BUNDLED = ['jassub.js', 'worker/worker.js'];
 const COPIED = ['wasm/jassub-worker.js', 'wasm/jassub-worker.wasm', 'wasm/jassub-worker-modern.js', 'wasm/jassub-worker-modern.wasm', 'default.woff2'];
 
 let loading: Promise<Map<string, Uint8Array>> | null = null;
 
-/* Everything served under assets/jassub-<version>/, by path below it. */
+/* Everything served under the folder, by path below it. */
 function files(): Promise<Map<string, Uint8Array>> {
   loading ??= (async () => {
     const out = new Map<string, Uint8Array>();
@@ -41,7 +47,7 @@ const TYPES: Record<string, string> = { js: 'text/javascript', wasm: 'applicatio
 export function jassub(): Plugin {
   return {
     name: 'seedy-jassub',
-    config: () => ({ define: { __JASSUB_VERSION__: JSON.stringify(VERSION) } }),
+    config: () => ({ define: { __JASSUB_DIR__: JSON.stringify(DIR) } }),
     configureServer(server) {
       const prefix = `${server.config.base}${BASE}/`;
       server.middlewares.use((req, res, next) => {
@@ -52,6 +58,7 @@ export function jassub(): Plugin {
           const body = all.get(name);
           if (!body) { next(); return; }
           res.setHeader('Content-Type', TYPES[name.split('.').pop()!] ?? 'text/plain; charset=utf-8');
+          if (name.endsWith('.js')) res.setHeader('Cross-Origin-Embedder-Policy', 'credentialless');
           res.end(body);
         }, next);
       });
