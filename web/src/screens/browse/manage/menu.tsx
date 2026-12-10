@@ -1,5 +1,5 @@
 import type { ComponentChildren, RefObject } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { JELLYFIN_WEB } from '../../../api/client';
 import type { BaseItem } from '../../../api/types';
 import { t, tn } from '../../../lib/i18n';
@@ -34,7 +34,8 @@ export function ItemMenu({ item, children, shortcut }: {
   const [preview, setPreview] = useState<DeletePreview | null>(null);
   const leaving = useRef<number>();
   const stay = () => { window.clearTimeout(leaving.current); leaving.current = undefined; };
-  const close = () => { stay(); setOpen(false); setSub(null); };
+  /* Stable, so the popover doesn't refocus its first entry (and pull focus out of the side menu's search) on every render. */
+  const close = useCallback(() => { stay(); setOpen(false); setSub(null); }, []);
   useEffect(() => stay, []);
   /* Hovering another entry closes the side menu, after a moment so a diagonal path to it can cross the entries below. */
   const onHover = (e: PointerEvent) => {
