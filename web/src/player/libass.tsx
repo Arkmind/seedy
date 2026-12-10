@@ -18,6 +18,21 @@ function loadJassub(): Promise<typeof JASSUB> {
   return lib;
 }
 
+/* JASSUB's fallback font (Liberation Sans), handed to libass with the file's own fonts. libass falls back to it for a
+   font the file doesn't pack (Jellyfin renames Arial to "Arial Unicode MS"); left to JASSUB, it's fetched only once
+   libass asks, so the first frame that needs it goes without those lines (and stays so while paused). */
+const FALLBACK_FAMILY = 'liberation sans';
+let fallback: Promise<ArrayBuffer> | null = null;
+
+function fallbackFont(): Promise<ArrayBuffer | null> {
+  fallback ??= fetch(base() + 'default.woff2').then((res) => {
+    if (!res.ok) throw new Error(`fallback font: ${res.status}`);
+    return res.arrayBuffer();
+  });
+  fallback.catch(() => { fallback = null; });
+  return fallback.catch(() => null);
+}
+
 /* What the subtitles follow: the player's media (the page's <video>, or the experimental player standing in for it),
    and the seconds to add to its clock for the script's time (where a converted stream starts, less the subtitle delay). */
 export interface SubClock { media: { readonly current: MediaLike }; offset: number }
@@ -158,10 +173,17 @@ export function LibassCanvas({ source, fonts, clock, rect, minMarginV, onReady, 
     };
 
     (async () => {
-      const [Jassub, files] = await Promise.all([loadJassub(), fonts.catch(() => [] as ArrayBuffer[])]);
+      const [Jassub, files, spare] = await Promise.all([loadJassub(), fonts.catch(() => [] as ArrayBuffer[]), fallbackFont()]);
       if (!alive) return;
-      // Only the file's own fonts and JASSUB's default: asking for the computer's fonts would prompt the viewer.
-      r = new Jassub({ canvas, subContent: source, fonts: files.map((b) => new Uint8Array(b)), queryFonts: false });
+      // Only the file's own fonts and JASSUB's default: asking for the computer's fonts would prompt the viewer. Naming
+      // the default keeps JASSUB from fetching it again; without it (it didn't load), JASSUB fetches it when needed.
+      r = new Jassub({
+        canvas,
+        subContent: source,
+        fonts: (spare ? [...files, spare] : files).map((b) => new Uint8Array(b)),
+        queryFonts: false,
+        ...(spare ? { defaultFont: FALLBACK_FAMILY } : {})
+      });
       await started(r);
       if (!alive) return;
       // Lines in their final place before the first frame (Seedy's renderer shows meanwhile).
