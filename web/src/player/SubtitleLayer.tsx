@@ -231,8 +231,9 @@ function AssCues({ track, fonts, time, rect, view, clear = 0 }: { track: AssTrac
   if (!evs.length || !rect.w) return null;
   const sx = rect.w / track.playResX;
   const sy = rect.h / track.playResY;
-  const groups = new Map<number, VNode[]>();
-  const groupMargins = new Map<number, { l: number; r: number; v: number }>();
+  // Lines placed by their margins stack per corner and layer: like libass, lines on different layers overlap (a fill
+  // over its glow), only lines on the same layer push each other away.
+  const groups = new Map<string, { an: number; layer: number; m: { l: number; r: number; v: number }; lines: VNode[] }>();
   const placed: VNode[] = [];
 
   evs.forEach((ev) => {
@@ -271,8 +272,9 @@ function AssCues({ track, fonts, time, rect, view, clear = 0 }: { track: AssTrac
       );
       return;
     }
-    if (!groups.has(p.align)) { groups.set(p.align, []); groupMargins.set(p.align, { l: mL, r: mR, v: mV }); }
-    groups.get(p.align)!.push(
+    const key = `${p.align}:${ev.layer}`;
+    if (!groups.has(key)) groups.set(key, { an: p.align, layer: ev.layer, m: { l: mL, r: mR, v: mV }, lines: [] });
+    groups.get(key)!.lines.push(
       <div key={ev.order} class="pl-ass-line" style={{ ...lineStyle, transform: p.rotate ? `rotate(${-p.rotate}deg)` : undefined }}>{body}</div>
     );
   });
@@ -281,15 +283,15 @@ function AssCues({ track, fonts, time, rect, view, clear = 0 }: { track: AssTrac
   return (
     <>
       <div class="pl-ass" style={at(view)}>
-        {Array.from(groups.entries()).map(([an, lines]) => {
-          const m = groupMargins.get(an)!;
+        {Array.from(groups.entries()).map(([key, { an, layer, m, lines }]) => {
           const v = an >= 7 ? { top: (m.v * sy) + 'px' } : an >= 4 ? { top: '50%', transform: 'translateY(-50%)' } : { bottom: Math.max(m.v * sy, clear) + 'px' };
           return (
             <div
-              key={'g' + an}
+              key={key}
               class="pl-ass-group"
               style={{
                 ...v,
+                zIndex: String(layer),
                 left: (m.l * sx) + 'px',
                 right: (m.r * sx) + 'px',
                 // The first line stays nearest its edge; later ones stack away from it.
