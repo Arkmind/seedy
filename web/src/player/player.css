@@ -68,6 +68,8 @@
 .pl-root.is-overlay .pl-grad-top, .pl-root.is-overlay .pl-grad-bottom { opacity: 0; }
 
 .pl-spinner { position: absolute; left: 50%; top: 50%; margin: -20px 0 0 -20px; z-index: 3; pointer-events: none; }
+/* Under the spinner: the server stopped answering, what's loaded plays on meanwhile. */
+.pl-away { position: absolute; left: 50%; top: calc(50% + 36px); transform: translateX(-50%); z-index: 3; pointer-events: none; }
 
 /* ── Top bar ── */
 .pl-top {

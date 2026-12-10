@@ -36,6 +36,7 @@ const fr: Record<string, string> = {
   'This device couldn’t keep up again, so the experimental player is now off (Settings › Playback)':
     'Cet appareil n’a de nouveau pas suivi : le lecteur expérimental est désormais désactivé (Paramètres › Lecture)',
   'The experimental player couldn’t play this, so the server is converting it': 'Le lecteur expérimental n’a pas pu lire ce titre : le serveur le convertit',
+  'Reconnecting to the server…': 'Reconnexion au serveur…',
   'Direct stream': 'Flux direct',
   'Transcoding': 'Transcodage',
 

@@ -1,5 +1,5 @@
 import Hls, { type ErrorData, type Fragment } from 'hls.js';
-import { SERVER_URL, deviceId, sessionToken, withApiKey } from '../api/client';
+import { SERVER_URL, deviceId, serverAway, sessionToken, withApiKey } from '../api/client';
 import {
   getPlaybackInfo, pingPlayback, reportPlaybackProgress, reportPlaybackStart, reportPlaybackStopped, type PlaybackInfoRequest, type PlaybackReport
 } from '../api/jellyfin';
@@ -390,6 +390,13 @@ const STALL_SECONDS = 20;
 /* The same in a watch-together group, where everyone waits for this player meanwhile (a stream opened again still
    gets STALL_SECONDS to start playing). */
 const TOGETHER_STALL_SECONDS = 10;
+/* A server that stopped answering mid-stream (a restart, a dropped connection) is asked again this often, for this
+   long before it's an error. Jellyfin restarts in seconds; a reboot of the machine takes minutes. */
+const AWAY_LOOK_MS = 3000;
+const AWAY_LIMIT_MS = 10 * 60_000;
+/* A stream that lost its connection while the server still answers (or answers again already) opens again in place,
+   once in this long; more often, it's an error (or the server converts it, for the experimental player). */
+const REOPEN_MS = 60_000;
 
 function bufferedEnd(r: TimeRanges): number {
   try { return r.length ? r.end(r.length - 1) : 0; } catch { return 0; }
@@ -406,6 +413,9 @@ export interface SessionEvents {
   isolate?(seconds: number): boolean;
   /* Whether a watch-together group waits on this player. */
   together?(): boolean;
+  /* The server stopped answering (true): what's loaded plays on. Not waiting any more (false), [reopened] when the
+     stream has opened again where playback stood (paused if its engine had stopped). */
+  onAway?(away: boolean, reopened?: boolean): void;
 }
 
 /* One playback of one item. Owns the stream on the media element (or the experimental player) and every report
@@ -446,6 +456,12 @@ export class PlaybackSession {
   /* Where playback stood when the session stopped: taking the stream down sends the element back to 0, and
      "Try again" starts from here. */
   private stoppedAt: number | null = null;
+  /* The server stopped answering: since when, and the next look (see broke). */
+  private away: { since: number; timer: number } | null = null;
+  /* A broken stream waiting to hear whether the server is there. */
+  private asking = false;
+  /* When a stream that lost its connection last opened again in place. */
+  private reopenedAt = 0;
 
   constructor(public item: BaseItem, media: MediaBridge | HTMLVideoElement, private events: SessionEvents, opts: StreamOptions) {
     this.media = media instanceof MediaBridge ? media : new MediaBridge(media);
@@ -573,7 +589,7 @@ export class PlaybackSession {
           hls.recoverMediaError();
           return;
         }
-        this.events.onFatal(data.type === Hls.ErrorTypes.NETWORK_ERROR ? 'network' : 'media', stream, hlsPart(data));
+        this.broke(data.type === Hls.ErrorTypes.NETWORK_ERROR ? 'network' : 'media', stream, hlsPart(data));
       });
       hls.on(Hls.Events.FRAG_LOADING, (_e, data) => { this.fragment = data.frag; });
       this.hlsStartAt = startAt;
@@ -614,7 +630,7 @@ export class PlaybackSession {
     this.soft = soft;
     if (keepPip) soft.keepPictureInPicture(el);
     soft.addEventListener('error', () => {
-      if (this.soft === soft && !this.stopped) this.events.onFatal(soft.error?.code === 'slow' ? 'soft-slow' : 'soft', stream);
+      if (this.soft === soft && !this.stopped) this.broke(soft.error?.code === 'slow' ? 'soft-slow' : soft.error?.code === 'lost' ? 'soft-lost' : 'soft', stream);
     });
     this.media.use(soft);
     const v = videoStream(stream.source);
@@ -624,6 +640,7 @@ export class PlaybackSession {
       // A direct-play file carries every track; the server's copy only the one asked for.
       audioTrack: stream.method === 'DirectPlay' && track >= 0 ? track : undefined,
       fps: v?.RealFrameRate || v?.AverageFrameRate,
+      bitrate: stream.source.Bitrate,
       ext: stream.ext
     });
   }
@@ -642,7 +659,7 @@ export class PlaybackSession {
     const remux = new RemuxMedia(el, { url: stream.url, source: stream.source, audioIndex: stream.audioIndex }, startAt);
     this.remux = remux;
     remux.addEventListener('error', () => {
-      if (this.remux === remux && !this.stopped) this.events.onFatal('remux', stream);
+      if (this.remux === remux && !this.stopped) this.broke('remux', stream);
     });
     this.media.use(remux);
     await remux.start(prepared, startAt);
@@ -708,7 +725,72 @@ export class PlaybackSession {
     // Lumen recovers from the element's errors itself, and says when it can't.
     if (this.stopped || !this.stream || this.hls || this.remux) return;
     if (!this.el.getAttribute('src')) return;
-    this.events.onFatal('media', this.stream, elementPart(this.el.error));
+    // The download broke off (a dropped connection, a restarting server): nothing about the file or this browser.
+    if (this.el.error?.code === MediaError.MEDIA_ERR_NETWORK) this.broke('network', this.stream);
+    else this.broke('media', this.stream, elementPart(this.el.error));
+  }
+
+  /* A stream that broke. When the server has stopped answering (restarting, the connection dropped), nothing is wrong
+     with the stream or this browser: what's loaded plays on, and the stream opens again where playback stands once the
+     server is back. Else the player decides (another way to play it, or the error). */
+  private broke(code: string, stream: ActiveStream, part?: FailedPart) {
+    if (this.stopped || this.stream !== stream || this.away || this.asking) return;
+    // To the player, the experimental player losing its input is that player failing (the server converts instead).
+    const fatal = code === 'soft-lost' ? 'soft' : code;
+    // Decoding too slowly here says nothing about the server; a player that doesn't show the wait handles it itself.
+    if (code === 'soft-slow' || !this.events.onAway) {
+      this.events.onFatal(fatal, stream, part);
+      return;
+    }
+    this.asking = true;
+    void serverAway().then((away) => {
+      this.asking = false;
+      if (this.stopped || this.stream !== stream) return;
+      if (away) this.waitForServer();
+      else if ((code === 'network' || code === 'soft-lost') && Date.now() - this.reopenedAt > REOPEN_MS) {
+        // The connection broke but the server answers (it may have been away only a moment, and libmedia never reads
+        // again after an error): open the stream again where it stood.
+        this.reopenedAt = Date.now();
+        console.warn('[seedy] the stream lost its connection; opening it again at', this.position());
+        this.change({}).then((ns) => { if (ns) this.events.onAway?.(false, true); }, () => this.broke('network', stream));
+      } else this.events.onFatal(fatal, stream, part);
+    });
+  }
+
+  private waitForServer() {
+    if (this.away || this.stopped) return;
+    console.warn('[seedy] the server stopped answering; waiting for it at', this.position());
+    this.away = { since: Date.now(), timer: 0 };
+    this.events.onAway?.(true);
+    this.lookForServer();
+  }
+
+  private lookForServer() {
+    const away = this.away;
+    if (!away) return;
+    const still = () => this.away === away && !this.stopped;
+    away.timer = window.setTimeout(async () => {
+      if (!still()) return;
+      const gone = await serverAway();
+      if (!still()) return;
+      if (!gone) {
+        // Back: open the stream again where playback stands (what was loaded may still be playing).
+        const stream = await this.change({}).catch(() => null);
+        if (!still()) return;
+        if (stream) {
+          this.away = null;
+          this.events.onAway?.(false, true);
+          return;
+        }
+      }
+      if (Date.now() - away.since < AWAY_LIMIT_MS) {
+        this.lookForServer();
+        return;
+      }
+      this.away = null;
+      this.events.onAway?.(false);
+      if (this.stream) this.events.onFatal('network', this.stream);
+    }, AWAY_LOOK_MS);
   }
 
   private body(event?: string): PlaybackReport {
@@ -759,7 +841,7 @@ export class PlaybackSession {
     const m = this.media;
     const w = this.stall;
     const nearEnd = this.runtime > 0 && this.position() >= this.runtime - 5;
-    if (this.stopped || !this.stream || this.opening || !(w.armed || w.reopens) || m.paused || m.ended || nearEnd || document.hidden) {
+    if (this.stopped || !this.stream || this.opening || this.away || !(w.armed || w.reopens) || m.paused || m.ended || nearEnd || document.hidden) {
       w.time = -1;
       w.still = 0;
       w.flowing = 0;
@@ -788,14 +870,12 @@ export class PlaybackSession {
     w.still = 0;
     const s = this.stream;
     if (w.reopens >= 1) {
-      this.events.onFatal(s.engine === 'native' ? 'network' : s.engine, s);
+      this.broke(s.engine === 'native' ? 'network' : s.engine, s);
       return;
     }
     w.reopens++;
     console.warn('[seedy] playback stalled, opening the stream again at', this.position());
-    this.change({}).catch(() => {
-      if (!this.stopped && this.stream === s) this.events.onFatal('network', s);
-    });
+    this.change({}).catch(() => this.broke('network', s));
   }
 
   private destroyHls() {
@@ -813,6 +893,11 @@ export class PlaybackSession {
     this.stoppedAt = this.position();
     this.stopped = true;
     this.seq++;
+    if (this.away) {
+      window.clearTimeout(this.away.timer);
+      this.away = null;
+      this.events.onAway?.(false);
+    }
     window.clearInterval(this.progressTimer);
     window.clearInterval(this.pingTimer);
     window.clearInterval(this.stallTimer);
