@@ -86,6 +86,27 @@ const prerollPath = (ids: string[], movieId: string, from: string | null) =>
   `/play/${ids[0]}?restart=1&preroll=${movieId}${ids.length > 1 ? '&pre=' + ids.slice(1).join(',') : ''}${fromParam(from)}`;
 const afterPrerollPath = (movieId: string, from: string | null) => `/play/${movieId}?restart=1&intros=0${fromParam(from)}`;
 
+/* Where this tab was playing, so refreshing the player carries on from there. Neither the address can say (the
+   experimental player's reload into an isolated page leaves its start time there, "from the beginning" leaves
+   restart=1) nor the server, whose resume point moves every 10 s and only once 5% of the title has played. Kept for
+   the tab (sessionStorage), and read by the first player of a page that was reloaded on it. */
+const SPOT_KEY = 'seedy.playerSpot';
+let spotRead = false;
+function saveSpot(id: string, seconds: number) {
+  try { sessionStorage.setItem(SPOT_KEY, JSON.stringify({ id, seconds })); } catch { /* refused: a refresh resumes as before */ }
+}
+function reloadSpot(id: string): number | null {
+  if (spotRead) return null;
+  const nav = performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined;
+  if (!nav || (nav.type !== 'reload' && nav.type !== 'back_forward') || new URL(nav.name).pathname !== window.location.pathname) return null;
+  try {
+    const spot = JSON.parse(sessionStorage.getItem(SPOT_KEY) ?? 'null') as { id?: string; seconds?: number } | null;
+    return spot?.id === id && typeof spot.seconds === 'number' && Number.isFinite(spot.seconds) ? spot.seconds : null;
+  } catch {
+    return null;
+  }
+}
+
 export function Player({ id }: { id: string }) {
   const loc = useLocation();
   const params = useMemo<Params>(() => ({
@@ -133,14 +154,16 @@ export function Player({ id }: { id: string }) {
         // "Play on" another device from the header: hand the title over instead of playing here.
         const target = castTarget.get();
         if (target && isPlayable(item)) {
-          const ticks = params.t ? Number(params.t) || 0 : params.restart ? 0 : item.UserData?.PlaybackPositionTicks ?? 0;
+          const spot = reloadSpot(item.Id);
+          const ticks = spot !== null ? secondsToTicks(spot) : params.t ? Number(params.t) || 0 : params.restart ? 0 : item.UserData?.PlaybackPositionTicks ?? 0;
           if (await sendToDevice(target, [item.Id], ticks)) applyCastQuality(target.Id);
           if (alive) back('/');
           return;
         }
         // "Trailers before a movie": play the intros the server has for it first, when starting from the top.
         const custom = customPlayback(meStore.get().prefs?.custom);
-        const fromTop = params.t !== null && params.t !== '' ? Number(params.t) === 0 : params.restart || !(item.UserData?.PlaybackPositionTicks ?? 0);
+        const fromTop = reloadSpot(item.Id) === null
+          && (params.t !== null && params.t !== '' ? Number(params.t) === 0 : params.restart || !(item.UserData?.PlaybackPositionTicks ?? 0));
         if (custom.cinemaMode && item.Type === 'Movie' && !params.preroll && !params.noIntros && fromTop) {
           const intros = await get<{ Items?: BaseItem[] }>(`/Items/${item.Id}/Intros`, { userId: currentUserId() })
             .then((r) => (r?.Items ?? []).filter((x) => x.Id !== item.Id), () => [] as BaseItem[]);
@@ -352,10 +375,13 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
   const sessRef = useRef<PlaybackSession | null>(null);
   const ms0 = item.MediaSources?.[0];
   const startSeconds = useMemo(() => {
+    const total = ticksToSeconds(item.RunTimeTicks);
+    const spot = reloadSpot(item.Id);
+    spotRead = true;
+    if (spot !== null && !(total && spot > total - 10)) return spot;
     if (params.t !== null && params.t !== '') return ticksToSeconds(Number(params.t) || 0);
     if (params.restart) return 0;
     const pos = ticksToSeconds(item.UserData?.PlaybackPositionTicks);
-    const total = ticksToSeconds(item.RunTimeTicks);
     return total && pos > total - 10 ? 0 : pos;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -598,6 +624,21 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attempt]);
+
+  /* Where this tab is playing, for a refresh (reloadSpot). */
+  useEffect(() => {
+    const save = () => {
+      const s = sessRef.current;
+      if (s) saveSpot(item.Id, s.position());
+    };
+    const timer = window.setInterval(save, 5000);
+    window.addEventListener('pagehide', save);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('pagehide', save);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /* The experimental player decodes on several threads only in a cross-origin isolated page, which the server makes
      of a page load that asks for it. Asked once per page: a browser that can't isolate plays on one thread. */
