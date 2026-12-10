@@ -157,6 +157,8 @@ function AssLayer({ subs, clock, time, rect, view }: {
 }) {
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const libass = !!clock && state !== 'failed' && needsLibass(subs.track);
+  // Animations turned off and on again: Seedy's renderer stays until libass draws again.
+  useEffect(() => { if (!clock) setState((s) => (s === 'ready' ? 'loading' : s)); }, [!!clock]);
   return (
     <>
       {libass && (

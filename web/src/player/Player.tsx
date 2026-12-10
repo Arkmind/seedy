@@ -1435,7 +1435,7 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
         <SubtitleLayer
           subs={loaded}
           time={m.time - cueShift}
-          clock={bridgeRef.current ? { media: bridgeRef.current, offset: (stream?.timeOffset ?? 0) - cueShift } : undefined}
+          clock={dev.subtitleAnimations && bridgeRef.current ? { media: bridgeRef.current, offset: (stream?.timeOffset ?? 0) - cueShift } : undefined}
           style={subStyle}
           lifted={controlsVisible}
           hidden={endShown || pauseScreen || !!ask || (nativeCues && loaded.kind === 'vtt')}
