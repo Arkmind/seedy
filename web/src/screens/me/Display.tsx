@@ -4,7 +4,7 @@ import { LANGS, applyLanguagePref, browserLang, resolveLang, t } from '../../lib
 import { useStore } from '../../lib/store';
 import { NumField, Segmented, Switch } from '../../ui/controls';
 import { DeviceTag, MeLayout } from './MeLayout';
-import { DATE_LOCALES, dateExample, resolveDateLocale } from './effects';
+import { arrowsMove, DATE_LOCALES, dateExample, resolveDateLocale } from './effects';
 import { CUSTOM, deviceStore, saveCustom, saveUserConfig, setDevice, useCustom, userConfig } from './prefs';
 import { MeRow, MeSection, Pick, SaveLine } from './parts';
 import './parts.css';
@@ -127,7 +127,9 @@ function AccentSection() {
     ? { [CUSTOM.disco]: 'on' }
     : { [CUSTOM.accent]: SWATCHES[i].color, ...(disco === 'on' ? { [CUSTOM.disco]: 'off' } : {}) });
   const onKey = (e: KeyboardEvent, i: number) => {
-    const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+    // With arrow-key navigation on, up and down leave the row of colours instead of changing it.
+    const vertical = !arrowsMove();
+    const d = e.key === 'ArrowRight' || (vertical && e.key === 'ArrowDown') ? 1 : e.key === 'ArrowLeft' || (vertical && e.key === 'ArrowUp') ? -1 : 0;
     if (!d) return;
     e.preventDefault();
     const n = (i + d + swatches.length) % swatches.length;

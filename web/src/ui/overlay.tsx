@@ -86,6 +86,12 @@ export function Popover({
         if (!items.length) return;
         e.preventDefault();
         const i = items.indexOf(document.activeElement as HTMLElement);
+        // A menu opened from the bar (the account menu): ↑ from its top closes it, as ↓ opened it.
+        if (e.key === 'ArrowUp' && i <= 0 && anchor.current?.closest('.site-header, .admin-header')) {
+          onClose();
+          anchor.current.focus();
+          return;
+        }
         const n = e.key === 'ArrowDown' ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
         items[n].focus();
       }

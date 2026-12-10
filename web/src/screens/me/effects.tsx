@@ -1,3 +1,4 @@
+import { Fragment } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { getItems } from '../../api/jellyfin';
 import { backdropUrl, logoUrl } from '../../api/images';
@@ -13,7 +14,8 @@ import { Sheet } from '../../ui/overlay';
 import { discoColour, discoOn, setDisco } from '../../party/disco';
 import { deviceStore as playerDeviceStore, seekSteps } from '../../player/settings';
 import { CUSTOM, deviceStore, readCustom, type DevicePrefs } from './prefs';
-import { ShortcutGrid } from './shortcuts';
+import { NavKeyGrid, ShortcutGrid } from './shortcuts';
+import { ARROWS, editable, moveFocus, navKey, startKeyNav, type Dir } from '../../lib/keynav';
 import './effects.css';
 
 /* App-wide effects of the personal settings: they must change how Seedy looks and behaves, not just be stored.
@@ -174,92 +176,21 @@ function patchScrolling() {
   }
 }
 
-/* ── Spatial navigation for the TV layout, remotes and gamepads ── */
+/* ── Moving with the arrow keys: lib/keynav.ts (the TV layout, remotes and gamepads use it too) ── */
 
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+export { editable };
 
-export function editable(el: Element | null) {
-  if (!el) return false;
-  if (el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) return true;
-  if (el instanceof HTMLInputElement) return !['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file'].includes(el.type);
-  return (el as HTMLElement).isContentEditable || el.getAttribute('role') === 'slider';
-}
-
-function scope(): ParentNode {
-  const sheets = document.querySelectorAll('.scrim .sheet');
-  if (sheets.length) return sheets[sheets.length - 1];
-  const pop = document.querySelectorAll('.popover');
-  if (pop.length) return pop[pop.length - 1];
-  return document;
-}
-
-function visible(el: HTMLElement) {
-  if (el.getAttribute('tabindex') === '-1' || el.closest('[inert], [aria-hidden="true"]')) return false;
-  const r = el.getBoundingClientRect();
-  if (r.width < 2 || r.height < 2) return false;
-  const cs = getComputedStyle(el);
-  return cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0.05;
-}
-
-type Dir = 'up' | 'down' | 'left' | 'right';
-
-function moveFocus(dir: Dir): boolean {
-  const all = Array.from(scope().querySelectorAll<HTMLElement>(FOCUSABLE)).filter(visible);
-  if (!all.length) return false;
-  const cur = document.activeElement as HTMLElement | null;
-  const smooth = deviceStore.get().smoothScrolling ? 'smooth' : 'auto';
-  const go = (el: HTMLElement, block: ScrollLogicalPosition) => {
-    el.focus({ preventScroll: true });
-    el.scrollIntoView({ block, inline: 'nearest', behavior: smooth });
-  };
-  if (!cur || cur === document.body || !all.includes(cur)) {
-    const inView = all.filter((el) => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; });
-    const first = (inView.length ? inView : all).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top || a.getBoundingClientRect().left - b.getBoundingClientRect().left)[0];
-    go(first, 'nearest');
-    return true;
-  }
-  const c = cur.getBoundingClientRect();
-  const cx = (c.left + c.right) / 2;
-  const cy = (c.top + c.bottom) / 2;
-  /* Row by row: among the elements in that direction, take the nearest band (the next row of cards, the hero's
-     buttons), then the one best lined up with where focus is now. */
-  const found: { el: HTMLElement; primary: number; ortho: number; align: number }[] = [];
-  for (const el of all) {
-    if (el === cur || el.contains(cur) || cur.contains(el)) continue;
-    const r = el.getBoundingClientRect();
-    const rx = (r.left + r.right) / 2;
-    const ry = (r.top + r.bottom) / 2;
-    let primary: number;
-    let ortho: number;
-    if (dir === 'right') { if (r.left < c.right - 4 && rx <= cx + 4) continue; primary = Math.max(0, r.left - c.right); ortho = Math.max(0, r.top - c.bottom, c.top - r.bottom); }
-    else if (dir === 'left') { if (r.right > c.left + 4 && rx >= cx - 4) continue; primary = Math.max(0, c.left - r.right); ortho = Math.max(0, r.top - c.bottom, c.top - r.bottom); }
-    else if (dir === 'down') { if (r.top < c.bottom - 4 && ry <= cy + 4) continue; primary = Math.max(0, r.top - c.bottom); ortho = Math.max(0, r.left - c.right, c.left - r.right); }
-    else { if (r.bottom > c.top + 4 && ry >= cy - 4) continue; primary = Math.max(0, c.top - r.bottom); ortho = Math.max(0, r.left - c.right, c.left - r.right); }
-    found.push({ el, primary, ortho, align: dir === 'left' || dir === 'right' ? Math.abs(ry - cy) : Math.abs(rx - cx) });
-  }
-  if (!found.length) return false;
-  const vertical = dir === 'up' || dir === 'down';
-  // Sideways moves stay in their row; at its end nothing happens, as on a TV.
-  const pool0 = vertical ? found : found.filter((f) => f.ortho === 0);
-  if (!pool0.length) return false;
-  const nearest = Math.min(...pool0.map((f) => f.primary));
-  const pool = pool0.filter((f) => f.primary <= nearest + (vertical ? 56 : 24));
-  let best: HTMLElement | null = null;
-  let bestScore = Infinity;
-  for (const f of pool) {
-    const score = f.ortho * 3 + f.align * 0.15 + f.primary * 0.2;
-    if (score < bestScore) { bestScore = score; best = f.el; }
-  }
-  if (!best) return false;
-  go(best, dir === 'up' || dir === 'down' ? 'center' : 'nearest');
-  return true;
-}
-
-const ARROWS: Record<string, Dir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
-
-/* For a field that keeps the arrow keys (the bar's search box): the remote moves on from it like from anything else. */
+/* For a field that keeps the arrow keys (the bar's search box): moving on from it like from anything else. */
 export function moveFocusFrom(dir: Dir): boolean {
   return moveFocus(dir);
+}
+
+/* The arrows move focus: always with the TV layout or a gamepad, else per Settings › Controls. */
+export const arrowsMove = () => tvActive.get() || readCustom(CUSTOM.keyNav);
+
+/* Settings › Controls › Key hints on cards: the card in keyboard focus shows Enter and Space (ui/cards.css). */
+function applyKeyHints() {
+  root().classList.toggle('kb-hints', arrowsMove() && readCustom(CUSTOM.cardHints));
 }
 
 /* ── The "?" overlay ── */
@@ -274,12 +205,9 @@ function onKeyDown(e: KeyboardEvent) {
     shortcutsOpen.set((o) => !o);
     return;
   }
-  if (!tvActive.get() || onPlayer() || editable(target)) return;
-  const dir = ARROWS[e.key];
-  if (dir) {
-    if (moveFocus(dir)) e.preventDefault();
-    return;
-  }
+  const tv = tvActive.get();
+  if (arrowsMove() && navKey(e, tv)) { e.preventDefault(); return; }
+  if (!tv || onPlayer() || editable(target)) return;
   // Remotes' Back key: leave the page (overlays close themselves on Escape before this sees it).
   if (e.key === 'Backspace' || e.key === 'BrowserBack' || e.key === 'GoBack' || e.key === 'Escape') {
     if (document.querySelector('.scrim, .popover')) return;
@@ -384,6 +312,7 @@ function applyDevice(d: DevicePrefs) {
   const tv = layoutIsTv(d);
   el.classList.toggle('seedy-tv', tv);
   tvActive.set(tv || (d.gamepad && padConnected()));
+  applyKeyHints();
   applyViewport(d);
   applyCustomCss(d.customCss);
   setSoft(d.softPlaceholders);
@@ -405,6 +334,7 @@ export function startPersonalEffects() {
   let lastDates = '';
   meStore.subscribe(() => {
     applyAccent();
+    applyKeyHints();
     /* The profile's language, once the real profile has loaded (not the stand-in shown while booting). */
     if (bootState.get() === 'ready') applyLanguagePref(readCustom(CUSTOM.language));
     const k = readCustom(CUSTOM.dateLocale) + '|' + readCustom(CUSTOM.language);
@@ -415,7 +345,14 @@ export function startPersonalEffects() {
   applyDevice(deviceStore.get());
   patchScrolling();
 
+  startKeyNav();
   window.addEventListener('keydown', onKeyDown);
+  /* Pages' own keys come first (Wrapped's stories, the readers, the Live TV number box…): this listener moves to the
+     end of the line before each key, so a page that used a key has said so (preventDefault) before it moves focus. */
+  window.addEventListener('keydown', () => {
+    window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown);
+  }, true);
   window.addEventListener('gamepadconnected', () => applyDevice(deviceStore.get()));
   window.addEventListener('gamepaddisconnected', () => applyDevice(deviceStore.get()));
   for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll']) {
@@ -437,11 +374,17 @@ export function PersonalHost() {
     <>
       <Sheet open={open} onClose={() => shortcutsOpen.set(false)} label={t('Keyboard shortcuts')} wide>
         <div class="sheet-head">
-          <h2 class="sheet-title">{t('Keyboard shortcuts in the player')}</h2>
+          <h2 class="sheet-title">{t('Keyboard shortcuts')}</h2>
           <button type="button" class="btn icon-btn is-bare is-40" aria-label={t('Close')} onClick={() => shortcutsOpen.set(false)}><Icon name="close" size={18} /></button>
         </div>
-        <ShortcutGrid back={steps.back} forward={steps.forward} />
-        <p class="me-foot">{t('Press ? anywhere in Seedy to see these.')}</p>
+        {/* Every key (Settings · Controls lists the same): getting around first, the player's own after, or the other
+            way round in the player. */}
+        {(onPlayer() ? ['player', 'nav'] : ['nav', 'player']).map((part) => (part === 'nav' ? (
+          arrowsMove() && <Fragment key={part}><h3 class="me-keys-sub">{t('Keyboard navigation')}</h3><NavKeyGrid /></Fragment>
+        ) : (
+          <Fragment key={part}><h3 class="me-keys-sub">{t('In the player')}</h3><ShortcutGrid back={steps.back} forward={steps.forward} /></Fragment>
+        )))}
+        <p class="me-foot">{t('Press ? anywhere in Seedy to see every key.')}</p>
       </Sheet>
       {saver && <Screensaver />}
     </>
