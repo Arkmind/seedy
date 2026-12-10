@@ -11,8 +11,9 @@ const ENTRY = fileURLToPath(new URL('../src/sw/sw.ts', import.meta.url));
 
 /* What the app needs to open offline: its scripts and styles, and the Latin fonts. Not the experimental player's
    decoders, Lumen, the reader's epub.js or the party song: they load when used, and are kept then. */
-/* Not needed offline (the admin, the reader, Wrapped, the party, the experimental players): fetched on first use. */
-const OPTIONAL = /libmedia|avplayer|lumen|epub|party|admin|server|reader|wrapped|\.wasm$|\.mp3$|\.ogg$/i;
+/* Not needed offline (the admin, the reader, Wrapped, the party, the experimental players, the subtitle animator):
+   fetched on first use. */
+const OPTIONAL = /libmedia|avplayer|jassub|lumen|epub|party|admin|server|reader|wrapped|\.wasm$|\.mp3$|\.ogg$/i;
 const keep = (name: string) => !OPTIONAL.test(name) && (/\.(js|css)$/.test(name) || (/\.woff2$/.test(name) && /latin/.test(name) && !/ext/.test(name)));
 
 async function bundle(define: Record<string, string>, minify: boolean): Promise<string> {

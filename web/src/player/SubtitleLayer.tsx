@@ -1,16 +1,19 @@
 import { Fragment, type VNode } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { activeEvents, eventFrame, outlineShadow, parseEvent, rgba, styleOf, type AssTrack, type RunStyle } from './ass';
+import { activeEvents, eventFrame, needsLibass, outlineShadow, parseEvent, rgba, styleOf, type AssTrack, type RunStyle } from './ass';
+import { fontKey, type AssFonts } from './ass-fonts';
+import { LibassCanvas, type SubClock } from './libass';
 import { activePgs, decodePicture, type PgsCue, type PgsPicture } from './pgs';
 import { SUB_PX, cueCss, type PictureFit, type SubtitleStyle } from './settings';
 import type { Cue } from './subtitles';
 
 /* Everything Seedy draws over the picture: text cues in the viewer's style (Settings · Subtitles), styled ASS/SSA
-   with the script's own look, and PGS pictures. */
+   with the script's own look (by libass when it animates), and PGS pictures. */
 
 export type LoadedSubtitles =
   | { kind: 'vtt'; cues: Cue[] }
-  | { kind: 'ass'; track: AssTrack }
+  /* [fonts]: the packed fonts loaded in the page; [files]: the same files, for libass. */
+  | { kind: 'ass'; track: AssTrack; fonts?: AssFonts; files?: Promise<ArrayBuffer[]> }
   | { kind: 'pgs'; cues: PgsCue[] };
 
 interface Box { w: number; h: number }
@@ -51,10 +54,12 @@ function visible(r: Rect, box: Box): Rect {
   return { x, y, w: Math.max(0, Math.min(box.w, r.x + r.w) - x), h: Math.max(0, Math.min(box.h, r.y + r.h) - y) };
 }
 
-export function SubtitleLayer({ subs, time, style, lifted, hidden, fit, videoWidth, videoHeight, frame }: {
+export function SubtitleLayer({ subs, time, clock, style, lifted, hidden, fit, videoWidth, videoHeight, frame }: {
   subs: LoadedSubtitles | null;
   /* Media time with the sync offset already applied. */
   time: number;
+  /* What libass follows frame by frame; without it, Seedy's renderer draws every script. */
+  clock?: SubClock;
   style: SubtitleStyle;
   /* Controls are showing (lifted or top-of-screen text moves out of their way). */
   lifted: boolean;
@@ -71,7 +76,7 @@ export function SubtitleLayer({ subs, time, style, lifted, hidden, fit, videoWid
   return (
     <div ref={ref} class="pl-sublayer" aria-hidden={hidden ? 'true' : undefined} style={hidden ? { visibility: 'hidden' } : undefined}>
       {subs?.kind === 'vtt' && <TextCues cues={subs.cues} time={time} style={style} lifted={lifted} />}
-      {subs?.kind === 'ass' && <AssCues track={subs.track} time={time} rect={assRect} view={visible(assRect, box)} />}
+      {subs?.kind === 'ass' && <AssLayer key={trackKey(subs.track)} subs={subs} clock={clock} time={time} rect={assRect} view={visible(assRect, box)} />}
       {subs?.kind === 'pgs' && <PgsCanvas cue={activePgs(subs.cues, time)} box={box} fit={fit} />}
     </div>
   );
@@ -133,10 +138,51 @@ function activeText(cues: Cue[], t: number): Cue[] {
 
 /* ── ASS/SSA ── */
 
-function runCss(r: RunStyle, sy: number, sx: number, borderStyle: number): Record<string, string> {
-  const size = r.size * sy / 1.12;
+/* A new script starts over (libass takes its canvas for good). */
+const trackKeys = new WeakMap<AssTrack, number>();
+let lastKey = 0;
+const trackKey = (t: AssTrack) => {
+  let k = trackKeys.get(t);
+  if (k === undefined) trackKeys.set(t, (k = ++lastKey));
+  return k;
+};
+
+/* libass for scripts that need it, once it's ready; Seedy's renderer meanwhile, and for good if libass can't run. */
+function AssLayer({ subs, clock, time, rect, view }: {
+  subs: Extract<LoadedSubtitles, { kind: 'ass' }>;
+  clock?: SubClock;
+  time: number;
+  rect: Rect;
+  view: Rect;
+}) {
+  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const libass = !!clock && state !== 'failed' && needsLibass(subs.track);
+  // Animations turned off and on again: Seedy's renderer stays until libass draws again.
+  useEffect(() => { if (!clock) setState((s) => (s === 'ready' ? 'loading' : s)); }, [!!clock]);
+  return (
+    <>
+      {libass && (
+        <LibassCanvas
+          source={subs.track.source}
+          fonts={subs.files ?? Promise.resolve([])}
+          clock={clock}
+          rect={rect}
+          onReady={() => setState('ready')}
+          onFail={() => setState('failed')}
+        />
+      )}
+      {!(libass && state === 'ready') && <AssCues track={subs.track} fonts={subs.fonts} time={time} rect={rect} view={view} />}
+    </>
+  );
+}
+
+function runCss(r: RunStyle, sy: number, sx: number, borderStyle: number, fonts?: AssFonts): Record<string, string> {
+  // A font packed in the file comes first and is sized as libass sizes it; otherwise one installed here, or the app's.
+  const packed = fonts?.get(fontKey(r.font));
+  const name = `"${r.font.replace(/"/g, '')}", var(--font)`;
+  const size = r.size * sy * (packed?.scale ?? 1 / 1.12);
   const css: Record<string, string> = {
-    fontFamily: `"${r.font.replace(/"/g, '')}", var(--font)`,
+    fontFamily: packed ? `"${packed.family}", ${name}` : name,
     fontSize: size.toFixed(2) + 'px',
     fontWeight: r.bold ? String(r.bold) : '400',
     fontStyle: r.italic ? 'italic' : 'normal',
@@ -166,7 +212,7 @@ const H_ALIGN = (an: number) => (an % 3 === 1 ? 'left' : an % 3 === 2 ? 'center'
 
 /* Positioned events follow the picture (`rect`); lines placed by their margins stay on the part that's on screen
    (`view`), so dialogue set in a cropped bar still shows. */
-function AssCues({ track, time, rect, view }: { track: AssTrack; time: number; rect: Rect; view: Rect }) {
+function AssCues({ track, fonts, time, rect, view }: { track: AssTrack; fonts?: AssFonts; time: number; rect: Rect; view: Rect }) {
   const evs = activeEvents(track, time);
   if (!evs.length || !rect.w) return null;
   const sx = rect.w / track.playResX;
@@ -183,7 +229,7 @@ function AssCues({ track, time, rect, view }: { track: AssTrack; time: number; r
     const mL = ev.marginL || st.marginL;
     const mR = ev.marginR || st.marginR;
     const mV = ev.marginV || st.marginV;
-    const body = p.runs.map((r, i) => <span key={i} style={runCss(r.style, sy, sx, p.borderStyle)}>{r.text}</span>);
+    const body = p.runs.map((r, i) => <span key={i} style={runCss(r.style, sy, sx, p.borderStyle, fonts)}>{r.text}</span>);
     const lineStyle: Record<string, string> = {
       textAlign: H_ALIGN(p.align),
       whiteSpace: p.wrap === 2 ? 'pre' : 'pre-wrap',

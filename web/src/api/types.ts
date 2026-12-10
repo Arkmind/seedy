@@ -78,6 +78,16 @@ export interface MediaSource {
   /* Set on a live TV stream opened by PlaybackInfo; closed when playback stops. */
   LiveStreamId?: string;
   IsInfiniteStream?: boolean;
+  /* Files packed into the container, such as the fonts styled subtitles are set in. */
+  MediaAttachments?: MediaAttachment[];
+}
+
+export interface MediaAttachment {
+  Index: number;
+  Codec?: string;
+  FileName?: string;
+  MimeType?: string;
+  DeliveryUrl?: string;
 }
 
 export interface Chapter { StartPositionTicks: number; Name?: string; ImageTag?: string; ImageDateModified?: string }

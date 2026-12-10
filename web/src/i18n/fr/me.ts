@@ -379,6 +379,9 @@ const fr: Record<string, string> = {
   'Auto picks what works best on this device': 'Auto choisit ce qui fonctionne le mieux sur cet appareil',
   'Seedy': 'Seedy',
   'Browser captions': 'Sous-titres du navigateur',
+  'Animated subtitles': 'Sous-titres animés',
+  'Karaoke and effects in styled subtitles. Off is lighter on a slow device':
+    'Karaoké et effets des sous-titres stylisés. Désactivés, ils pèsent moins sur un appareil lent',
 
   // Display
   'Language, colour, what plays in the background, and the screensaver.': 'Langue, couleur, ce qui joue en arrière-plan et l’économiseur d’écran.',

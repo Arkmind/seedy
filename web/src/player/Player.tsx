@@ -23,6 +23,7 @@ import { Icon, SeekIcon, volumeIcon } from '../ui/icons';
 import { Medu } from '../ui/medu';
 import { toast } from '../ui/overlay';
 import { loadAss } from './ass';
+import { loadAssFonts, packedFontFiles, releaseAssFonts } from './ass-fonts';
 import { closestTrack, lastTracks, trackSig } from './carry';
 import { ChaptersPanel } from './ChaptersPanel';
 import { Compare } from './Compare';
@@ -705,12 +706,22 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
       : format === 'ass'
         ? loadAss(url, ctrl.signal).then((track) => ({ kind: 'ass', track }))
         : loadCues(url, ctrl.signal).then((cues) => ({ kind: 'vtt', cues }));
-    load.then(setLoaded, (e: Error) => {
+    load.then((l) => {
+      if (ctrl.signal.aborted) return;
+      if (l.kind !== 'ass') { setLoaded(l); return; }
+      // The file's own fonts follow; lines show in the fallback font until then.
+      const ass = { ...l, files: packedFontFiles(item, stream.source) };
+      setLoaded(ass);
+      void loadAssFonts(ass.track, item, stream.source).then((fonts) => {
+        if (fonts.size && !ctrl.signal.aborted) setLoaded((cur) => (cur === ass ? { ...ass, fonts } : cur));
+      });
+    }, (e: Error) => {
       if (e.name !== 'AbortError') toast(tr("Couldn't load those subtitles"), 'error');
     });
     return () => ctrl.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subKey, subIndex, itemVersion]);
+  useEffect(() => releaseAssFonts, []);
 
   /* Remember this episode's tracks for the next one. */
   useEffect(() => {
@@ -1424,6 +1435,7 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
         <SubtitleLayer
           subs={loaded}
           time={m.time - cueShift}
+          clock={dev.subtitleAnimations && bridgeRef.current ? { media: bridgeRef.current, offset: (stream?.timeOffset ?? 0) - cueShift } : undefined}
           style={subStyle}
           lifted={controlsVisible}
           hidden={endShown || pauseScreen || !!ask || (nativeCues && loaded.kind === 'vtt')}

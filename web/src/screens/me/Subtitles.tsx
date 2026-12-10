@@ -205,6 +205,9 @@ export function MeSubtitles() {
           <PlaybackRow name={t('Styling engine')} help={t('Auto picks what works best on this device')} device>
             <Picker label={t('Styling engine')} value={dev.subtitleEngine} options={tOptions(ENGINES)} onChange={(v) => setDevice('subtitleEngine', v)} />
           </PlaybackRow>
+          <PlaybackRow name={t('Animated subtitles')} help={t('Karaoke and effects in styled subtitles. Off is lighter on a slow device')} device>
+            <Switch label={t('Animated subtitles')} checked={dev.subtitleAnimations} onChange={(v) => setDevice('subtitleAnimations', v)} />
+          </PlaybackRow>
         </Panel>
 
         <SaveLine />

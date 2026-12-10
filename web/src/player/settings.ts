@@ -72,6 +72,8 @@ export interface DeviceSettings {
   pictureFit: PictureFit;
   burnInWhenConverting: boolean;
   subtitleEngine: SubEngine;
+  /* Styled subtitles with karaoke and effects drawn by libass (else still, by Seedy's own renderer). */
+  subtitleAnimations: boolean;
   /* Settings · Controls: a remote's Back (Escape) leaves the player instead of only hiding the controls. */
   backClosesPlayer: boolean;
 }
@@ -108,6 +110,7 @@ export const DEVICE_DEFAULTS: DeviceSettings = {
   pictureFit: 'contain',
   burnInWhenConverting: false,
   subtitleEngine: 'auto',
+  subtitleAnimations: true,
   backClosesPlayer: false
 };
 
@@ -139,6 +142,7 @@ const DEVICE_KEYS: Record<keyof DeviceSettings, string> = {
   pictureFit: 'seedy.device.subtitles.pictureFit',
   burnInWhenConverting: 'seedy.device.subtitles.burnInWhenConverting',
   subtitleEngine: 'seedy.device.subtitles.engine',
+  subtitleAnimations: 'seedy.device.subtitles.animations',
   backClosesPlayer: 'seedy.device.controls.backClosesPlayer'
 };
 
