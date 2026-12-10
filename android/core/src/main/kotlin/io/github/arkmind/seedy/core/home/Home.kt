@@ -147,8 +147,14 @@ class Home(private val session: UserSession) {
         return (resume + nextUp(limit).filter { it.seriesId !in shows }).take(limit)
     }
 
-    /** Next up, following Settings · Home screen: shows dropped after N days, rewatches included or not. */
+    /**
+     * Next up, following Settings · Home screen: shows dropped after N days, rewatches included or not. The plugin's adds
+     * the shows being watched again that Jellyfin's leaves out; an older plugin leaves it to Jellyfin.
+     */
     internal suspend fun nextUp(limit: Int, seriesId: UUID? = null): List<BaseItemDto> {
+        session.seedyApi?.let { s ->
+            runCatching { s.nextUp(limit, seriesId, CardFields + ItemFields.DATE_LAST_MEDIA_ADDED) }.getOrNull()?.let { return it }
+        }
         val custom = session.seedy?.prefs?.custom.orEmpty()
         val days = custom["home.nextUpDays"]?.jsonPrimitive?.intOrNull ?: 365
         val rewatching = custom["home.rewatching"]?.jsonPrimitive?.booleanOrNull ?: false

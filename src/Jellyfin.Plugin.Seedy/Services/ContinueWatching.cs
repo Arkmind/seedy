@@ -7,6 +7,7 @@ using Jellyfin.Data;
 using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Entities;
 using Jellyfin.Database.Implementations.Enums;
+using Jellyfin.Plugin.Seedy.Data;
 using MediaBrowser.Controller.Dto;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.TV;
@@ -43,6 +44,7 @@ public sealed class ContinueWatching : IHostedService
     private readonly IMediaSegmentManager _segments;
     private readonly ISessionManager _sessions;
     private readonly ITVSeriesManager _tv;
+    private readonly SeedyDatabase _db;
     private readonly ILogger<ContinueWatching> _logger;
 
     /// <summary>
@@ -54,8 +56,9 @@ public sealed class ContinueWatching : IHostedService
     /// <param name="segments">Media segment manager.</param>
     /// <param name="sessions">Session manager.</param>
     /// <param name="tv">TV series manager.</param>
+    /// <param name="db">Database (the play log).</param>
     /// <param name="logger">Logger.</param>
-    public ContinueWatching(ILibraryManager library, IUserDataManager userData, IDtoService dto, IMediaSegmentManager segments, ISessionManager sessions, ITVSeriesManager tv, ILogger<ContinueWatching> logger)
+    public ContinueWatching(ILibraryManager library, IUserDataManager userData, IDtoService dto, IMediaSegmentManager segments, ISessionManager sessions, ITVSeriesManager tv, SeedyDatabase db, ILogger<ContinueWatching> logger)
     {
         _library = library;
         _userData = userData;
@@ -63,6 +66,7 @@ public sealed class ContinueWatching : IHostedService
         _segments = segments;
         _sessions = sessions;
         _tv = tv;
+        _db = db;
         _logger = logger;
     }
 
@@ -165,32 +169,145 @@ public sealed class ContinueWatching : IHostedService
     {
         var resume = await ItemsAsync(user, Guid.Empty, limit).ConfigureAwait(false);
         var resumeData = _userData.GetUserDataBatch(resume, user);
-        var entries = resume.Select(i => (Item: i, At: LastPlayed(resumeData, i))).ToList();
+        var entries = resume.Select(i => (Item: (BaseItem)i, At: LastPlayed(resumeData, i))).ToList();
 
-        // As the apps ask Jellyfin for Next up: no episode in progress (those are in Continue watching).
-        var next = _tv.GetNextUp(
-            new NextUpQuery
-            {
-                User = user,
-                Limit = limit,
-                EnableResumable = false,
-                EnableRewatching = rewatching,
-                EnableTotalRecordCount = false,
-                NextUpDateCutoff = nextUpDays > 0 ? DateTime.UtcNow.AddDays(-nextUpDays) : DateTime.MinValue
-            },
-            new DtoOptions(false)).Items.OfType<Episode>();
+        // No episode in progress in Next up: those are in Continue watching.
         var shows = resume.OfType<Episode>().Select(e => e.SeriesId).ToHashSet();
-        foreach (var ep in next)
+        foreach (var (ep, at) in NextUp(user, limit, Guid.Empty, Cutoff(nextUpDays), rewatching, resumable: false))
         {
             if (shows.Add(ep.SeriesId))
             {
-                entries.Add((ep, ShowLastPlayed(user, ep.SeriesId)));
+                entries.Add((ep, at ?? ShowLastPlayed(user, ep.SeriesId)));
             }
         }
 
         // A stable sort: titles never played (a first episode) keep Next up's order, at the end.
         return entries.OrderByDescending(e => e.At).Take(limit).Select(e => e.Item).ToList();
     }
+
+    /// <summary>
+    /// Next up (Settings · Home screen): the next episode of each show, the show played last first, as the apps ask
+    /// Jellyfin for it, plus the shows being watched again that Jellyfin leaves out (see <see cref="Rewatches"/>).
+    /// </summary>
+    /// <param name="user">The person.</param>
+    /// <param name="limit">How many to return.</param>
+    /// <param name="nextUpDays">Shows not played for this many days leave Next up (0: never).</param>
+    /// <param name="rewatching">Jellyfin's own "rewatching" Next up, which also offers shows seen before.</param>
+    /// <param name="options">Fields for the items.</param>
+    /// <returns>The episodes.</returns>
+    public QueryResult<BaseItemDto> NextUpList(User user, int limit, int nextUpDays, bool rewatching, DtoOptions options)
+        => new(_dto.GetBaseItemDtos(NextUp(user, limit, Guid.Empty, Cutoff(nextUpDays), rewatching, resumable: false).Select(n => (BaseItem)n.Item).ToList(), options, user));
+
+    /// <summary>
+    /// A show's next episode, whenever it was last played, for its Play button: the one after the furthest seen, or,
+    /// for a show being watched again, the one after the episode finished last.
+    /// </summary>
+    /// <param name="user">The person.</param>
+    /// <param name="seriesId">The show.</param>
+    /// <param name="resumable">Whether the episode may be one in progress.</param>
+    /// <returns>The episode, if there's one.</returns>
+    public Episode? NextEpisode(User user, Guid seriesId, bool resumable)
+        => NextUp(user, 1, seriesId, DateTime.MinValue, rewatching: false, resumable).Select(n => n.Item).FirstOrDefault();
+
+    /// <summary>A show's next episode (see <see cref="NextEpisode"/>), as a card.</summary>
+    /// <param name="user">The person.</param>
+    /// <param name="seriesId">The show.</param>
+    /// <param name="options">Fields for the item.</param>
+    /// <returns>The episode, or nothing.</returns>
+    public QueryResult<BaseItemDto> NextEpisodeList(User user, Guid seriesId, DtoOptions options)
+        => new(_dto.GetBaseItemDtos(NextEpisode(user, seriesId, resumable: false) is { } ep ? new List<BaseItem> { ep } : new List<BaseItem>(), options, user));
+
+    private static DateTime Cutoff(int nextUpDays) => nextUpDays > 0 ? DateTime.UtcNow.AddDays(-nextUpDays) : DateTime.MinValue;
+
+    // Jellyfin's Next up (one show's, with a series id), then the shows being watched again it leaves out. Each comes
+    // with when its show was last played, looked up only when rewatches have to be slotted in (null: Jellyfin's order).
+    private List<(Episode Item, DateTime? At)> NextUp(User user, int limit, Guid seriesId, DateTime cutoff, bool rewatching, bool resumable)
+    {
+        var next = _tv.GetNextUp(
+            new NextUpQuery
+            {
+                User = user,
+                SeriesId = seriesId == Guid.Empty ? null : seriesId,
+                Limit = limit,
+                EnableResumable = resumable,
+                EnableRewatching = rewatching,
+                EnableTotalRecordCount = false,
+                NextUpDateCutoff = cutoff
+            },
+            new DtoOptions(false)).Items.OfType<Episode>().Select(e => (Item: e, At: (DateTime?)null)).ToList();
+        var again = Rewatches(user, seriesId, cutoff, resumable, next.Select(n => n.Item.SeriesId).ToHashSet(), limit);
+        if (again.Count == 0)
+        {
+            return next;
+        }
+
+        // Slotted in as Jellyfin orders Next up: the show played last first.
+        return next.Select(n => (n.Item, At: (DateTime?)ShowLastPlayed(user, n.Item.SeriesId)))
+            .Concat(again.Select(a => (a.Item, At: (DateTime?)a.At)))
+            .OrderByDescending(n => n.At)
+            .Take(limit)
+            .ToList();
+    }
+
+    // Shows being watched again. Jellyfin's Next up offers the episode after the furthest one seen, so once a person has
+    // seen up to the newest episode, starting the show over leaves it out of Next up (and of Continue watching, between
+    // two episodes) unless they turned on "Include shows I'm rewatching". A show counts here when its newest episode was
+    // seen and the episode finished last comes before it; its next episode is the one after that. Only real plays count
+    // (watched to the end or past the middle, from the play log): marking a show watched sets last played dates too.
+    private List<(Episode Item, DateTime At)> Rewatches(User user, Guid seriesId, DateTime cutoff, bool resumable, HashSet<Guid> skip, int limit)
+    {
+        var userId = user.Id.ToString("N");
+
+        // As Jellyfin's Next up: the shows played last, without the libraries hidden from "Latest" (unless asked for one).
+        var shown = seriesId == Guid.Empty ? ShownLibraries(user) : [];
+        var shows = (seriesId != Guid.Empty ? [seriesId] : _db.RecentShows(userId, cutoff, limit).Select(Guid.Parse))
+            .Where(s => !skip.Contains(s))
+            .Where(s => shown.Length == 0 || (_library.GetItemById(s) is { } series && _library.GetCollectionFolders(series).Any(f => shown.Contains(f.Id))))
+            .ToArray();
+        if (shows.Length == 0)
+        {
+            return [];
+        }
+
+        var episodes = _library.GetItemList(new InternalItemsQuery(user)
+        {
+            AncestorIds = shows,
+            IncludeItemTypes = [BaseItemKind.Episode],
+            IsVirtualItem = false,
+            Recursive = true,
+            DtoOptions = new DtoOptions(false)
+        }).OfType<Episode>().Where(e => !IsSpecial(e) && shows.Contains(e.SeriesId)).ToList();
+        var data = _userData.GetUserDataBatch(episodes, user);
+        var found = new List<(Episode, DateTime)>();
+        foreach (var show in shows)
+        {
+            var eps = episodes.Where(e => e.SeriesId == show).OrderBy(Order).ToList();
+            if (eps.Count < 2)
+            {
+                continue;
+            }
+
+            var last = eps.IndexOf(eps.MaxBy(e => LastPlayed(data, e))!);
+            var at = LastPlayed(data, eps[last]);
+            if (at == DateTime.MinValue || at < cutoff || last == eps.Count - 1 || !Played(data, eps[last]) || !Played(data, eps[^1]))
+            {
+                continue;
+            }
+
+            var next = eps[last + 1];
+            if ((!resumable && data.TryGetValue(next.Id, out var d) && d.PlaybackPositionTicks > 0)
+                || !_db.WatchedAt(userId, eps[last].Id.ToString("N"), at))
+            {
+                continue;
+            }
+
+            found.Add((next, at));
+        }
+
+        return found;
+    }
+
+    private static bool Played(Dictionary<Guid, UserItemData> data, BaseItem item) => data.TryGetValue(item.Id, out var d) && d.Played;
 
     // When any episode of a show was last played.
     private DateTime ShowLastPlayed(User user, Guid seriesId)

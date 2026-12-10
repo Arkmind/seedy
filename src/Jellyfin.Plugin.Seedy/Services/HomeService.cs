@@ -16,7 +16,6 @@ using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
-using MediaBrowser.Controller.TV;
 using MediaBrowser.Model.Dto;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.Library;
@@ -37,7 +36,6 @@ public sealed partial class HomeService
     private readonly ILibraryManager _library;
     private readonly IUserDataManager _userData;
     private readonly IDtoService _dto;
-    private readonly ITVSeriesManager _tv;
     private readonly ISimilarItemsManager _similar;
     private readonly IUserViewManager _views;
     private readonly SeedyDatabase _db;
@@ -52,7 +50,6 @@ public sealed partial class HomeService
     /// <param name="library">Library manager.</param>
     /// <param name="userData">User data manager.</param>
     /// <param name="dto">DTO service.</param>
-    /// <param name="tv">TV series manager.</param>
     /// <param name="similar">Similar items manager.</param>
     /// <param name="views">User view manager.</param>
     /// <param name="db">Database.</param>
@@ -60,14 +57,13 @@ public sealed partial class HomeService
     /// <param name="users">User manager.</param>
     /// <param name="continueWatching">Continue watching.</param>
     /// <param name="logger">Logger.</param>
-    public HomeService(ILibraryManager library, IUserDataManager userData, IDtoService dto, ITVSeriesManager tv, ISimilarItemsManager similar, IUserViewManager views, SeedyDatabase db, PrefsService prefs, IUserManager users, ContinueWatching continueWatching, ILogger<HomeService> logger)
+    public HomeService(ILibraryManager library, IUserDataManager userData, IDtoService dto, ISimilarItemsManager similar, IUserViewManager views, SeedyDatabase db, PrefsService prefs, IUserManager users, ContinueWatching continueWatching, ILogger<HomeService> logger)
     {
         _users = users;
         _continue = continueWatching;
         _library = library;
         _userData = userData;
         _dto = dto;
-        _tv = tv;
         _similar = similar;
         _views = views;
         _db = db;
