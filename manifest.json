@@ -2,6 +2,14 @@
   {
     "versions": [
       {
+        "version": "0.6.4.0",
+        "changelog": "# What's Changed\n- Anime subtitles on phone and TV\n  Fonts, karaoke and signs show just as the file has them\n- Karaoke and title cards on the web\n  Styled subtitles now draw in full on every video, not only some\n- Keeps playing through a restart\n  On the web, what’s loaded plays on, then picks up when the server is back\n\n## Fixes\n- Refreshing the web player carries on from the same second, on every kind of video.\n- In styled subtitles, a line drawn with a glow no longer shows twice.\n- When the server can't be reached at the start, the web player says so instead of showing the proxy's error.\n- Phone and TV: Settings › Subtitles › Styled subtitles goes back to plain text if you prefer.\n\n## Updating\n- Update the Seedy plugin from Jellyfin's plugin catalogue, then restart Jellyfin.\n- Phones and TVs: Seedy offers this version itself (or update from Google Play).\n\n**Full changelog**: https://github.com/Arkmind/seedy/compare/v0.6.3...v0.6.4",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/Arkmind/seedy/releases/download/v0.6.4/seedy_0.6.4.0.zip",
+        "checksum": "d391417478233f0a414cde0ac0241221",
+        "timestamp": "2026-12-11T03:23:50Z"
+      },
+      {
         "version": "0.6.3.0",
         "changelog": "# What's Changed\n- Find your way with the keyboard\n  On the web, arrows, Tab and Enter reach every page, and a short tour shows how\n- Watch a show again\n  Start over or go back, and Next up follows the episodes you really watched\n- Anime subtitles clear the controls\n  On the web, styled subtitles move above the controls like the others\n\n## Fixes\n- Going back to an older episode only moves Continue watching after you've watched it for a while, not a few seconds.\n- In a title's ⋯ menu, the playlist and collection lists close when you hover another entry, and their search box takes the cursor.\n- The home hero and the pause screen give long descriptions more room.\n\n## Updating\n- Update the Seedy plugin from Jellyfin's plugin catalogue, then restart Jellyfin.\n- Phones and TVs: Seedy offers this version itself (or update from Google Play).\n\n**Full changelog**: https://github.com/Arkmind/seedy/compare/v0.6.2...v0.6.3",
         "targetAbi": "12.0.0.0",
