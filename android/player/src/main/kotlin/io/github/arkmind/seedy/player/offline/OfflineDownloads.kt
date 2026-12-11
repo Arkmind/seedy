@@ -11,6 +11,7 @@ import io.github.arkmind.seedy.core.browse.Browse
 import io.github.arkmind.seedy.core.data.DevicePrefs
 import io.github.arkmind.seedy.core.notify.CoreOwner
 import io.github.arkmind.seedy.core.offline.OfflineEntry
+import io.github.arkmind.seedy.core.offline.OfflineFont
 import io.github.arkmind.seedy.core.offline.OfflineIndex
 import io.github.arkmind.seedy.core.offline.OfflineShow
 import io.github.arkmind.seedy.core.offline.OfflineState
@@ -26,6 +27,8 @@ import io.github.arkmind.seedy.player.ProfileOptions
 import io.github.arkmind.seedy.player.Profiles
 import io.github.arkmind.seedy.player.Quality
 import io.github.arkmind.seedy.player.fileQuery
+import io.github.arkmind.seedy.player.isFont
+import io.github.arkmind.seedy.player.isStyled
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jellyfin.sdk.api.client.extensions.delete
@@ -298,19 +301,21 @@ object OfflineDownloads {
         }
     }
 
-    /** Subtitles (as WebVTT), skip segments and pictures for [entry], saved in its folder. */
+    /**
+     * Subtitles (as WebVTT, and styled ones also as they are, with the fonts packed in the video), skip segments and
+     * pictures for [entry], saved in its folder.
+     */
     private suspend fun extras(session: UserSession, index: OfflineIndex, key: OfflineIndex.Key, entry: OfflineEntry) {
         val api = session.api
         val dir = index.filesDir(key, entry.itemId)
         val source = entry.source
-        val subs = source?.mediaStreams.orEmpty()
-            .filter { it.type == MediaStreamType.SUBTITLE && it.isTextSubtitleStream && it.isExternalUrl != true }
-            .take(24)
+        val subs = textSubtitles(entry)
             .mapNotNull { s ->
                 val name = "sub-${s.index}.vtt"
                 val url = api.withApiKey("/Videos/${entry.itemId}/${source?.id}/Subtitles/${s.index}/0/Stream.vtt")
                 if (fetch(url, File(dir, name))) OfflineSubtitle(s.index, name) else null
             }
+        val (styledSubs, fonts) = styled(session, dir, entry, subs)
         val segments = runCatching { api.mediaSegmentApi.getItemSegments(entry.id).content.items }.getOrDefault(emptyList())
         val art = buildMap {
             for ((owner, type, width) in artOf(entry)) {
@@ -321,7 +326,53 @@ object OfflineDownloads {
                 if (fetch(url, File(dir, name))) put(k, name)
             }
         }
-        index.edit(key, entry.itemId) { it.copy(subtitles = subs, segments = segments, art = art) }
+        index.edit(key, entry.itemId) { it.copy(subtitles = styledSubs, segments = segments, art = art, fonts = fonts) }
+    }
+
+    /** The text subtitles saved with [entry] (Jellyfin extracts embedded ones; outside links aren't kept). */
+    private fun textSubtitles(entry: OfflineEntry): List<MediaStream> = entry.source?.mediaStreams.orEmpty()
+        .filter { it.type == MediaStreamType.SUBTITLE && it.isTextSubtitleStream && it.isExternalUrl != true }
+        .take(24)
+
+    /**
+     * The styled subtitles of [entry] (ASS, SSA) saved as they are next to their WebVTT in [saved], and the fonts packed
+     * in the video when one is: libass draws them offline as it does online. Files already there aren't fetched again.
+     */
+    private fun styled(session: UserSession, dir: File, entry: OfflineEntry, saved: List<OfflineSubtitle>): Pair<List<OfflineSubtitle>, List<OfflineFont>> {
+        val api = session.api
+        val source = entry.source ?: return saved to emptyList()
+        val styled = textSubtitles(entry).filter { it.isStyled }.map { it.index }.toSet()
+        val subs = saved.map { sub ->
+            if (sub.index !in styled) return@map sub
+            val name = "sub-${sub.index}.ass"
+            val file = File(dir, name)
+            val url = api.withApiKey("/Videos/${entry.itemId}/${source.id}/Subtitles/${sub.index}/0/Stream.ass")
+            if (file.exists() || fetch(url, file)) sub.copy(styled = name) else sub
+        }
+        if (subs.none { it.styled != null }) return subs to emptyList()
+        val fonts = source.mediaAttachments.orEmpty().filter(::isFont).mapNotNull { a ->
+            val ext = a.fileName?.substringAfterLast('.', "")?.lowercase()?.takeIf { it.matches(Regex("[a-z0-9]{2,5}")) } ?: "ttf"
+            val name = "font-${a.index}.$ext"
+            val file = File(dir, name)
+            val url = api.withApiKey("/Videos/${entry.itemId}/${source.id}/Attachments/${a.index}")
+            if (file.exists() || fetch(url, file)) OfflineFont(a.fileName ?: name, name) else null
+        }
+        return subs to fonts
+    }
+
+    /** Titles saved before styled subtitles were kept get their scripts and fonts (while the server answers). */
+    suspend fun styledSubtitles(core: SeedyCore, session: UserSession) {
+        val index = core.offline
+        index.load()
+        val key = OfflineSync.keyOf(session)
+        for (entry in index.list(key).filter { it.done }) {
+            val styled = textSubtitles(entry).filter { it.isStyled }.map { it.index }.toSet()
+            val missing = entry.subtitles.any { it.index in styled && it.styled == null }
+            val fontsMissing = styled.isNotEmpty() && entry.fonts.isEmpty() && entry.source?.mediaAttachments.orEmpty().any(::isFont)
+            if (!missing && !fontsMissing) continue
+            val (subs, fonts) = withContext(Dispatchers.IO) { styled(session, index.filesDir(key, entry.itemId), entry, entry.subtitles) }
+            index.edit(key, entry.itemId) { it.copy(subtitles = subs, fonts = fonts) }
+        }
     }
 
     /** The pictures the offline pages draw for [entry]: its own, its show's and season's (ids as Images asks for them). */

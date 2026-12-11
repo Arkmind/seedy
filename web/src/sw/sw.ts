@@ -1,21 +1,24 @@
 /* Seedy's service worker (built by vite/sw.ts into /seedy/sw.js, registered from src/offline/register.ts):
    - opens Seedy with no connection: its pages fall back to the last page shell, its files come from the app cache;
-   - plays what's saved in this browser: answers /seedy/offline/… from Cache Storage, byte ranges included;
+   - plays what's saved in this browser: answers /seedy/offline/… from Cache Storage, byte ranges included, and keeps
+     libass (styled subtitles with animations) while a saved title has styled subtitles;
    - finishes the browser's background fetches (Chrome, Edge) and starts the next queued title;
    - runs Smart Download in the background when the browser wakes it (periodic sync, installed app);
    - shows the notifications the server pushes (Settings · Profile › Notifications in this browser) and opens Seedy
      where one leads. */
 
-import { MEDIA_CACHE, artKey, getContext, getEntry, localBase, type Entry } from '../offline/model';
-import { downloadInWorker, settleBackground, smartPass } from '../offline/queue';
+import { MEDIA_CACHE, artKey, getContext, getEntry, idb, localBase, type Entry } from '../offline/model';
+import { downloadInWorker, setKeepLibass, settleBackground, smartPass } from '../offline/queue';
 
 declare const __SEEDY_ASSETS__: string[];
+declare const __SEEDY_LIBASS__: string[];
 declare const __SEEDY_BUILD__: string;
 declare const __SEEDY_DEV__: boolean;
 
 /* The few worker types used here (the DOM library has no service worker globals). */
 interface ExtendableEvent extends Event { waitUntil(p: Promise<unknown>): void }
 interface FetchEvent extends ExtendableEvent { request: Request; respondWith(r: Response | Promise<Response>): void }
+interface ExtendableMessageEvent extends ExtendableEvent { data: unknown }
 interface BgFetchRegistration { id: string; matchAll(): Promise<{ request: Request; responseReady: Promise<Response> }[]> }
 interface BgFetchEvent extends ExtendableEvent { registration: BgFetchRegistration; updateUI?(o: { title?: string }): Promise<void> }
 interface WindowClient { url: string; focused: boolean; visibilityState: string; postMessage(m: unknown): void; focus(): Promise<unknown> }
@@ -56,7 +59,28 @@ sw.addEventListener('activate', (event: ExtendableEvent) => {
   event.waitUntil((async () => {
     for (const name of await caches.keys()) if (name.startsWith('seedy-app-') && name !== APP_CACHE) await caches.delete(name);
     await sw.clients.claim();
+    // An update emptied the app cache: libass again, for the styled subtitles of what's saved.
+    if (await styledSaved().catch(() => false)) await keepLibass();
   })());
+});
+
+/* ───────────── libass for saved titles ───────────── */
+
+/* libass (JASSUB) loads when first used, like the other optional files: a saved title with styled subtitles keeps
+   it, so they still animate offline. */
+async function keepLibass(): Promise<void> {
+  if (__SEEDY_DEV__ || !__SEEDY_LIBASS__.length) return;
+  const cache = await caches.open(APP_CACHE);
+  await Promise.allSettled(__SEEDY_LIBASS__.map(async (a) => {
+    if (!(await cache.match(SW_DIR + a))) await cache.add(SW_DIR + a);
+  }));
+}
+setKeepLibass(keepLibass);
+
+const styledSaved = async () => (await idb.all<Entry>('entries')).some((e) => e.subs?.some((s) => s.format === 'ass'));
+
+sw.addEventListener('message', (event: ExtendableMessageEvent) => {
+  if ((event.data as { type?: string } | null)?.type === 'seedy:keep-libass') event.waitUntil(keepLibass());
 });
 
 /* ───────────── Fetches ───────────── */

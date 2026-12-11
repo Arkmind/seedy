@@ -386,7 +386,7 @@ class PlayerController(private val context: Context, private val session: UserSe
         val resumeTicks = startTicks ?: if (it.userData?.played == true) 0L else it.userData?.playbackPositionTicks ?: 0L
         saved = offline.entry(offlineKey, it.id)?.takeIf { e -> e.done }
         val source = saved?.source ?: it.mediaSources?.firstOrNull()
-        val (audio, subtitle) = keptPicks(it, source)
+        val (audio, subtitle) = keptPicks(it, withDefaultSubtitle(it, saved, source))
         val opts = StreamOptions(
             mediaSourceId = source?.id,
             audioIndex = audio,
@@ -505,13 +505,20 @@ class PlayerController(private val context: Context, private val session: UserSe
         val it = item ?: return
         val sub = s.subtitleStreams.firstOrNull { st -> st.index == index } ?: return
         if (!sub.isTextSubtitleStream || s.burnIn) return
-        val savedFile = saved?.takeIf { s.local }?.let { e -> e.subtitles.firstOrNull { f -> f.index == sub.index }?.let { f -> offline.file(offlineKey, e, f.file) } }
-        // Settings · Subtitles › Styled subtitles: ASS and SSA from the server keep their look (a saved copy has WebVTT).
-        val keepLook = !s.local && DevicePrefs.get(context).current.styledSubtitles && sub.codec?.lowercase() in setOf("ass", "ssa")
+        val entry = saved?.takeIf { s.local }
+        val savedSub = entry?.subtitles?.firstOrNull { f -> f.index == sub.index }
+        val savedFile = savedSub?.let { f -> offline.file(offlineKey, entry, f.file) }
+        // A saved copy keeps a styled subtitle's script and fonts too (titles saved before they were kept: WebVTT only).
+        val savedScript = savedSub?.styled?.let { f -> offline.file(offlineKey, entry, f) }
+        val savedFonts = entry?.let { e -> e.fonts.mapNotNull { f -> offline.file(offlineKey, e, f.file)?.let { file -> f.name to file } } }.orEmpty()
+        // Settings · Subtitles › Styled subtitles: ASS and SSA keep their look.
+        val keepLook = DevicePrefs.get(context).current.styledSubtitles && sub.isStyled && (!s.local || savedScript != null)
         scope.launch {
             if (keepLook) {
                 val opened = runCatching {
-                    StyledSubtitles.open(StyledScript.load(streams.styledUrl(it, s.source, sub), streams.fontUrls(it, s.source)))
+                    val script = if (savedScript != null) StyledScript.read(savedScript, savedFonts)
+                    else StyledScript.load(streams.styledUrl(it, s.source, sub), streams.fontUrls(it, s.source))
+                    StyledSubtitles.open(script)
                 }.onFailure { e -> android.util.Log.w("Seedy", "Styled subtitles: libass failed, showing them as text", e) }.getOrNull()
                 if (opened != null) {
                     if (load != textLoads) {
@@ -607,6 +614,16 @@ class PlayerController(private val context: Context, private val session: UserSe
             styled -> device.burnIn == "styled" || device.burnIn == "all"
             else -> device.burnIn == "all"
         }
+    }
+
+    /**
+     * A converted copy was asked for without a subtitle (so none is drawn into its picture), and the server then says it
+     * has no default one: the title's own default (the file's, or the profile's subtitle language) is used instead.
+     */
+    private fun withDefaultSubtitle(item: BaseItemDto, entry: OfflineEntry?, source: org.jellyfin.sdk.model.api.MediaSourceInfo?): org.jellyfin.sdk.model.api.MediaSourceInfo? {
+        if (entry?.hls != true || source == null) return source
+        val own = (item.mediaSources ?: entry.item.mediaSources)?.firstOrNull { m -> m.id == source.id } ?: return source
+        return source.copy(defaultSubtitleStreamIndex = own.defaultSubtitleStreamIndex ?: source.defaultSubtitleStreamIndex)
     }
 
     /**

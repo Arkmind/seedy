@@ -15,8 +15,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * While signed in (phone and TV): starts the download engine (downloads pick up where they stopped), keeps Smart
- * Download's background pass scheduled, tidies watched downloads, saves the pictures of shows saved before they came
- * along, and switches to offline mode (outside the player) when this profile has something saved and Settings › Go
+ * Download's background pass scheduled, tidies watched downloads, saves the pictures of shows and the styled subtitles
+ * of titles saved before they came along, and switches to offline mode (outside the player) when this profile has something saved and Settings › Go
  * offline on its own is on: a few seconds after the connection goes, or when the server stops answering.
  */
 object OfflineWatch {
@@ -26,6 +26,7 @@ object OfflineWatch {
         runCatching { SmartDownload.tidy(context, core, OfflineSync.keyOf(session)) }
         if (core.device.current.smartDownload) SmartDownload.soon(context)
         launch { runCatching { OfflineDownloads.showArt(core, session) } }
+        launch { runCatching { OfflineDownloads.styledSubtitles(core, session) } }
         launch {
             Connectivity.flow(context).collectLatest { online ->
                 if (online) return@collectLatest
