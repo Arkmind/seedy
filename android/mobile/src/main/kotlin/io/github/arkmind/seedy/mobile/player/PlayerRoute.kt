@@ -52,6 +52,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.util.UnstableApi
 import io.github.arkmind.seedy.core.feature.SettingsViewModel
 import io.github.arkmind.seedy.core.i18n.t
+import io.github.arkmind.seedy.player.StyledSubtitlesOverlay
 import io.github.arkmind.seedy.player.problemText
 import io.github.arkmind.seedy.ui.theme.LocalCore
 import io.github.arkmind.seedy.mobile.nav.LocalMobileNav
@@ -198,6 +199,11 @@ fun PlayerRoute(id: UUID, startTicks: Long? = null, maxBitrate: Int? = null) {
             onToggleControls = { controls = !controls; touched++ },
             // In a picture-in-picture window the movie stays full size.
             video = { if (!state.endShown || pip) videoFrame() },
+            styledSubtitles = { clear ->
+                state.styled?.takeIf { !state.endShown || pip }?.let { subs ->
+                    StyledSubtitlesOverlay(subs, player.exo, state.subtitleOffsetMs, clear, state.crop.takeIf { !state.endShown && !pip })
+                }
+            },
             panel = {
                 when (panel) {
                     PlayerPanel.Episodes -> EpisodesPanel(

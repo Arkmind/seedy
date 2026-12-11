@@ -61,7 +61,9 @@ fun SubtitlesContent(state: SettingsState, actions: SettingsActions, sheet: Shee
     val d = state.device
     // In the player, the look comes first and the video behind stands in for the preview.
     val look: @Composable () -> Unit = {
-        Section(t("How they look"), t("Styled subtitles (ASS and SSA) and picture subtitles (PGS, VobSub) keep their own look.")) {
+        val own = if (d.styledSubtitles) t("Styled subtitles (ASS and SSA) and picture subtitles (PGS, VobSub) keep their own look.")
+        else t("Picture subtitles (PGS, VobSub) keep their own look.")
+        Section(t("How they look"), own) {
             row {
                 SwitchRow(t("Use your phone’s caption style"), t("Follow Settings › Accessibility › Caption preferences"), d.systemCaptionStyle, device = true) { v ->
                     actions.setDevice { it.copy(systemCaptionStyle = v) }
@@ -151,6 +153,11 @@ fun SubtitlesContent(state: SettingsState, actions: SettingsActions, sheet: Shee
         row {
             SwitchRow(t("Show picture subtitles on this phone"), t("Draw PGS and VobSub here instead of on the server"), d.pictureSubtitles, device = true) { v ->
                 actions.setDevice { it.copy(pictureSubtitles = v) }
+            }
+        }
+        row {
+            SwitchRow(t("Styled subtitles"), t("Fonts, karaoke and effects in ASS and SSA. Off shows them as plain text"), d.styledSubtitles, device = true) { v ->
+                actions.setDevice { it.copy(styledSubtitles = v) }
             }
         }
     }

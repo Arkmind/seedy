@@ -126,6 +126,8 @@ fun TvPlayerScreen(
     now: () -> LocalTime = LocalTime::now,
     /** A panel is open: subtitles step aside for it. */
     panelOpen: Boolean = false,
+    /** Styled subtitles (libass) over the video, dialogue kept this far above the bottom edge (the controls). */
+    styledSubtitles: @Composable (clear: androidx.compose.ui.unit.Dp) -> Unit = {},
     panel: @Composable () -> Unit = {},
 ) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -138,6 +140,7 @@ fun TvPlayerScreen(
             )
         }
         if (!panelOpen) {
+            styledSubtitles(if (controls && (look == null || look.position == "lifted")) 400.bp else 0.bp)
             if (look != null) LookSubtitles(state, look, if (controls && look.position == "lifted") 400.bp else 96.bp)
             else Subtitles(state, if (controls) 400.bp else 96.bp, subtitleSize)
         }

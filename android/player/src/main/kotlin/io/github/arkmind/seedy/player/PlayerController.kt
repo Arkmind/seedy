@@ -47,6 +47,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -93,6 +96,8 @@ data class PlayerState(
     val subtitleOffsetMs: Long = 0,
     /** Text subtitle lines on screen now (Seedy draws them). */
     val lines: List<CharSequence> = emptyList(),
+    /** A styled subtitle (ASS, SSA) libass draws as the file has it, instead of [lines] (StyledSubtitlesOverlay). */
+    val styled: StyledSubtitles? = null,
     /** Picture subtitles (PGS, VobSub) on screen now, as the file has them. */
     val pictureCues: List<Cue> = emptyList(),
     val speed: Float = 1f,
@@ -215,6 +220,13 @@ class PlayerController(private val context: Context, private val session: UserSe
     /** The saved copy of what plays, when it plays from the device (null: the server's stream). */
     private var saved: OfflineEntry? = null
     private var text: TextSubtitles? = null
+    private var styled: StyledSubtitles? = null
+    /** Counts subtitle changes, so a slow load for an earlier choice doesn't land. */
+    private var textLoads = 0
+    /** Settings · Subtitles › Styled subtitles, from the player's Subtitle style panel too: the subtitle redraws at once. */
+    private val styledSwitch = scope.launch {
+        DevicePrefs.get(context).flow.map { it.styledSubtitles }.distinctUntilChanged().drop(1).collect { loadText(_state.value.subtitleIndex) }
+    }
     private var started = false
     private var skipped = mutableSetOf<UUID>()
     private var jobs = mutableListOf<Job>()
@@ -484,15 +496,35 @@ class PlayerController(private val context: Context, private val session: UserSe
     }
 
     private fun loadText(index: Int) {
+        val load = ++textLoads
         text = null
-        _state.update { it.copy(lines = emptyList()) }
+        styled?.close()
+        styled = null
+        _state.update { it.copy(lines = emptyList(), styled = null) }
         val s = stream ?: return
         val it = item ?: return
         val sub = s.subtitleStreams.firstOrNull { st -> st.index == index } ?: return
         if (!sub.isTextSubtitleStream || s.burnIn) return
         val savedFile = saved?.takeIf { s.local }?.let { e -> e.subtitles.firstOrNull { f -> f.index == sub.index }?.let { f -> offline.file(offlineKey, e, f.file) } }
+        // Settings · Subtitles › Styled subtitles: ASS and SSA from the server keep their look (a saved copy has WebVTT).
+        val keepLook = !s.local && DevicePrefs.get(context).current.styledSubtitles && sub.codec?.lowercase() in setOf("ass", "ssa")
         scope.launch {
-            text = runCatching { if (s.local) savedFile?.let { f -> TextSubtitles.load(f) } else TextSubtitles.load(streams.subtitleUrl(it, s.source, sub)) }.getOrNull()
+            if (keepLook) {
+                val opened = runCatching {
+                    StyledSubtitles.open(StyledScript.load(streams.styledUrl(it, s.source, sub), streams.fontUrls(it, s.source)))
+                }.onFailure { e -> android.util.Log.w("Seedy", "Styled subtitles: libass failed, showing them as text", e) }.getOrNull()
+                if (opened != null) {
+                    if (load != textLoads) {
+                        opened.close()
+                    } else {
+                        styled = opened
+                        _state.update { st -> st.copy(styled = opened) }
+                    }
+                    return@launch
+                }
+            }
+            val loaded = runCatching { if (s.local) savedFile?.let { f -> TextSubtitles.load(f) } else TextSubtitles.load(streams.subtitleUrl(it, s.source, sub)) }.getOrNull()
+            if (load == textLoads) text = loaded
         }
     }
 
@@ -991,6 +1023,9 @@ class PlayerController(private val context: Context, private val session: UserSe
         VideoService.stop(context, mediaSession, background)
         mediaSession.release()
         exo.release()
+        styledSwitch.cancel()
+        styled?.close()
+        styled = null
         val (it, s, pos) = snapshot
         if (it != null && s != null) {
             // The screen is gone: send the last reports on their own.

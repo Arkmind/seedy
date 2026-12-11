@@ -46,6 +46,8 @@ data class DeviceSettings(
     val burnIn: String = "auto",
     /** Draw PGS and VobSub here instead of having the server burn them in. */
     val pictureSubtitles: Boolean = true,
+    /** Draw ASS and SSA as the file has them (fonts, karaoke, effects: libass); off, they show as plain text. */
+    val styledSubtitles: Boolean = true,
     /* Settings · Playback › Advanced: they shape the device profile sent to the server. */
     val preferFmp4: Boolean = false,
     val hevc: Boolean = true,
