@@ -105,7 +105,11 @@ export async function buildPlan(ctx: Context, item: BaseItem, quality: Quality, 
   if (info.ErrorCode) throw new Error(info.ErrorCode);
   const source = info.MediaSources?.find((s) => s.Id === msId) ?? info.MediaSources?.[0];
   if (!source) throw new Error('NoCompatibleStream');
-  const full: BaseItem = { ...item, MediaSources: [source, ...(item.MediaSources ?? []).filter((s) => s.Id !== source.Id)] };
+  // Asked for without a subtitle (none drawn into a conversion), the server then says the copy has no default one: the
+  // title's own default (the file's, or the profile's subtitle language) is kept for the saved copy.
+  const own = item.MediaSources?.find((s) => s.Id === source.Id);
+  const kept: MediaSource = own ? { ...source, DefaultSubtitleStreamIndex: own.DefaultSubtitleStreamIndex ?? source.DefaultSubtitleStreamIndex } : source;
+  const full: BaseItem = { ...item, MediaSources: [kept, ...(item.MediaSources ?? []).filter((s) => s.Id !== source.Id)] };
   const base = entryBase(ctx.server, ctx.userId, item.Id);
   const seconds = (item.RunTimeTicks ?? source.RunTimeTicks ?? 0) / 10_000_000;
 

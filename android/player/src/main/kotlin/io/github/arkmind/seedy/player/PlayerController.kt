@@ -386,7 +386,7 @@ class PlayerController(private val context: Context, private val session: UserSe
         val resumeTicks = startTicks ?: if (it.userData?.played == true) 0L else it.userData?.playbackPositionTicks ?: 0L
         saved = offline.entry(offlineKey, it.id)?.takeIf { e -> e.done }
         val source = saved?.source ?: it.mediaSources?.firstOrNull()
-        val (audio, subtitle) = keptPicks(it, source)
+        val (audio, subtitle) = keptPicks(it, withDefaultSubtitle(it, saved, source))
         val opts = StreamOptions(
             mediaSourceId = source?.id,
             audioIndex = audio,
@@ -607,6 +607,16 @@ class PlayerController(private val context: Context, private val session: UserSe
             styled -> device.burnIn == "styled" || device.burnIn == "all"
             else -> device.burnIn == "all"
         }
+    }
+
+    /**
+     * A converted copy was asked for without a subtitle (so none is drawn into its picture), and the server then says it
+     * has no default one: the title's own default (the file's, or the profile's subtitle language) is used instead.
+     */
+    private fun withDefaultSubtitle(item: BaseItemDto, entry: OfflineEntry?, source: org.jellyfin.sdk.model.api.MediaSourceInfo?): org.jellyfin.sdk.model.api.MediaSourceInfo? {
+        if (entry?.hls != true || source == null) return source
+        val own = (item.mediaSources ?: entry.item.mediaSources)?.firstOrNull { m -> m.id == source.id } ?: return source
+        return source.copy(defaultSubtitleStreamIndex = own.defaultSubtitleStreamIndex ?: source.defaultSubtitleStreamIndex)
     }
 
     /**
