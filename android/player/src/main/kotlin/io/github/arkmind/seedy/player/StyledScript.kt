@@ -32,6 +32,12 @@ class StyledScript(val dialogue: ByteArray, val rest: ByteArray, val fonts: List
             StyledScript(dialogue.toByteArray(), rest.toByteArray(), fonts)
         }
 
+        /** A script and fonts saved with a download ([fonts]: name to file); a font that can't be read is left out. */
+        suspend fun read(file: java.io.File, fonts: List<Pair<String, java.io.File>>): StyledScript = withContext(Dispatchers.IO) {
+            val (dialogue, rest) = split(file.readText())
+            StyledScript(dialogue.toByteArray(), rest.toByteArray(), fonts.mapNotNull { (name, f) -> runCatching { Font(name, f.readBytes()) }.getOrNull() })
+        }
+
         /**
          * The script as two scripts with the same header: the dialogue libass places at the bottom by its margins, and
          * everything else. A line is such dialogue when it's bottom-aligned (its style, or its first `\an`/`\a`: every

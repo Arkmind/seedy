@@ -20,6 +20,8 @@ const DIR = `jassub-${VERSION}-r${REVISION}`;
 const BASE = `assets/${DIR}`;
 const BUNDLED = ['jassub.js', 'worker/worker.js'];
 const COPIED = ['wasm/jassub-worker.js', 'wasm/jassub-worker.wasm', 'wasm/jassub-worker-modern.js', 'wasm/jassub-worker-modern.wasm', 'default.woff2'];
+/* What it needs to run (the service worker keeps these while a saved title has styled subtitles: vite/sw.ts). */
+export const LIBASS_FILES = [...BUNDLED, ...COPIED].map((name) => `${BASE}/${name}`);
 
 let loading: Promise<Map<string, Uint8Array>> | null = null;
 

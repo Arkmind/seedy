@@ -1,6 +1,6 @@
 import type { BaseItem, MediaSource } from '../api/types';
 import {
-  artKey, chunkKey, entryBase, fileKey, pictureLabel, playlistKey, type Context, type Layout, type Part, type Quality, type SavedSub
+  artKey, chunkKey, entryBase, fileKey, fontPartKey, isFontAttachment, pictureLabel, playlistKey, type Context, type Layout, type Part, type Quality, type SavedSub
 } from './model';
 
 /* What a download fetches, worked out with the server: the file as it is (Original that this browser plays), else
@@ -66,6 +66,8 @@ export interface Plan {
   parts: Part[];
   layout: Layout;
   subs: SavedSub[];
+  /* The packed fonts saved for styled subtitles (attachment indexes). */
+  fonts: number[];
   size: number;
   /* The conversion's playlist, pointing at the saved segments (HLS only). */
   playlist?: string;
@@ -159,11 +161,20 @@ export async function buildPlan(ctx: Context, item: BaseItem, quality: Quality, 
     subs.push({ index: s.Index, format, key, lang: s.Language, title: s.DisplayTitle ?? s.Title, isDefault: s.IsDefault, forced: s.IsForced });
     parts.push({ url: withKey(ctx, `/Videos/${item.Id}/${source.Id}/Subtitles/${s.Index}/0/Stream.${ext}`), key });
   }
+  // The fonts packed in the video, which styled subtitles are drawn with (libass and Seedy's own renderer).
+  const fonts: number[] = [];
+  if (subs.some((s) => s.format === 'ass')) {
+    for (const a of source.MediaAttachments ?? []) {
+      if (!isFontAttachment(a)) continue;
+      fonts.push(a.Index);
+      parts.push({ url: withKey(ctx, `/Videos/${item.Id}/${source.Id}/Attachments/${a.Index}`), key: fontPartKey(ctx.server, ctx.userId, item.Id, a.Index) });
+    }
+  }
   for (const url of new Set(opts.art ?? [])) parts.push({ url, key: artKey(url) });
 
   const segments = await api<{ Items?: unknown[] }>(ctx, 'GET', `/MediaSegments/${item.Id}`).then((r) => r?.Items, () => undefined);
   return {
-    parts, layout, subs, size, playlist, converted, item: full, segments,
+    parts, layout, subs, fonts, size, playlist, converted, item: full, segments,
     picture: pictureLabel(full, quality, converted),
     playSessionId: converted ? info.PlaySessionId : undefined
   };

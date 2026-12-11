@@ -7,6 +7,8 @@
 
 import { withApiKey } from '../api/client';
 import type { BaseItem, MediaAttachment, MediaSource } from '../api/types';
+import { isFontAttachment } from '../offline/model';
+import { savedFontUrl } from '../offline/playback';
 import type { AssTrack } from './ass';
 
 export interface FontFile {
@@ -149,11 +151,10 @@ export function readFonts(buf: ArrayBuffer): FontFile[] {
 
 /* ── Loading ── */
 
-const isFont = (a: MediaAttachment) =>
-  /font|opentype|truetype|sfnt/i.test(a.MimeType ?? '') || /\.(ttf|otf|ttc|otc)$/i.test(a.FileName ?? '');
-
+/* A saved title's fonts come from this browser (offline too). */
 const attachmentUrl = (item: BaseItem, source: MediaSource, a: MediaAttachment) =>
-  a.DeliveryUrl && /^https?:/i.test(a.DeliveryUrl) ? a.DeliveryUrl : withApiKey(a.DeliveryUrl || `/Videos/${item.Id}/${source.Id}/Attachments/${a.Index}`);
+  savedFontUrl(item.Id, a.Index) ??
+  (a.DeliveryUrl && /^https?:/i.test(a.DeliveryUrl) ? a.DeliveryUrl : withApiKey(a.DeliveryUrl || `/Videos/${item.Id}/${source.Id}/Attachments/${a.Index}`));
 
 async function download(urls: string[], signal: AbortSignal): Promise<ArrayBuffer[]> {
   const out: ArrayBuffer[] = [];
@@ -195,7 +196,7 @@ export function releaseAssFonts() {
 
 /* This video's fonts, downloading them the first time; null when it brings none. */
 function packed(item: BaseItem, source: MediaSource): Loaded | null {
-  const attachments = (source.MediaAttachments ?? []).filter(isFont);
+  const attachments = (source.MediaAttachments ?? []).filter(isFontAttachment);
   if (!attachments.length) return null;
   const key = `${item.Id}:${source.Id}`;
   if (current?.key !== key) {

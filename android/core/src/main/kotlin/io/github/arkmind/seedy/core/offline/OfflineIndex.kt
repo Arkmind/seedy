@@ -28,9 +28,16 @@ import java.util.UUID
 @Serializable
 enum class OfflineState { Queued, Downloading, Paused, Done, Failed }
 
-/** A text subtitle saved next to the video as WebVTT: Jellyfin's stream index and the file's name. */
+/**
+ * A text subtitle saved next to the video as WebVTT: Jellyfin's stream index and the file's name. A styled one (ASS,
+ * SSA) also keeps its script as it is in [styled], for libass.
+ */
 @Serializable
-data class OfflineSubtitle(val index: Int, val file: String)
+data class OfflineSubtitle(val index: Int, val file: String, val styled: String? = null)
+
+/** A font packed in the video (a Matroska attachment), saved for its styled subtitles: its name and the file's. */
+@Serializable
+data class OfflineFont(val name: String, val file: String)
 
 /**
  * A movie or episode kept on this device for offline viewing: the title as the server described it when it was
@@ -53,6 +60,8 @@ data class OfflineEntry(
     val source: MediaSourceInfo? = null,
     val audioIndex: Int? = null,
     val subtitles: List<OfflineSubtitle> = emptyList(),
+    /** The fonts its styled subtitles draw with (none when it has none). */
+    val fonts: List<OfflineFont> = emptyList(),
     val segments: List<MediaSegmentDto> = emptyList(),
     /** Saved pictures: "ownerId:Primary" (an item's id and Jellyfin's image type) → file name in the entry's folder. */
     val art: Map<String, String> = emptyMap(),

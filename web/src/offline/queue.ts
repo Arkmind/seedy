@@ -1,9 +1,10 @@
 import type { BaseItem } from '../api/types';
 import {
-  DEVICE_DEFAULTS, GB, MEDIA_CACHE, editEntry, entryBase, entryId, getContext, getDeviceSettings, getEntries, getEntry, getItemSnap,
-  getMeta, getParts, idb, putEntry, putItemSnap, putMeta, putParts, watchedSince, type Context, type Entry, type Part, type Quality, type SmartReason
+  DEVICE_DEFAULTS, GB, MEDIA_CACHE, editEntry, entryBase, entryId, fontPartKey, getContext, getDeviceSettings, getEntries, getEntry, getItemSnap,
+  getMeta, getParts, idb, isFontAttachment, putEntry, putItemSnap, putMeta, putParts, watchedSince, type Context, type Entry, type Part, type Quality,
+  type SmartReason
 } from './model';
-import { api, buildPlan, estimateBytes, savePlaylist, stopConversion } from './plan';
+import { api, buildPlan, estimateBytes, savePlaylist, stopConversion, withKey } from './plan';
 import { findCandidates, plan as smartPlan } from './smart';
 
 /* The download queue, shared by the page and the service worker: adding and removing titles, and the browser's own
@@ -22,6 +23,47 @@ export interface BgFetch extends EventTarget { id: string; downloaded: number; d
 export const backgroundFetchSupported = (reg?: ServiceWorkerRegistration | null) => !!(reg && 'backgroundFetch' in reg);
 
 const SNAP_FIELDS = 'Overview,Genres,People,MediaSources,MediaStreams,Chapters,ParentId,Taglines,Studios,DateCreated,ProviderIds,RemoteTrailers';
+
+/* ───────────── Styled subtitles ───────────── */
+
+/* libass, which draws styled subtitles with animations, loads when first used and goes with an app update: a title
+   saved with styled subtitles asks the service worker to keep it (src/sw/sw.ts sets this in the worker). */
+let keepLibass: () => Promise<void> | void = () => {
+  (globalThis as { navigator?: { serviceWorker?: ServiceWorkerContainer } }).navigator?.serviceWorker?.controller?.postMessage({ type: 'seedy:keep-libass' });
+};
+export function setKeepLibass(fn: () => Promise<void>) {
+  keepLibass = fn;
+}
+
+/* Titles saved before their fonts were kept get the fonts packed with their styled subtitles, and the title's own
+   default subtitle (their saved copy said none). Once per title, while the server answers. */
+export async function fillSaved(ctx: Context) {
+  for (const e of await getEntries(ctx.userId)) {
+    if (e.state !== 'done' || e.fonts) continue;
+    const snap = await getItemSnap(ctx.userId, e.itemId);
+    const source = snap?.MediaSources?.[0];
+    if (!snap || !source) continue;
+    const fresh = await api<BaseItem>(ctx, 'GET', `/Items/${e.itemId}`, { query: { userId: ctx.userId } }).catch(() => null);
+    if (!fresh) return;
+    const fonts: number[] = [];
+    if (e.subs.some((s) => s.format === 'ass')) {
+      const cache = await caches.open(MEDIA_CACHE);
+      for (const a of (source.MediaAttachments ?? []).filter(isFontAttachment)) {
+        const res = await fetch(withKey(ctx, `/Videos/${e.itemId}/${source.Id}/Attachments/${a.Index}`)).catch(() => null);
+        if (!res?.ok) return;
+        await cache.put(fontPartKey(ctx.server, ctx.userId, e.itemId, a.Index), res);
+        fonts.push(a.Index);
+      }
+      await Promise.resolve(keepLibass()).catch(() => undefined);
+    }
+    const own = fresh.MediaSources?.find((s) => s.Id === source.Id);
+    if (own && (own.DefaultSubtitleStreamIndex ?? -1) !== (source.DefaultSubtitleStreamIndex ?? -1)) {
+      const kept = { ...source, DefaultSubtitleStreamIndex: own.DefaultSubtitleStreamIndex };
+      await putItemSnap(ctx.userId, { ...snap, MediaSources: [kept, ...(snap.MediaSources ?? []).slice(1)] });
+    }
+    await editEntry(e.id, (x) => ({ ...x, fonts }));
+  }
+}
 
 /* ───────────── Art ───────────── */
 
@@ -83,8 +125,9 @@ export async function ensurePlan(ctx: Context, entry: Entry, whole: boolean): Pr
   await putItemSnap(ctx.userId, p.item);
   if (p.segments) await putMeta(`segments:${entry.id}`, p.segments);
   await putParts(entry.id, p.parts);
+  if (p.subs.some((s) => s.format === 'ass')) await Promise.resolve(keepLibass()).catch(() => undefined);
   const next = await editEntry(entry.id, (e) => ({
-    ...e, layout: p.layout, subs: p.subs, size: p.size || e.size, partsTotal: p.parts.length, partsDone: 0, got: 0,
+    ...e, layout: p.layout, subs: p.subs, fonts: p.fonts, size: p.size || e.size, partsTotal: p.parts.length, partsDone: 0, got: 0,
     picture: p.picture, converted: p.converted, playSessionId: p.playSessionId, error: undefined
   }));
   return { entry: next ?? entry, parts: p.parts };

@@ -42,6 +42,9 @@ export interface Entry {
   partsTotal: number;
   layout?: Layout;
   subs: SavedSub[];
+  /* The fonts packed in the video, saved with its styled subtitles (attachment indexes, under fonts/{index}). Unset
+     for titles saved before they were kept. */
+  fonts?: number[];
   /* The picture as saved ("1080p", "4K HDR") and how (Original file or the server's conversion). */
   picture?: string;
   converted?: boolean;
@@ -126,9 +129,14 @@ export const localBase = (server: string) => server.replace(/\/$/, '') + '/seedy
 export const entryBase = (server: string, userId: string, itemId: string) => `${localBase(server)}${userId}/${itemId}/`;
 export const playlistKey = (server: string, userId: string, itemId: string) => entryBase(server, userId, itemId) + 'hls/main.m3u8';
 export const fileKey = (server: string, userId: string, itemId: string) => entryBase(server, userId, itemId) + 'file';
+export const fontPartKey = (server: string, userId: string, itemId: string, index: number) => entryBase(server, userId, itemId) + 'fonts/' + index;
 export const chunkKey = (server: string, userId: string, itemId: string, start: number) => `${fileKey(server, userId, itemId)}/${start}`;
 
 /* Art is saved under its address without size or quality, so the offline pages find it whatever width they ask. */
+/* A font packed in a video (MKV attachments): what styled subtitles are drawn with. */
+export const isFontAttachment = (a: { MimeType?: string; FileName?: string }) =>
+  /font|opentype|truetype|sfnt/i.test(a.MimeType ?? '') || /\.(ttf|otf|ttc|otc)$/i.test(a.FileName ?? '');
+
 export function artKey(url: string): string {
   try {
     const u = new URL(url);

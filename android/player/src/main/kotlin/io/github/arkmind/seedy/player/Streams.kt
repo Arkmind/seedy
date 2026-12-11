@@ -15,6 +15,7 @@ import org.jellyfin.sdk.api.client.extensions.sessionApi
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.DeviceProfile
+import org.jellyfin.sdk.model.api.MediaAttachment
 import org.jellyfin.sdk.model.api.MediaSourceInfo
 import org.jellyfin.sdk.model.api.MediaStream
 import org.jellyfin.sdk.model.api.MediaStreamType
@@ -32,6 +33,15 @@ class PlaybackProblem(val code: String) : Exception(code)
 
 /** Font files libass reads (FreeType): TrueType, OpenType and their collections, WOFF. */
 private val FONT_FILE = Regex("\\.(ttf|otf|ttc|otc|woff)$")
+
+/** A file attachment that's a font (for styled subtitles), by its type or its name. */
+internal fun isFont(a: MediaAttachment): Boolean {
+    val mime = a.mimeType.orEmpty().lowercase()
+    return "font" in mime || "truetype" in mime || "opentype" in mime || FONT_FILE.containsMatchIn(a.fileName.orEmpty().lowercase())
+}
+
+/** A styled subtitle (ASS, SSA), which libass draws as the file has it. */
+internal val MediaStream.isStyled: Boolean get() = codec?.lowercase() in setOf("ass", "ssa")
 
 /** A problem's title and explanation for the player's error page: Jellyfin's codes and the player's own. */
 fun problemText(code: String): Pair<String, String> = when (code) {
@@ -164,11 +174,8 @@ class Streams(
 
     /** The fonts packed in the file (a Matroska file's attachments), name to address, for its styled subtitles. */
     fun fontUrls(item: BaseItemDto, source: MediaSourceInfo): List<Pair<String, String>> =
-        source.mediaAttachments.orEmpty().filter { a ->
-            val mime = a.mimeType.orEmpty().lowercase()
-            val name = a.fileName.orEmpty().lowercase()
-            "font" in mime || "truetype" in mime || "opentype" in mime || FONT_FILE.containsMatchIn(name)
-        }.map { a -> (a.fileName ?: "font-${a.index}") to api.withApiKey("/Videos/${item.id}/${source.id}/Attachments/${a.index}") }
+        source.mediaAttachments.orEmpty().filter(::isFont)
+            .map { a -> (a.fileName ?: "font-${a.index}") to api.withApiKey("/Videos/${item.id}/${source.id}/Attachments/${a.index}") }
 
     /** The WebVTT address of a text subtitle (the server converts SRT, ASS… and extracts embedded ones). */
     fun subtitleUrl(item: BaseItemDto, source: MediaSourceInfo, stream: MediaStream): String {

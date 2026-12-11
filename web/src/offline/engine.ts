@@ -8,7 +8,10 @@ import {
   GB, MEDIA_CACHE, editEntry, getEntries, getMeta, idb, putMeta, putParts, type Entry, type Part, type Quality
 } from './model';
 import { abilities, downloadSupport, listenToWorker, swRegistration, workerTick } from './register';
-import { abortBatch, activeBackground, addTitle, backgroundFetchSupported, batchEntries, ensurePlan, finishEntry, pump, removeTitle, smartPass, tidy, type BgFetch } from './queue';
+import {
+  abortBatch, activeBackground, addTitle, backgroundFetchSupported, batchEntries, ensurePlan, fillSaved, finishEntry, pump, removeTitle, smartPass, tidy,
+  type BgFetch
+} from './queue';
 import { clearContext, currentContext, downloadDevice, writeContext } from './settings';
 import { isOffline } from './mode';
 
@@ -77,6 +80,7 @@ export function startEngine() {
     await refreshEntries();
     const ctx = currentContext();
     if (ctx) await tidy(ctx, await registration()).catch(() => 0);
+    if (ctx) void fillSaved(ctx).catch(() => undefined);
     await refreshEntries();
     kick();
     scheduleSmart();
