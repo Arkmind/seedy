@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jellyfin routes • Seedy docs</title>
+<link rel="icon" href="../thumb.png">
+<style>
+:root { color-scheme: dark; --bg: #0e0e0e; --panel: #141414; --surface: #1f1f1f; --line: #262626; --text: #e0e0e0;
+  --text-2: #a1a1a1; --text-3: #8c8c8c; --accent: #ff9fff; --ok: #9fe0b0; --warn: #ffc98a; }
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body { margin: 0; color: var(--text); font: 16px/1.65 "Noto Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
+a { color: var(--accent); text-underline-offset: 3px; }
+.layout { display: flex; gap: 56px; max-width: 1180px; margin: 0 auto; padding: 40px 32px 96px; }
+nav { flex: none; width: 220px; position: sticky; top: 40px; align-self: flex-start; display: flex; flex-direction: column; gap: 4px; }
+.brand { display: flex; align-items: center; gap: 10px; margin-bottom: 24px; color: #fff; font-weight: 800; font-size: 20px; text-decoration: none; }
+.brand b { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 9px; background: #f0f0f0; color: #0e0e0e; font-size: 17px; }
+.brand span { color: var(--text-3); font-weight: 600; font-size: 15px; }
+nav a.page { padding: 9px 14px; border-radius: 12px; color: var(--text); font-weight: 700; font-size: 15px; text-decoration: none; }
+nav a.page:hover { background: var(--surface); }
+nav a.page[aria-current] { background: #f0f0f0; color: #0e0e0e; }
+nav .out { margin-top: 20px; padding: 0 14px; font-size: 14px; color: var(--text-3); }
+nav .out a { color: var(--text-2); }
+main { flex: 1; min-width: 0; max-width: 820px; }
+h1 { margin: 0 0 16px; font-size: 44px; line-height: 1.1; font-weight: 900; color: #fff; letter-spacing: -0.01em; }
+h2 { margin: 48px 0 12px; font-size: 26px; line-height: 1.25; font-weight: 800; color: #fff; }
+h3 { margin: 32px 0 8px; font-size: 19px; font-weight: 800; color: #fff; }
+h1 a.anchor, h2 a.anchor, h3 a.anchor { display: none; }
+p, ul, ol { margin: 0 0 16px; }
+li { margin: 4px 0; }
+li > p { margin: 0; }
+strong { color: #fff; }
+code { padding: 2px 6px; border-radius: 6px; background: var(--surface); font: 0.88em/1.5 "Noto Sans Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; color: #fff; }
+pre { margin: 0 0 20px; padding: 16px 20px; overflow-x: auto; border-radius: 14px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
+pre, pre code { font: 14px/1.6 "Noto Sans Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; }
+pre code { padding: 0; background: none; }
+.highlight { margin: 0 0 20px; }
+.highlight pre { margin: 0; }
+.pl-c { color: var(--text-3); font-style: italic; }
+.pl-s, .pl-s1 .pl-s, .pl-pds, .pl-sr { color: var(--ok); }
+.pl-k, .pl-kos { color: var(--accent); }
+.pl-c1, .pl-cce, .pl-v, .pl-smi { color: #9ecbff; }
+.pl-en, .pl-ent, .pl-e { color: var(--warn); }
+table { width: 100%; margin: 0 0 24px; border-collapse: collapse; font-size: 15px; background: var(--panel); border-radius: 14px; overflow: hidden; }
+th { text-align: left; padding: 12px 16px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3); }
+td { padding: 11px 16px; border-top: 1px solid var(--line); vertical-align: top; }
+td code { white-space: nowrap; }
+blockquote { margin: 0 0 16px; padding: 4px 18px; border-left: 3px solid var(--accent); color: var(--text-2); }
+.markdown-alert { margin: 0 0 20px; padding: 14px 18px; border-radius: 14px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
+.markdown-alert-title { display: flex; align-items: center; gap: 8px; font-weight: 800; color: #fff; }
+.markdown-alert svg { fill: currentColor; }
+footer { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 14px; color: var(--text-3); }
+footer a { color: var(--text-2); }
+@media (max-width: 860px) {
+  .layout { flex-direction: column; gap: 24px; padding: 24px 18px 64px; }
+  nav { position: static; width: auto; flex-direction: row; flex-wrap: wrap; }
+  .brand { width: 100%; margin-bottom: 8px; }
+  nav .out { display: none; }
+  h1 { font-size: 34px; }
+  td code { white-space: normal; }
+}
+</style>
+</head>
+<body>
+<div class="layout">
+<nav aria-label="Docs">
+<a class="brand" href="index.html"><b>S</b>Seedy <span>docs</span></a>
+<a class="page" href="index.html">Overview</a>
+<a class="page" href="api-keys.html">API keys</a>
+<a class="page" href="jellyfin-api.html" aria-current=page>Jellyfin routes</a>
+<a class="page" href="seedy-api.html">Seedy routes</a>
+<a class="page" href="examples.html">Examples</a>
+<p class="out"><a href="https://github.com/Arkmind/seedy">Seedy on GitHub</a></p>
+</nav>
+<main>
+<div class="markdown-heading"><h1 class="heading-element" id="jellyfin-routes">Jellyfin routes<a class="anchor" href="#jellyfin-routes" aria-hidden="true">#</a></h1><a id="user-content-jellyfin-routes" class="anchor" aria-label="Permalink: Jellyfin routes" href="#jellyfin-routes"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Seedy runs on Jellyfin, so your libraries, watched state and playback come from Jellyfin's own API. These are the
+routes the Seedy apps use most, all answered as you with an <a href="api-keys.html">API key</a>. Your server lists every route at
+<code>/api-docs/swagger/index.html</code>.</p>
+<p>The examples use two shell variables:</p>
+<div class="highlight highlight-source-shell"><pre>SEEDY=https://jellyfin.example.com
+AUTH=<span class="pl-s"><span class="pl-pds">'</span>Authorization: MediaBrowser Token="YOUR_KEY"<span class="pl-pds">'</span></span></pre></div>
+<div class="markdown-heading"><h2 class="heading-element" id="you-and-your-libraries">You and your libraries<a class="anchor" href="#you-and-your-libraries" aria-hidden="true">#</a></h2><a id="user-content-you-and-your-libraries" class="anchor" aria-label="Permalink: You and your libraries" href="#you-and-your-libraries"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p><strong>Who you are</strong>: name, id, settings and what your profile may do (<code>Policy</code>).</p>
+<div class="highlight highlight-source-shell"><pre>curl <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$SEEDY</span>/Users/Me<span class="pl-pds">"</span></span> -H <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$AUTH</span><span class="pl-pds">"</span></span></pre></div>
+<p><strong>Your libraries</strong>, as on the home screen: each has an <code>Id</code> to browse, a <code>Name</code> and a <code>CollectionType</code> (<code>movies</code>,
+<code>tvshows</code>, <code>music</code>, <code>books</code>, <code>homevideos</code>, <code>livetv</code>…).</p>
+<div class="highlight highlight-source-shell"><pre>curl <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$SEEDY</span>/UserViews<span class="pl-pds">"</span></span> -H <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$AUTH</span><span class="pl-pds">"</span></span></pre></div>
+<div class="highlight highlight-source-json"><pre>{ <span class="pl-ent">"Items"</span>: [ { <span class="pl-ent">"Name"</span>: <span class="pl-s"><span class="pl-pds">"</span>Movies<span class="pl-pds">"</span></span>, <span class="pl-ent">"Id"</span>: <span class="pl-s"><span class="pl-pds">"</span>f137a2dd21bbc1b99aa5c0f6bf02a805<span class="pl-pds">"</span></span>, <span class="pl-ent">"CollectionType"</span>: <span class="pl-s"><span class="pl-pds">"</span>movies<span class="pl-pds">"</span></span>, <span class="pl-ent">"…"</span>: <span class="pl-s"><span class="pl-pds">"</span>…<span class="pl-pds">"</span></span> } ], <span class="pl-ent">"TotalRecordCount"</span>: <span class="pl-c1">8</span> }</pre></div>
+<div class="markdown-heading"><h2 class="heading-element" id="browsing">Browsing<a class="anchor" href="#browsing" aria-hidden="true">#</a></h2><a id="user-content-browsing" class="anchor" aria-label="Permalink: Browsing" href="#browsing"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p><code>/Items</code> lists what's in your libraries. Common parameters:</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Example</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ParentId</code></td>
+<td><code>f137a2dd21bbc1b99aa5c0f6bf02a805</code></td>
+<td>Only inside this library, folder, show or collection</td>
+</tr>
+<tr>
+<td><code>Recursive</code></td>
+<td><code>true</code></td>
+<td>Look inside folders too (you almost always want it)</td>
+</tr>
+<tr>
+<td><code>IncludeItemTypes</code></td>
+<td><code>Movie,Series</code></td>
+<td>
+<code>Movie</code>, <code>Series</code>, <code>Season</code>, <code>Episode</code>, <code>MusicAlbum</code>, <code>Audio</code>, <code>Book</code>, <code>BoxSet</code>…</td>
+</tr>
+<tr>
+<td>
+<code>SortBy</code>, <code>SortOrder</code>
+</td>
+<td>
+<code>DateCreated</code>, <code>Descending</code>
+</td>
+<td>Also <code>SortName</code>, <code>PremiereDate</code>, <code>CommunityRating</code>, <code>DatePlayed</code>, <code>Random</code>
+</td>
+</tr>
+<tr>
+<td><code>Filters</code></td>
+<td><code>IsUnplayed</code></td>
+<td>Also <code>IsPlayed</code>, <code>IsFavorite</code>, <code>IsResumable</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>Genres</code>, <code>Years</code>
+</td>
+<td>
+<code>Comedy</code>, <code>2024</code>
+</td>
+<td>Several values separated by `</td>
+</tr>
+<tr>
+<td><code>SearchTerm</code></td>
+<td><code>dune</code></td>
+<td>Titles matching the text</td>
+</tr>
+<tr>
+<td><code>Fields</code></td>
+<td><code>Overview,Genres,People</code></td>
+<td>Extra fields to include; leave out what you don't show, it's faster</td>
+</tr>
+<tr>
+<td>
+<code>Limit</code>, <code>StartIndex</code>
+</td>
+<td>
+<code>50</code>, <code>100</code>
+</td>
+<td>Paging; <code>TotalRecordCount</code> says how many there are</td>
+</tr>
+</tbody>
+</table>
+<p>The ten films added last:</p>
+<div class="highlight highlight-source-shell"><pre>curl <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$SEEDY</span>/Items?Recursive=true&amp;IncludeItemTypes=Movie&amp;SortBy=DateCreated&amp;SortOrder=Descending&amp;Limit=10<span class="pl-pds">"</span></span> -H <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$AUTH</span><span class="pl-pds">"</span></span></pre></div>
+<p>Your unwatched comedies:</p>
+<div class="highlight highlight-source-shell"><pre>curl <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$SEEDY</span>/Items?Recursive=true&amp;IncludeItemTypes=Movie&amp;Genres=Comedy&amp;Filters=IsUnplayed<span class="pl-pds">"</span></span> -H <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$AUTH</span><span class="pl-pds">"</span></span></pre></div>
+<p>Other useful lists:</p>
+<table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Gives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /Items/{id}</code></td>
+<td>One item, with its details and your <code>UserData</code> (watched, position, favorite)</td>
+</tr>
+<tr>
+<td><code>GET /Items/Latest?ParentId={libraryId}&amp;Limit=16</code></td>
+<td>What arrived last in a library (a list, not <code>{ Items }</code>)</td>
+</tr>
+<tr>
+<td><code>GET /Shows/{seriesId}/Seasons</code></td>
+<td>A show's seasons</td>
+</tr>
+<tr>
+<td><code>GET /Shows/{seriesId}/Episodes?SeasonId={seasonId}</code></td>
+<td>A season's episodes</td>
+</tr>
+<tr>
+<td><code>GET /Shows/NextUp?Limit=10</code></td>
+<td>The next episode of each show you're watching</td>
+</tr>
+<tr>
+<td><code>GET /Shows/Upcoming?Limit=20</code></td>
+<td>Episodes airing soon, in shows you have</td>
+</tr>
+<tr>
+<td><code>GET /UserItems/Resume?Limit=10</code></td>
+<td>What you're in the middle of</td>
+</tr>
+<tr>
+<td><code>GET /Items/{id}/Similar?Limit=12</code></td>
+<td>Titles like this one</td>
+</tr>
+<tr>
+<td><code>GET /Search/Hints?searchTerm=dune</code></td>
+<td>Quick search across everything, for a search box</td>
+</tr>
+</tbody>
+</table>
+<p>Seedy has its own Continue watching and Next up, which follow your <strong>Settings › Home screen</strong>: see
+<a href="seedy-api.html#home">Seedy routes</a>.</p>
+<div class="markdown-heading"><h2 class="heading-element" id="images">Images<a class="anchor" href="#images" aria-hidden="true">#</a></h2><a id="user-content-images" class="anchor" aria-label="Permalink: Images" href="#images"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Images don't need a key. Ask for the size you show, and add the item's image tag so caches keep it until it changes:</p>
+<pre lang="text"><code>/Items/{id}/Images/Primary?fillWidth=300&amp;quality=90&amp;tag={ImageTags.Primary}
+</code></pre>
+<p>Image types: <code>Primary</code> (poster or cover), <code>Backdrop</code>, <code>Thumb</code> (landscape), <code>Logo</code>. An episode without a picture of its
+own can use its show's: <code>SeriesId</code> with <code>SeriesPrimaryImageTag</code>.</p>
+<div class="markdown-heading"><h2 class="heading-element" id="watched-and-favorites">Watched and favorites<a class="anchor" href="#watched-and-favorites" aria-hidden="true">#</a></h2><a id="user-content-watched-and-favorites" class="anchor" aria-label="Permalink: Watched and favorites" href="#watched-and-favorites"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<div class="highlight highlight-source-shell"><pre><span class="pl-c"><span class="pl-c">#</span> Mark watched, then unwatched</span>
+curl -X POST   <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$SEEDY</span>/UserPlayedItems/ff73fd53520d9b703eadbe03a7a86649<span class="pl-pds">"</span></span> -H <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$AUTH</span><span class="pl-pds">"</span></span>
+curl -X DELETE <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$SEEDY</span>/UserPlayedItems/ff73fd53520d9b703eadbe03a7a86649<span class="pl-pds">"</span></span> -H <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$AUTH</span><span class="pl-pds">"</span></span>
+
+<span class="pl-c"><span class="pl-c">#</span> Favorite, then not</span>
+curl -X POST   <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$SEEDY</span>/UserFavoriteItems/ff73fd53520d9b703eadbe03a7a86649<span class="pl-pds">"</span></span> -H <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$AUTH</span><span class="pl-pds">"</span></span>
+curl -X DELETE <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$SEEDY</span>/UserFavoriteItems/ff73fd53520d9b703eadbe03a7a86649<span class="pl-pds">"</span></span> -H <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$AUTH</span><span class="pl-pds">"</span></span></pre></div>
+<p>Each answers with the item's new <code>UserData</code>. Marking a show or a season marks all its episodes.</p>
+<div class="markdown-heading"><h2 class="heading-element" id="playing-and-downloading">Playing and downloading<a class="anchor" href="#playing-and-downloading" aria-hidden="true">#</a></h2><a id="user-content-playing-and-downloading" class="anchor" aria-label="Permalink: Playing and downloading" href="#playing-and-downloading"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p><strong>The file as it is</strong>, for a player that can read it (most can read MP4 and MKV with common codecs):</p>
+<pre lang="text"><code>/Videos/{id}/stream?static=true&amp;ApiKey=YOUR_KEY
+/Audio/{id}/stream?static=true&amp;ApiKey=YOUR_KEY
+</code></pre>
+<p>Both take HTTP ranges, so players can seek.</p>
+<p><strong>A download</strong> keeps the file's name and needs your profile's download permission:</p>
+<div class="highlight highlight-source-shell"><pre>curl -OJ <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$SEEDY</span>/Items/ff73fd53520d9b703eadbe03a7a86649/Download<span class="pl-pds">"</span></span> -H <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$AUTH</span><span class="pl-pds">"</span></span></pre></div>
+<p><strong>Converted</strong>, for a device that can't play the file: send what the device plays to
+<code>POST /Items/{id}/PlaybackInfo</code> (a <code>DeviceProfile</code>, see the API browser), then play the <code>TranscodingUrl</code> it answers.</p>
+<p><strong>Tell the server what you play</strong>, so your place is saved, the end marks it watched and the play lands in your
+history and in <strong>Admin › Playing now</strong>:</p>
+<div class="highlight highlight-source-shell"><pre>curl -X POST <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$SEEDY</span>/Sessions/Playing<span class="pl-pds">"</span></span> -H <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$AUTH</span><span class="pl-pds">"</span></span> -H <span class="pl-s"><span class="pl-pds">'</span>Content-Type: application/json<span class="pl-pds">'</span></span> \
+  -d <span class="pl-s"><span class="pl-pds">'</span>{"ItemId": "ff73fd53520d9b703eadbe03a7a86649", "PositionTicks": 0}<span class="pl-pds">'</span></span>
+
+<span class="pl-c"><span class="pl-c">#</span> Every 10 seconds or so while it plays, and when pausing</span>
+curl -X POST <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$SEEDY</span>/Sessions/Playing/Progress<span class="pl-pds">"</span></span> -H <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$AUTH</span><span class="pl-pds">"</span></span> -H <span class="pl-s"><span class="pl-pds">'</span>Content-Type: application/json<span class="pl-pds">'</span></span> \
+  -d <span class="pl-s"><span class="pl-pds">'</span>{"ItemId": "ff73fd53520d9b703eadbe03a7a86649", "PositionTicks": 6000000000, "IsPaused": false}<span class="pl-pds">'</span></span>
+
+curl -X POST <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$SEEDY</span>/Sessions/Playing/Stopped<span class="pl-pds">"</span></span> -H <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$AUTH</span><span class="pl-pds">"</span></span> -H <span class="pl-s"><span class="pl-pds">'</span>Content-Type: application/json<span class="pl-pds">'</span></span> \
+  -d <span class="pl-s"><span class="pl-pds">'</span>{"ItemId": "ff73fd53520d9b703eadbe03a7a86649", "PositionTicks": 6300000000}<span class="pl-pds">'</span></span></pre></div>
+<p><strong>What's playing on your devices</strong>: <code>GET /Sessions</code> lists your own sessions (a key never sees other people's), with
+<code>NowPlayingItem</code> and <code>PlayState</code>.</p>
+<div class="markdown-heading"><h2 class="heading-element" id="what-a-key-is-refused">What a key is refused<a class="anchor" href="#what-a-key-is-refused" aria-hidden="true">#</a></h2><a id="user-content-what-a-key-is-refused" class="anchor" aria-label="Permalink: What a key is refused" href="#what-a-key-is-refused"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Everything Jellyfin's dashboard does, whatever your profile: <code>/Users/New</code>, <code>/Users/{id}/Policy</code>, <code>/Library/…</code>
+management and scans, <code>/Plugins</code>, <code>/ScheduledTasks</code>, <code>/System/Logs</code>, <code>/Devices</code>, <code>/Auth/Keys</code>, changing
+<code>/System/Configuration</code>… Also acting for another profile (<code>?userId=</code>), changing your password or profile
+(<code>POST /Users</code>), approving Quick Connect codes and the websocket. See <a href="api-keys.html#what-a-key-can-reach">what a key can reach</a>.</p>
+
+<footer>Something wrong or missing? <a href="https://github.com/Arkmind/seedy/blob/master/docs/jellyfin-api.md">This page on GitHub</a>.</footer>
+</main>
+</div>
+</body>
+</html>

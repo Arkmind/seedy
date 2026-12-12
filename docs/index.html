@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build on Seedy • Seedy docs</title>
+<link rel="icon" href="../thumb.png">
+<style>
+:root { color-scheme: dark; --bg: #0e0e0e; --panel: #141414; --surface: #1f1f1f; --line: #262626; --text: #e0e0e0;
+  --text-2: #a1a1a1; --text-3: #8c8c8c; --accent: #ff9fff; --ok: #9fe0b0; --warn: #ffc98a; }
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body { margin: 0; color: var(--text); font: 16px/1.65 "Noto Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
+a { color: var(--accent); text-underline-offset: 3px; }
+.layout { display: flex; gap: 56px; max-width: 1180px; margin: 0 auto; padding: 40px 32px 96px; }
+nav { flex: none; width: 220px; position: sticky; top: 40px; align-self: flex-start; display: flex; flex-direction: column; gap: 4px; }
+.brand { display: flex; align-items: center; gap: 10px; margin-bottom: 24px; color: #fff; font-weight: 800; font-size: 20px; text-decoration: none; }
+.brand b { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 9px; background: #f0f0f0; color: #0e0e0e; font-size: 17px; }
+.brand span { color: var(--text-3); font-weight: 600; font-size: 15px; }
+nav a.page { padding: 9px 14px; border-radius: 12px; color: var(--text); font-weight: 700; font-size: 15px; text-decoration: none; }
+nav a.page:hover { background: var(--surface); }
+nav a.page[aria-current] { background: #f0f0f0; color: #0e0e0e; }
+nav .out { margin-top: 20px; padding: 0 14px; font-size: 14px; color: var(--text-3); }
+nav .out a { color: var(--text-2); }
+main { flex: 1; min-width: 0; max-width: 820px; }
+h1 { margin: 0 0 16px; font-size: 44px; line-height: 1.1; font-weight: 900; color: #fff; letter-spacing: -0.01em; }
+h2 { margin: 48px 0 12px; font-size: 26px; line-height: 1.25; font-weight: 800; color: #fff; }
+h3 { margin: 32px 0 8px; font-size: 19px; font-weight: 800; color: #fff; }
+h1 a.anchor, h2 a.anchor, h3 a.anchor { display: none; }
+p, ul, ol { margin: 0 0 16px; }
+li { margin: 4px 0; }
+li > p { margin: 0; }
+strong { color: #fff; }
+code { padding: 2px 6px; border-radius: 6px; background: var(--surface); font: 0.88em/1.5 "Noto Sans Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; color: #fff; }
+pre { margin: 0 0 20px; padding: 16px 20px; overflow-x: auto; border-radius: 14px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
+pre, pre code { font: 14px/1.6 "Noto Sans Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; }
+pre code { padding: 0; background: none; }
+.highlight { margin: 0 0 20px; }
+.highlight pre { margin: 0; }
+.pl-c { color: var(--text-3); font-style: italic; }
+.pl-s, .pl-s1 .pl-s, .pl-pds, .pl-sr { color: var(--ok); }
+.pl-k, .pl-kos { color: var(--accent); }
+.pl-c1, .pl-cce, .pl-v, .pl-smi { color: #9ecbff; }
+.pl-en, .pl-ent, .pl-e { color: var(--warn); }
+table { width: 100%; margin: 0 0 24px; border-collapse: collapse; font-size: 15px; background: var(--panel); border-radius: 14px; overflow: hidden; }
+th { text-align: left; padding: 12px 16px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3); }
+td { padding: 11px 16px; border-top: 1px solid var(--line); vertical-align: top; }
+td code { white-space: nowrap; }
+blockquote { margin: 0 0 16px; padding: 4px 18px; border-left: 3px solid var(--accent); color: var(--text-2); }
+.markdown-alert { margin: 0 0 20px; padding: 14px 18px; border-radius: 14px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
+.markdown-alert-title { display: flex; align-items: center; gap: 8px; font-weight: 800; color: #fff; }
+.markdown-alert svg { fill: currentColor; }
+footer { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 14px; color: var(--text-3); }
+footer a { color: var(--text-2); }
+@media (max-width: 860px) {
+  .layout { flex-direction: column; gap: 24px; padding: 24px 18px 64px; }
+  nav { position: static; width: auto; flex-direction: row; flex-wrap: wrap; }
+  .brand { width: 100%; margin-bottom: 8px; }
+  nav .out { display: none; }
+  h1 { font-size: 34px; }
+  td code { white-space: normal; }
+}
+</style>
+</head>
+<body>
+<div class="layout">
+<nav aria-label="Docs">
+<a class="brand" href="index.html"><b>S</b>Seedy <span>docs</span></a>
+<a class="page" href="index.html" aria-current=page>Overview</a>
+<a class="page" href="api-keys.html">API keys</a>
+<a class="page" href="jellyfin-api.html">Jellyfin routes</a>
+<a class="page" href="seedy-api.html">Seedy routes</a>
+<a class="page" href="examples.html">Examples</a>
+<p class="out"><a href="https://github.com/Arkmind/seedy">Seedy on GitHub</a></p>
+</nav>
+<main>
+<div class="markdown-heading"><h1 class="heading-element" id="build-on-seedy">Build on Seedy<a class="anchor" href="#build-on-seedy" aria-hidden="true">#</a></h1><a id="user-content-build-on-seedy" class="anchor" aria-label="Permalink: Build on Seedy" href="#build-on-seedy"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Everything the Seedy apps do goes through an HTTP API on your own server: Jellyfin's routes, plus Seedy's under
+<code>/Seedy</code>. With a personal API key, your scripts and apps can use that API as you: your libraries, your watched state,
+your watchlist and your requests.</p>
+<p>Some things you can build with it:</p>
+<ul>
+<li>a Home Assistant card with what you're in the middle of, or the episodes that came out this week;</li>
+<li>a script that adds a film to your watchlist, or requests it through Seerr, from a chat bot or a shortcut;</li>
+<li>a dashboard of what you watched this year;</li>
+<li>your own player or client, for a device Seedy doesn't cover.</li>
+</ul>
+<div class="markdown-heading"><h2 class="heading-element" id="start-in-two-minutes">Start in two minutes<a class="anchor" href="#start-in-two-minutes" aria-hidden="true">#</a></h2><a id="user-content-start-in-two-minutes" class="anchor" aria-label="Permalink: Start in two minutes" href="#start-in-two-minutes"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<ol>
+<li>
+<p>In Seedy, open <strong>Settings › API keys</strong> and choose <strong>New key</strong>. Name it after what will use it, pick how long it
+lasts, and copy the key: it's shown in full only once.</p>
+</li>
+<li>
+<p>Ask the server who you are:</p>
+<div class="highlight highlight-source-shell"><pre>curl https://jellyfin.example.com/Users/Me \
+  -H <span class="pl-s"><span class="pl-pds">'</span>Authorization: MediaBrowser Token="YOUR_KEY"<span class="pl-pds">'</span></span></pre></div>
+<div class="highlight highlight-source-json"><pre>{ <span class="pl-ent">"Name"</span>: <span class="pl-s"><span class="pl-pds">"</span>Robin<span class="pl-pds">"</span></span>, <span class="pl-ent">"Id"</span>: <span class="pl-s"><span class="pl-pds">"</span>43e72b1be0344c499d55732e6a52fc65<span class="pl-pds">"</span></span>, <span class="pl-ent">"HasPassword"</span>: <span class="pl-c1">true</span>, <span class="pl-ent">"…"</span>: <span class="pl-s"><span class="pl-pds">"</span>…<span class="pl-pds">"</span></span> }</pre></div>
+</li>
+<li>
+<p>Ask Seedy what's on your home screen:</p>
+<div class="highlight highlight-source-shell"><pre>curl https://jellyfin.example.com/Seedy/Home/Continue<span class="pl-k">?</span>limit=5 \
+  -H <span class="pl-s"><span class="pl-pds">'</span>Authorization: MediaBrowser Token="YOUR_KEY"<span class="pl-pds">'</span></span></pre></div>
+</li>
+</ol>
+<div class="markdown-heading"><h2 class="heading-element" id="the-pages">The pages<a class="anchor" href="#the-pages" aria-hidden="true">#</a></h2><a id="user-content-the-pages" class="anchor" aria-label="Permalink: The pages" href="#the-pages"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<table>
+<thead>
+<tr>
+<th>Page</th>
+<th>What's in it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="api-keys.html">API keys</a></td>
+<td>Making a key, sending it, what it can and can't reach, expiry, errors</td>
+</tr>
+<tr>
+<td><a href="jellyfin-api.html">Jellyfin routes</a></td>
+<td>Libraries, browsing, search, images, watched state, playing and downloading</td>
+</tr>
+<tr>
+<td><a href="seedy-api.html">Seedy routes</a></td>
+<td>Home rows, history, watchlist, requests, books, Wrapped</td>
+</tr>
+<tr>
+<td><a href="examples.html">Examples</a></td>
+<td>curl, Python, JavaScript and Home Assistant</td>
+</tr>
+</tbody>
+</table>
+<div class="markdown-heading"><h2 class="heading-element" id="good-to-know">Good to know<a class="anchor" href="#good-to-know" aria-hidden="true">#</a></h2><a id="user-content-good-to-know" class="anchor" aria-label="Permalink: Good to know" href="#good-to-know"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<ul>
+<li>
+<strong>Server address.</strong> Use the address you open Seedy at. If your server has a base URL (<code>https://example.com/jellyfin</code>),
+every route goes after it: <code>https://example.com/jellyfin/Users/Me</code>.</li>
+<li>
+<strong>Every route, live.</strong> Your server lists all of its routes, Seedy's included, at <code>/api-docs/swagger/index.html</code>
+(Jellyfin's API browser). Routes it marks as needing an administrator are refused to API keys.</li>
+<li>
+<strong>Is it Seedy?</strong> <code>GET /Seedy/Client</code> needs no key and answers <code>{"name": "Seedy", "version": "0.6.4", "api": 1, …}</code>.
+A 404 means the server runs plain Jellyfin. <code>api</code> is the version of Seedy's API that its own apps check.</li>
+<li>
+<strong>JSON.</strong> Jellyfin's routes answer in PascalCase (<code>Name</code>, <code>Id</code>); Seedy's in camelCase (<code>items</code>, <code>startedAt</code>). The
+Jellyfin items inside Seedy's answers keep their PascalCase.</li>
+<li>
+<strong>Ids</strong> are 32 hexadecimal characters; Jellyfin also takes them with dashes. Dates are ISO 8601, in UTC.</li>
+<li>
+<strong>Times</strong> in Jellyfin are in ticks: 10,000,000 ticks per second. <code>RunTimeTicks: 72000000000</code> is two hours.</li>
+<li>
+<strong>Languages.</strong> Titles and descriptions come in the library's language. Send <code>X-Seedy-Language: en</code> (or <code>fr</code>) to get
+them in that language where Seedy knows a translation, as its apps do; Seerr's titles follow it too.</li>
+</ul>
+
+<footer>Something wrong or missing? <a href="https://github.com/Arkmind/seedy/blob/master/docs/README.md">This page on GitHub</a>.</footer>
+</main>
+</div>
+</body>
+</html>

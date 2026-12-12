@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seedy routes • Seedy docs</title>
+<link rel="icon" href="../thumb.png">
+<style>
+:root { color-scheme: dark; --bg: #0e0e0e; --panel: #141414; --surface: #1f1f1f; --line: #262626; --text: #e0e0e0;
+  --text-2: #a1a1a1; --text-3: #8c8c8c; --accent: #ff9fff; --ok: #9fe0b0; --warn: #ffc98a; }
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body { margin: 0; color: var(--text); font: 16px/1.65 "Noto Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
+a { color: var(--accent); text-underline-offset: 3px; }
+.layout { display: flex; gap: 56px; max-width: 1180px; margin: 0 auto; padding: 40px 32px 96px; }
+nav { flex: none; width: 220px; position: sticky; top: 40px; align-self: flex-start; display: flex; flex-direction: column; gap: 4px; }
+.brand { display: flex; align-items: center; gap: 10px; margin-bottom: 24px; color: #fff; font-weight: 800; font-size: 20px; text-decoration: none; }
+.brand b { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 9px; background: #f0f0f0; color: #0e0e0e; font-size: 17px; }
+.brand span { color: var(--text-3); font-weight: 600; font-size: 15px; }
+nav a.page { padding: 9px 14px; border-radius: 12px; color: var(--text); font-weight: 700; font-size: 15px; text-decoration: none; }
+nav a.page:hover { background: var(--surface); }
+nav a.page[aria-current] { background: #f0f0f0; color: #0e0e0e; }
+nav .out { margin-top: 20px; padding: 0 14px; font-size: 14px; color: var(--text-3); }
+nav .out a { color: var(--text-2); }
+main { flex: 1; min-width: 0; max-width: 820px; }
+h1 { margin: 0 0 16px; font-size: 44px; line-height: 1.1; font-weight: 900; color: #fff; letter-spacing: -0.01em; }
+h2 { margin: 48px 0 12px; font-size: 26px; line-height: 1.25; font-weight: 800; color: #fff; }
+h3 { margin: 32px 0 8px; font-size: 19px; font-weight: 800; color: #fff; }
+h1 a.anchor, h2 a.anchor, h3 a.anchor { display: none; }
+p, ul, ol { margin: 0 0 16px; }
+li { margin: 4px 0; }
+li > p { margin: 0; }
+strong { color: #fff; }
+code { padding: 2px 6px; border-radius: 6px; background: var(--surface); font: 0.88em/1.5 "Noto Sans Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; color: #fff; }
+pre { margin: 0 0 20px; padding: 16px 20px; overflow-x: auto; border-radius: 14px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
+pre, pre code { font: 14px/1.6 "Noto Sans Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; }
+pre code { padding: 0; background: none; }
+.highlight { margin: 0 0 20px; }
+.highlight pre { margin: 0; }
+.pl-c { color: var(--text-3); font-style: italic; }
+.pl-s, .pl-s1 .pl-s, .pl-pds, .pl-sr { color: var(--ok); }
+.pl-k, .pl-kos { color: var(--accent); }
+.pl-c1, .pl-cce, .pl-v, .pl-smi { color: #9ecbff; }
+.pl-en, .pl-ent, .pl-e { color: var(--warn); }
+table { width: 100%; margin: 0 0 24px; border-collapse: collapse; font-size: 15px; background: var(--panel); border-radius: 14px; overflow: hidden; }
+th { text-align: left; padding: 12px 16px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3); }
+td { padding: 11px 16px; border-top: 1px solid var(--line); vertical-align: top; }
+td code { white-space: nowrap; }
+blockquote { margin: 0 0 16px; padding: 4px 18px; border-left: 3px solid var(--accent); color: var(--text-2); }
+.markdown-alert { margin: 0 0 20px; padding: 14px 18px; border-radius: 14px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
+.markdown-alert-title { display: flex; align-items: center; gap: 8px; font-weight: 800; color: #fff; }
+.markdown-alert svg { fill: currentColor; }
+footer { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 14px; color: var(--text-3); }
+footer a { color: var(--text-2); }
+@media (max-width: 860px) {
+  .layout { flex-direction: column; gap: 24px; padding: 24px 18px 64px; }
+  nav { position: static; width: auto; flex-direction: row; flex-wrap: wrap; }
+  .brand { width: 100%; margin-bottom: 8px; }
+  nav .out { display: none; }
+  h1 { font-size: 34px; }
+  td code { white-space: normal; }
+}
+</style>
+</head>
+<body>
+<div class="layout">
+<nav aria-label="Docs">
+<a class="brand" href="index.html"><b>S</b>Seedy <span>docs</span></a>
+<a class="page" href="index.html">Overview</a>
+<a class="page" href="api-keys.html">API keys</a>
+<a class="page" href="jellyfin-api.html">Jellyfin routes</a>
+<a class="page" href="seedy-api.html" aria-current=page>Seedy routes</a>
+<a class="page" href="examples.html">Examples</a>
+<p class="out"><a href="https://github.com/Arkmind/seedy">Seedy on GitHub</a></p>
+</nav>
+<main>
+<div class="markdown-heading"><h1 class="heading-element" id="seedy-routes">Seedy routes<a class="anchor" href="#seedy-routes" aria-hidden="true">#</a></h1><a id="user-content-seedy-routes" class="anchor" aria-label="Permalink: Seedy routes" href="#seedy-routes"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Seedy's own routes live under <code>/Seedy</code> and answer in camelCase JSON; the Jellyfin items inside them keep Jellyfin's
+PascalCase (<code>Name</code>, <code>Id</code>, <code>UserData</code>…), as in <a href="jellyfin-api.html">Jellyfin routes</a>. They all act as the person the
+<a href="api-keys.html">API key</a> belongs to. The examples use:</p>
+<div class="highlight highlight-source-shell"><pre>SEEDY=https://jellyfin.example.com
+AUTH=<span class="pl-s"><span class="pl-pds">'</span>Authorization: MediaBrowser Token="YOUR_KEY"<span class="pl-pds">'</span></span></pre></div>
+<div class="markdown-heading"><h2 class="heading-element" id="the-server">The server<a class="anchor" href="#the-server" aria-hidden="true">#</a></h2><a id="user-content-the-server" class="anchor" aria-label="Permalink: The server" href="#the-server"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p><code>GET /Seedy/Client</code> needs no key. It says whether a server runs Seedy (plain Jellyfin answers 404), and gives its
+name and accent colour:</p>
+<div class="highlight highlight-source-json"><pre>{ <span class="pl-ent">"name"</span>: <span class="pl-s"><span class="pl-pds">"</span>Seedy<span class="pl-pds">"</span></span>, <span class="pl-ent">"accent"</span>: <span class="pl-s"><span class="pl-pds">"</span>#ff9fff<span class="pl-pds">"</span></span>, <span class="pl-ent">"hasLogo"</span>: <span class="pl-c1">false</span>, <span class="pl-ent">"version"</span>: <span class="pl-s"><span class="pl-pds">"</span>0.6.4<span class="pl-pds">"</span></span>, <span class="pl-ent">"api"</span>: <span class="pl-c1">1</span> }</pre></div>
+<p><code>GET /Seedy/Client/Logo</code> is the uploaded logo, when <code>hasLogo</code> is true.</p>
+<div class="markdown-heading"><h2 class="heading-element" id="you">You<a class="anchor" href="#you" aria-hidden="true">#</a></h2><a id="user-content-you" class="anchor" aria-label="Permalink: You" href="#you"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p><code>GET /Seedy/Me</code> is everything the apps need to know about you: your Seedy preferences (<code>prefs</code>), the home rows you
+turned on, whether requests are connected and what you may ask for, and which features the server has on.</p>
+<div class="highlight highlight-source-json"><pre>{
+  <span class="pl-ent">"isAdmin"</span>: <span class="pl-c1">false</span>,
+  <span class="pl-ent">"prefs"</span>: { <span class="pl-ent">"playback"</span>: { <span class="pl-ent">"skipIntro"</span>: <span class="pl-s"><span class="pl-pds">"</span>button<span class="pl-pds">"</span></span>, <span class="pl-ent">"autoPlayNext"</span>: <span class="pl-c1">true</span>, <span class="pl-ent">"maxQuality"</span>: <span class="pl-s"><span class="pl-pds">"</span>auto<span class="pl-pds">"</span></span>, <span class="pl-ent">"…"</span>: <span class="pl-s"><span class="pl-pds">"</span>…<span class="pl-pds">"</span></span> }, <span class="pl-ent">"…"</span>: <span class="pl-s"><span class="pl-pds">"</span>…<span class="pl-pds">"</span></span> },
+  <span class="pl-ent">"requests"</span>: { <span class="pl-ent">"connected"</span>: <span class="pl-c1">true</span>, <span class="pl-ent">"canRequest"</span>: <span class="pl-c1">true</span>, <span class="pl-ent">"allow4k"</span>: <span class="pl-c1">true</span>, <span class="pl-ent">"…"</span>: <span class="pl-s"><span class="pl-pds">"</span>…<span class="pl-pds">"</span></span> },
+  <span class="pl-ent">"media"</span>: { <span class="pl-ent">"music"</span>: <span class="pl-c1">true</span>, <span class="pl-ent">"books"</span>: <span class="pl-c1">true</span>, <span class="pl-ent">"…"</span>: <span class="pl-s"><span class="pl-pds">"</span>…<span class="pl-pds">"</span></span> },
+  <span class="pl-ent">"historyEnabled"</span>: <span class="pl-c1">true</span>,
+  <span class="pl-ent">"watchlist"</span>: <span class="pl-c1">true</span>
+}</pre></div>
+<p><code>isAdmin</code> is always false with an API key, even for an administrator's.</p>
+<table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /Seedy/Me/Prefs</code></td>
+<td>Saves preferences: send only the fields to change, shaped as in <code>prefs</code>
+</td>
+</tr>
+<tr>
+<td><code>DELETE /Seedy/Me/RowOrder</code></td>
+<td>Forgets the row order Seedy learned from your plays</td>
+</tr>
+</tbody>
+</table>
+<div class="markdown-heading"><h2 class="heading-element" id="home">Home<a class="anchor" href="#home" aria-hidden="true">#</a></h2><a id="user-content-home" class="anchor" aria-label="Permalink: Home" href="#home"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p><code>GET /Seedy/Home</code> lists your home rows, in order. Each row says what it shows, and the apps fill it:</p>
+<div class="highlight highlight-source-json"><pre>{ <span class="pl-ent">"rows"</span>: [
+  { <span class="pl-ent">"id"</span>: <span class="pl-s"><span class="pl-pds">"</span>continue<span class="pl-pds">"</span></span>, <span class="pl-ent">"kind"</span>: <span class="pl-s"><span class="pl-pds">"</span>continue<span class="pl-pds">"</span></span> },
+  { <span class="pl-ent">"id"</span>: <span class="pl-s"><span class="pl-pds">"</span>because:6a15177389354131876a46b50499fc27<span class="pl-pds">"</span></span>, <span class="pl-ent">"kind"</span>: <span class="pl-s"><span class="pl-pds">"</span>because<span class="pl-pds">"</span></span>, <span class="pl-ent">"seedId"</span>: <span class="pl-s"><span class="pl-pds">"</span>6a15177389354131876a46b50499fc27<span class="pl-pds">"</span></span>, <span class="pl-ent">"seedName"</span>: <span class="pl-s"><span class="pl-pds">"</span>Caminandes: Llamigos<span class="pl-pds">"</span></span> },
+  { <span class="pl-ent">"id"</span>: <span class="pl-s"><span class="pl-pds">"</span>genre:Comedy<span class="pl-pds">"</span></span>, <span class="pl-ent">"kind"</span>: <span class="pl-s"><span class="pl-pds">"</span>genres<span class="pl-pds">"</span></span>, <span class="pl-ent">"title"</span>: <span class="pl-s"><span class="pl-pds">"</span>Comedies<span class="pl-pds">"</span></span>, <span class="pl-ent">"genre"</span>: <span class="pl-s"><span class="pl-pds">"</span>Comedy<span class="pl-pds">"</span></span> },
+  { <span class="pl-ent">"id"</span>: <span class="pl-s"><span class="pl-pds">"</span>latest:f137a2dd21bbc1b99aa5c0f6bf02a805<span class="pl-pds">"</span></span>, <span class="pl-ent">"kind"</span>: <span class="pl-s"><span class="pl-pds">"</span>latest<span class="pl-pds">"</span></span>, <span class="pl-ent">"libraryId"</span>: <span class="pl-s"><span class="pl-pds">"</span>f137a2dd21bbc1b99aa5c0f6bf02a805<span class="pl-pds">"</span></span>, <span class="pl-ent">"libraryName"</span>: <span class="pl-s"><span class="pl-pds">"</span>Movies<span class="pl-pds">"</span></span>, <span class="pl-ent">"collectionType"</span>: <span class="pl-s"><span class="pl-pds">"</span>movies<span class="pl-pds">"</span></span> }
+] }</pre></div>
+<table>
+<thead>
+<tr>
+<th><code>kind</code></th>
+<th>Filled from</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>featured</code></td>
+<td><code>GET /Seedy/Home/Featured</code></td>
+</tr>
+<tr>
+<td><code>continue</code></td>
+<td>
+<code>GET /Seedy/Home/Continue</code> (or <code>/Seedy/Home/Watching</code> when you show Next up in it)</td>
+</tr>
+<tr>
+<td><code>nextup</code></td>
+<td><code>GET /Seedy/Home/NextUp</code></td>
+</tr>
+<tr>
+<td><code>top10</code></td>
+<td><code>GET /Seedy/Home/Top10</code></td>
+</tr>
+<tr>
+<td><code>because</code></td>
+<td><code>GET /Items/{seedId}/Similar</code></td>
+</tr>
+<tr>
+<td><code>genres</code></td>
+<td><code>GET /Items?Genres={genre}&amp;IncludeItemTypes=Movie,Series&amp;Recursive=true</code></td>
+</tr>
+<tr>
+<td><code>latest</code></td>
+<td><code>GET /Items/Latest?ParentId={libraryId}</code></td>
+</tr>
+<tr>
+<td><code>collections</code></td>
+<td><code>GET /Items?ParentId={collectionId}</code></td>
+</tr>
+<tr>
+<td><code>mymedia</code></td>
+<td><code>GET /UserViews</code></td>
+</tr>
+<tr>
+<td><code>discover</code></td>
+<td><code>GET /Seedy/Requests/Discover</code></td>
+</tr>
+<tr>
+<td><code>upcomingMovies</code></td>
+<td><code>GET /Seedy/Requests/Upcoming</code></td>
+</tr>
+<tr>
+<td><code>upcomingShows</code></td>
+<td><code>GET /Shows/Upcoming</code></td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Gives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /Seedy/Home/Continue?limit=16</code></td>
+<td>What you're in the middle of, most recent first, as <code>{ Items }</code> like Jellyfin's <code>/UserItems/Resume</code>
+</td>
+</tr>
+<tr>
+<td><code>GET /Seedy/Home/NextUp?limit=16</code></td>
+<td>Next up as you set it in <strong>Settings › Home screen</strong>, rewatches included</td>
+</tr>
+<tr>
+<td><code>GET /Seedy/Home/Watching?limit=16</code></td>
+<td>Continue watching and Next up in one list, the title watched last first</td>
+</tr>
+<tr>
+<td><code>DELETE /Seedy/Home/Continue/{itemId}</code></td>
+<td>Takes a title out of Continue watching without marking it watched</td>
+</tr>
+<tr>
+<td><code>GET /Seedy/Home/Featured</code></td>
+<td>The hero slides: the admin's picks and picks for you</td>
+</tr>
+<tr>
+<td><code>GET /Seedy/Home/Top10</code></td>
+<td>The server's Top 10 this period: <code>{ items: [{ item, profiles, plays }] }</code>
+</td>
+</tr>
+<tr>
+<td><code>GET /Seedy/Items/{itemId}/Picks?limit=3</code></td>
+<td>What to watch after a film: the next one of its collection first, then similar titles</td>
+</tr>
+<tr>
+<td><code>GET /Seedy/Items/{itemId}/Trailer</code></td>
+<td>A title's trailer: a local file or a YouTube video</td>
+</tr>
+</tbody>
+</table>
+<p>The three lists take <code>fields</code> like Jellyfin's <code>Fields</code>, and Continue watching takes <code>parentId</code> to keep to one library.</p>
+<div class="markdown-heading"><h2 class="heading-element" id="history">History<a class="anchor" href="#history" aria-hidden="true">#</a></h2><a id="user-content-history" class="anchor" aria-label="Permalink: History" href="#history"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p><code>GET /Seedy/Plays</code> is your viewing history: each film or episode once, as its last play left it.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Values</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>type</code></td>
+<td>
+<code>all</code> (default), <code>movies</code> or <code>shows</code>
+</td>
+</tr>
+<tr>
+<td><code>state</code></td>
+<td>
+<code>finished</code> or <code>inprogress</code>; both when left out</td>
+</tr>
+<tr>
+<td><code>search</code></td>
+<td>Text in the title</td>
+</tr>
+<tr>
+<td>
+<code>from</code>, <code>to</code>
+</td>
+<td>Plays from, and before, these times (ISO 8601)</td>
+</tr>
+<tr>
+<td><code>devices</code></td>
+<td>Device names, separated by `</td>
+</tr>
+<tr>
+<td>
+<code>sort</code>, <code>order</code>
+</td>
+<td>
+<code>date</code> (default, newest first) or <code>title</code>; <code>asc</code> or <code>desc</code>
+</td>
+</tr>
+<tr>
+<td>
+<code>startIndex</code>, <code>limit</code>
+</td>
+<td>Paging, 30 at a time by default; <code>limit=0</code> gives only the <code>total</code>
+</td>
+</tr>
+<tr>
+<td><code>includeHidden</code></td>
+<td>
+<code>true</code> to include titles you hid</td>
+</tr>
+</tbody>
+</table>
+<div class="highlight highlight-source-json"><pre>{ <span class="pl-ent">"items"</span>: [ {
+    <span class="pl-ent">"id"</span>: <span class="pl-s"><span class="pl-pds">"</span>6c2723758f4f46f9aa32d73c86bb5029<span class="pl-pds">"</span></span>,
+    <span class="pl-ent">"itemId"</span>: <span class="pl-s"><span class="pl-pds">"</span>6a15177389354131876a46b50499fc27<span class="pl-pds">"</span></span>,
+    <span class="pl-ent">"titleId"</span>: <span class="pl-s"><span class="pl-pds">"</span>6a15177389354131876a46b50499fc27<span class="pl-pds">"</span></span>,
+    <span class="pl-ent">"titleName"</span>: <span class="pl-s"><span class="pl-pds">"</span>Caminandes: Llamigos<span class="pl-pds">"</span></span>,
+    <span class="pl-ent">"itemName"</span>: <span class="pl-s"><span class="pl-pds">"</span>Caminandes: Llamigos<span class="pl-pds">"</span></span>,
+    <span class="pl-ent">"itemType"</span>: <span class="pl-s"><span class="pl-pds">"</span>Movie<span class="pl-pds">"</span></span>,
+    <span class="pl-ent">"item"</span>: { <span class="pl-ent">"Name"</span>: <span class="pl-s"><span class="pl-pds">"</span>Caminandes: Llamigos<span class="pl-pds">"</span></span>, <span class="pl-ent">"Id"</span>: <span class="pl-s"><span class="pl-pds">"</span>6a15177389354131876a46b50499fc27<span class="pl-pds">"</span></span>, <span class="pl-ent">"…"</span>: <span class="pl-s"><span class="pl-pds">"</span>…<span class="pl-pds">"</span></span> },
+    <span class="pl-ent">"startedAt"</span>: <span class="pl-s"><span class="pl-pds">"</span>2026-10-20T00:48:10.761Z<span class="pl-pds">"</span></span>,
+    <span class="pl-ent">"stoppedAt"</span>: <span class="pl-s"><span class="pl-pds">"</span>2026-10-20T00:48:11.583Z<span class="pl-pds">"</span></span>,
+    <span class="pl-ent">"positionTicks"</span>: <span class="pl-c1">400210000</span>,
+    <span class="pl-ent">"runtimeTicks"</span>: <span class="pl-c1">400210000</span>,
+    <span class="pl-ent">"finished"</span>: <span class="pl-c1">true</span>,
+    <span class="pl-ent">"deviceName"</span>: <span class="pl-s"><span class="pl-pds">"</span>Living room TV<span class="pl-pds">"</span></span>,
+    <span class="pl-ent">"client"</span>: <span class="pl-s"><span class="pl-pds">"</span>Seedy for Android TV<span class="pl-pds">"</span></span>
+  } ], <span class="pl-ent">"total"</span>: <span class="pl-c1">87</span> }</pre></div>
+<p><code>titleId</code> is the show for an episode and the film itself otherwise.</p>
+<table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /Seedy/Plays/Filters?type=all</code></td>
+<td>The years with plays and the devices played on, for filters</td>
+</tr>
+<tr>
+<td><code>DELETE /Seedy/Plays/{id}</code></td>
+<td>Removes a film or episode from your history (all its plays)</td>
+</tr>
+<tr>
+<td><code>DELETE /Seedy/Plays</code></td>
+<td>Clears your history</td>
+</tr>
+<tr>
+<td><code>POST /Seedy/Plays/Titles/{titleId}/Hidden</code></td>
+<td>
+<code>{ "hidden": true }</code> hides a title from history, picks and the Top 10</td>
+</tr>
+</tbody>
+</table>
+<p>The history is there when the admin turned on Seedy's play log (<code>historyEnabled</code> in <code>/Seedy/Me</code>).</p>
+<div class="markdown-heading"><h2 class="heading-element" id="watchlist">Watchlist<a class="anchor" href="#watchlist" aria-hidden="true">#</a></h2><a id="user-content-watchlist" class="anchor" aria-label="Permalink: Watchlist" href="#watchlist"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /Seedy/Me/Watchlist</code></td>
+<td>The watchlist, newest first: <code>{ items: [{ key, addedAt, item or title }] }</code>
+</td>
+</tr>
+<tr>
+<td><code>GET /Seedy/Me/Watchlist/Keys</code></td>
+<td>Only the keys, to light bookmarks</td>
+</tr>
+<tr>
+<td><code>POST /Seedy/Me/Watchlist/Items/{itemId}</code></td>
+<td>Adds a film or show from your libraries (a season or episode adds its show)</td>
+</tr>
+<tr>
+<td><code>DELETE /Seedy/Me/Watchlist/Items/{itemId}</code></td>
+<td>Takes it off</td>
+</tr>
+<tr>
+<td><code>POST /Seedy/Me/Watchlist/Titles/{movie or tv}/{tmdbId}</code></td>
+<td>Adds a title that isn't on the server yet; body <code>{ "title", "year", "posterPath" }</code> is optional</td>
+</tr>
+<tr>
+<td><code>DELETE /Seedy/Me/Watchlist/Titles/{movie or tv}/{tmdbId}</code></td>
+<td>Takes it off, whether it arrived since or not</td>
+</tr>
+</tbody>
+</table>
+<p>An entry has <code>item</code> (a Jellyfin item) once it's on the server, and <code>title</code> (a Seerr title) until then. Seedy takes
+titles off by itself once you've watched them.</p>
+<div class="markdown-heading"><h2 class="heading-element" id="requests">Requests<a class="anchor" href="#requests" aria-hidden="true">#</a></h2><a id="user-content-requests" class="anchor" aria-label="Permalink: Requests" href="#requests"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>When the server has Seerr connected (<code>requests.connected</code> in <code>/Seedy/Me</code>), Seedy asks it as you: Seerr applies your
+permissions, quota and auto-approval.</p>
+<table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /Seedy/Requests/Discover?page=1</code></td>
+<td>Popular titles that aren't on the server</td>
+</tr>
+<tr>
+<td><code>GET /Seedy/Requests/Search?query=dune&amp;page=1</code></td>
+<td>Searches films and shows to request</td>
+</tr>
+<tr>
+<td><code>GET /Seedy/Requests/Titles/{kind}?page=1</code></td>
+<td>A row: <code>trending</code>, <code>popular-movies</code>, <code>popular-shows</code>, <code>upcoming-movies</code> or <code>upcoming-shows</code>
+</td>
+</tr>
+<tr>
+<td><code>GET /Seedy/Requests/Browse</code></td>
+<td>Browsing with filters: <code>view</code>, <code>type</code>, <code>sort</code>, <code>genres</code>, <code>from</code>, <code>to</code>… (see the API browser)</td>
+</tr>
+<tr>
+<td><code>GET /Seedy/Requests/Media/{movie or tv}/{tmdbId}</code></td>
+<td>A title's details and status, with each season's for a show</td>
+</tr>
+<tr>
+<td><code>GET /Seedy/Requests/Options/{movie or tv}</code></td>
+<td>What you may ask for: quota, approval, 4K</td>
+</tr>
+<tr>
+<td><code>POST /Seedy/Requests</code></td>
+<td>Requests a title (below)</td>
+</tr>
+<tr>
+<td><code>GET /Seedy/Requests/Mine</code></td>
+<td>Your requests and how many are open</td>
+</tr>
+<tr>
+<td><code>GET /Seedy/Requests/List?scope=mine&amp;filter=all&amp;sort=added</code></td>
+<td>A page of requests; <code>scope=all</code> if Seerr lets you see everyone's</td>
+</tr>
+<tr>
+<td><code>GET /Seedy/Requests/Summary</code></td>
+<td>The counts and actions of the Requests page</td>
+</tr>
+<tr>
+<td><code>GET /Seedy/Requests/Upcoming</code></td>
+<td>Requested films that aren't out yet</td>
+</tr>
+<tr>
+<td><code>DELETE /Seedy/Requests/{requestId}</code></td>
+<td>Withdraws your request while it waits</td>
+</tr>
+<tr>
+<td>
+<code>POST /Seedy/Requests/{requestId}/Approve</code>, <code>/Decline</code>, <code>/Retry</code>
+</td>
+<td>For people Seerr lets manage requests</td>
+</tr>
+</tbody>
+</table>
+<p>Request a film, or two seasons of a show:</p>
+<div class="highlight highlight-source-shell"><pre>curl -X POST <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$SEEDY</span>/Seedy/Requests<span class="pl-pds">"</span></span> -H <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$AUTH</span><span class="pl-pds">"</span></span> -H <span class="pl-s"><span class="pl-pds">'</span>Content-Type: application/json<span class="pl-pds">'</span></span> \
+  -d <span class="pl-s"><span class="pl-pds">'</span>{"mediaType": "movie", "tmdbId": 438631}<span class="pl-pds">'</span></span>
+
+curl -X POST <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$SEEDY</span>/Seedy/Requests<span class="pl-pds">"</span></span> -H <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$AUTH</span><span class="pl-pds">"</span></span> -H <span class="pl-s"><span class="pl-pds">'</span>Content-Type: application/json<span class="pl-pds">'</span></span> \
+  -d <span class="pl-s"><span class="pl-pds">'</span>{"mediaType": "tv", "tmdbId": 93405, "seasons": [1, 2]}<span class="pl-pds">'</span></span></pre></div>
+<p>Add <code>"is4k": true</code> for the 4K version, when <code>/Seedy/Requests/Options</code> says you may.</p>
+<div class="markdown-heading"><h3 class="heading-element" id="music-and-books">Music and books<a class="anchor" href="#music-and-books" aria-hidden="true">#</a></h3><a id="user-content-music-and-books" class="anchor" aria-label="Permalink: Music and books" href="#music-and-books"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>When the admin set up music or book requests (<code>media</code> in <code>/Seedy/Me</code>), they work the same way:</p>
+<table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /Seedy/MediaRequests/Music/Search?query=…</code></td>
+<td>Searches artists and albums</td>
+</tr>
+<tr>
+<td><code>GET /Seedy/MediaRequests/Books/Search?query=…</code></td>
+<td>Searches books, authors and series</td>
+</tr>
+<tr>
+<td><code>GET /Seedy/MediaRequests/Options/{music or book}</code></td>
+<td>Your allowance and the formats you can ask for</td>
+</tr>
+<tr>
+<td><code>POST /Seedy/MediaRequests</code></td>
+<td>Asks for an album, an artist or a book, as found by the searches</td>
+</tr>
+<tr>
+<td><code>GET /Seedy/MediaRequests?scope=mine&amp;kind=music</code></td>
+<td>Your requests</td>
+</tr>
+<tr>
+<td><code>DELETE /Seedy/MediaRequests/{id}</code></td>
+<td>Withdraws one of yours</td>
+</tr>
+</tbody>
+</table>
+<div class="markdown-heading"><h2 class="heading-element" id="books">Books<a class="anchor" href="#books" aria-hidden="true">#</a></h2><a id="user-content-books" class="anchor" aria-label="Permalink: Books" href="#books"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /Seedy/Books/{id}/Info</code></td>
+<td>A book's format, length, reading time and chapters</td>
+</tr>
+<tr>
+<td><code>GET /Seedy/Books/{id}/File</code></td>
+<td>The file (EPUB, PDF, CBZ…)</td>
+</tr>
+<tr>
+<td><code>GET /Seedy/Books/{id}/Pages/{index}</code></td>
+<td>One page of a comic, from 0</td>
+</tr>
+<tr>
+<td><code>GET /Seedy/Reading?limit=20</code></td>
+<td>The books you're reading, most recent first</td>
+</tr>
+<tr>
+<td><code>GET /Seedy/Reading/{id}</code></td>
+<td>Your place in a book</td>
+</tr>
+<tr>
+<td><code>POST /Seedy/Reading/{id}</code></td>
+<td>Saves your place; marks the book read when <code>finished</code> is true</td>
+</tr>
+<tr>
+<td><code>DELETE /Seedy/Reading/{id}</code></td>
+<td>Forgets your place and marks it unread</td>
+</tr>
+<tr>
+<td><code>GET /Seedy/Audiobooks?parentId=…</code></td>
+<td>Audiobooks made of several files, one entry each</td>
+</tr>
+</tbody>
+</table>
+<div class="markdown-heading"><h2 class="heading-element" id="wrapped">Wrapped<a class="anchor" href="#wrapped" aria-hidden="true">#</a></h2><a id="user-content-wrapped" class="anchor" aria-label="Permalink: Wrapped" href="#wrapped"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Gives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /Seedy/Me/Wrapped?tz=Europe/Paris</code></td>
+<td>The years you can open, and this year's in December</td>
+</tr>
+<tr>
+<td><code>GET /Seedy/Me/Wrapped/{year}?tz=Europe/Paris</code></td>
+<td>Your Wrapped for a year: its stories and numbers</td>
+</tr>
+</tbody>
+</table>
+<p><code>tz</code> is your time zone, which says when December starts for you.</p>
+<div class="markdown-heading"><h2 class="heading-element" id="not-for-keys">Not for keys<a class="anchor" href="#not-for-keys" aria-hidden="true">#</a></h2><a id="user-content-not-for-keys" class="anchor" aria-label="Permalink: Not for keys" href="#not-for-keys"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>These answer <code>403</code> to an API key:</p>
+<ul>
+<li>
+<code>/Seedy/Admin/…</code>: settings, statistics, the play log, backups and every other admin page;</li>
+<li>
+<code>/Seedy/Me/Devices</code> and <code>/Seedy/Me/ApiKeys</code>, which need a real sign-in.</li>
+</ul>
+<p>These are for Seedy's own apps and may change without notice: <code>/Seedy/Plays/Origin</code>, <code>/Seedy/Plays/Decoder</code>,
+<code>/Seedy/Me/Moments</code>, <code>/Seedy/Me/Push</code>, <code>/Seedy/Me/Token</code>, <code>/Seedy/Remote/…</code> and <code>/Seedy/Me/Wrapped/{year}/Seen</code>.</p>
+
+<footer>Something wrong or missing? <a href="https://github.com/Arkmind/seedy/blob/master/docs/seedy-api.md">This page on GitHub</a>.</footer>
+</main>
+</div>
+</body>
+</html>

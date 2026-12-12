@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Examples • Seedy docs</title>
+<link rel="icon" href="../thumb.png">
+<style>
+:root { color-scheme: dark; --bg: #0e0e0e; --panel: #141414; --surface: #1f1f1f; --line: #262626; --text: #e0e0e0;
+  --text-2: #a1a1a1; --text-3: #8c8c8c; --accent: #ff9fff; --ok: #9fe0b0; --warn: #ffc98a; }
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body { margin: 0; color: var(--text); font: 16px/1.65 "Noto Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
+a { color: var(--accent); text-underline-offset: 3px; }
+.layout { display: flex; gap: 56px; max-width: 1180px; margin: 0 auto; padding: 40px 32px 96px; }
+nav { flex: none; width: 220px; position: sticky; top: 40px; align-self: flex-start; display: flex; flex-direction: column; gap: 4px; }
+.brand { display: flex; align-items: center; gap: 10px; margin-bottom: 24px; color: #fff; font-weight: 800; font-size: 20px; text-decoration: none; }
+.brand b { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 9px; background: #f0f0f0; color: #0e0e0e; font-size: 17px; }
+.brand span { color: var(--text-3); font-weight: 600; font-size: 15px; }
+nav a.page { padding: 9px 14px; border-radius: 12px; color: var(--text); font-weight: 700; font-size: 15px; text-decoration: none; }
+nav a.page:hover { background: var(--surface); }
+nav a.page[aria-current] { background: #f0f0f0; color: #0e0e0e; }
+nav .out { margin-top: 20px; padding: 0 14px; font-size: 14px; color: var(--text-3); }
+nav .out a { color: var(--text-2); }
+main { flex: 1; min-width: 0; max-width: 820px; }
+h1 { margin: 0 0 16px; font-size: 44px; line-height: 1.1; font-weight: 900; color: #fff; letter-spacing: -0.01em; }
+h2 { margin: 48px 0 12px; font-size: 26px; line-height: 1.25; font-weight: 800; color: #fff; }
+h3 { margin: 32px 0 8px; font-size: 19px; font-weight: 800; color: #fff; }
+h1 a.anchor, h2 a.anchor, h3 a.anchor { display: none; }
+p, ul, ol { margin: 0 0 16px; }
+li { margin: 4px 0; }
+li > p { margin: 0; }
+strong { color: #fff; }
+code { padding: 2px 6px; border-radius: 6px; background: var(--surface); font: 0.88em/1.5 "Noto Sans Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; color: #fff; }
+pre { margin: 0 0 20px; padding: 16px 20px; overflow-x: auto; border-radius: 14px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
+pre, pre code { font: 14px/1.6 "Noto Sans Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; }
+pre code { padding: 0; background: none; }
+.highlight { margin: 0 0 20px; }
+.highlight pre { margin: 0; }
+.pl-c { color: var(--text-3); font-style: italic; }
+.pl-s, .pl-s1 .pl-s, .pl-pds, .pl-sr { color: var(--ok); }
+.pl-k, .pl-kos { color: var(--accent); }
+.pl-c1, .pl-cce, .pl-v, .pl-smi { color: #9ecbff; }
+.pl-en, .pl-ent, .pl-e { color: var(--warn); }
+table { width: 100%; margin: 0 0 24px; border-collapse: collapse; font-size: 15px; background: var(--panel); border-radius: 14px; overflow: hidden; }
+th { text-align: left; padding: 12px 16px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3); }
+td { padding: 11px 16px; border-top: 1px solid var(--line); vertical-align: top; }
+td code { white-space: nowrap; }
+blockquote { margin: 0 0 16px; padding: 4px 18px; border-left: 3px solid var(--accent); color: var(--text-2); }
+.markdown-alert { margin: 0 0 20px; padding: 14px 18px; border-radius: 14px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
+.markdown-alert-title { display: flex; align-items: center; gap: 8px; font-weight: 800; color: #fff; }
+.markdown-alert svg { fill: currentColor; }
+footer { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 14px; color: var(--text-3); }
+footer a { color: var(--text-2); }
+@media (max-width: 860px) {
+  .layout { flex-direction: column; gap: 24px; padding: 24px 18px 64px; }
+  nav { position: static; width: auto; flex-direction: row; flex-wrap: wrap; }
+  .brand { width: 100%; margin-bottom: 8px; }
+  nav .out { display: none; }
+  h1 { font-size: 34px; }
+  td code { white-space: normal; }
+}
+</style>
+</head>
+<body>
+<div class="layout">
+<nav aria-label="Docs">
+<a class="brand" href="index.html"><b>S</b>Seedy <span>docs</span></a>
+<a class="page" href="index.html">Overview</a>
+<a class="page" href="api-keys.html">API keys</a>
+<a class="page" href="jellyfin-api.html">Jellyfin routes</a>
+<a class="page" href="seedy-api.html">Seedy routes</a>
+<a class="page" href="examples.html" aria-current=page>Examples</a>
+<p class="out"><a href="https://github.com/Arkmind/seedy">Seedy on GitHub</a></p>
+</nav>
+<main>
+<div class="markdown-heading"><h1 class="heading-element" id="examples">Examples<a class="anchor" href="#examples" aria-hidden="true">#</a></h1><a id="user-content-examples" class="anchor" aria-label="Permalink: Examples" href="#examples"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Each example needs your server's address and a key from <strong>Settings › API keys</strong> (see <a href="api-keys.html">API keys</a>).
+Replace <code>https://jellyfin.example.com</code> and <code>YOUR_KEY</code>.</p>
+<div class="markdown-heading"><h2 class="heading-element" id="curl">curl<a class="anchor" href="#curl" aria-hidden="true">#</a></h2><a id="user-content-curl" class="anchor" aria-label="Permalink: curl" href="#curl"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>What you're in the middle of, as "Show · S1E3 · 42%" lines (with <a href="https://jqlang.org" rel="nofollow">jq</a>):</p>
+<div class="highlight highlight-source-shell"><pre>SEEDY=https://jellyfin.example.com
+AUTH=<span class="pl-s"><span class="pl-pds">'</span>Authorization: MediaBrowser Token="YOUR_KEY"<span class="pl-pds">'</span></span>
+
+curl -s <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$SEEDY</span>/Seedy/Home/Continue?limit=10<span class="pl-pds">"</span></span> -H <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$AUTH</span><span class="pl-pds">"</span></span> <span class="pl-k">|</span> jq -r <span class="pl-s"><span class="pl-pds">'</span>.Items[] |</span>
+<span class="pl-s">  [ (.SeriesName // .Name),</span>
+<span class="pl-s">    (if .Type == "Episode" then "S\(.ParentIndexNumber)E\(.IndexNumber)" else empty end),</span>
+<span class="pl-s">    "\(.UserData.PlayedPercentage // 0 | floor)%" ] | join(" · ")<span class="pl-pds">'</span></span></pre></div>
+<p>Put a film on your watchlist by its name:</p>
+<div class="highlight highlight-source-shell"><pre>ID=<span class="pl-s"><span class="pl-pds">$(</span>curl -s <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$SEEDY</span>/Items?Recursive=true&amp;IncludeItemTypes=Movie&amp;SearchTerm=sintel&amp;Limit=1<span class="pl-pds">"</span></span> -H <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$AUTH</span><span class="pl-pds">"</span></span> <span class="pl-k">|</span> jq -r <span class="pl-s"><span class="pl-pds">'</span>.Items[0].Id<span class="pl-pds">'</span></span><span class="pl-pds">)</span></span>
+curl -s -X POST <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$SEEDY</span>/Seedy/Me/Watchlist/Items/<span class="pl-smi">$ID</span><span class="pl-pds">"</span></span> -H <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$AUTH</span><span class="pl-pds">"</span></span></pre></div>
+<div class="markdown-heading"><h2 class="heading-element" id="python">Python<a class="anchor" href="#python" aria-hidden="true">#</a></h2><a id="user-content-python" class="anchor" aria-label="Permalink: Python" href="#python"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>With <a href="https://requests.readthedocs.io" rel="nofollow">requests</a> (<code>pip install requests</code>): the films that arrived this week and that
+you haven't seen.</p>
+<div class="highlight highlight-source-python"><pre><span class="pl-k">from</span> <span class="pl-s1">datetime</span> <span class="pl-k">import</span> <span class="pl-s1">datetime</span>, <span class="pl-s1">timedelta</span>, <span class="pl-s1">timezone</span>
+<span class="pl-k">import</span> <span class="pl-s1">requests</span>
+
+<span class="pl-c1">SEEDY</span> <span class="pl-c1">=</span> <span class="pl-s">"https://jellyfin.example.com"</span>
+<span class="pl-s1">session</span> <span class="pl-c1">=</span> <span class="pl-s1">requests</span>.<span class="pl-c1">Session</span>()
+<span class="pl-s1">session</span>.<span class="pl-c1">headers</span>[<span class="pl-s">"Authorization"</span>] <span class="pl-c1">=</span> <span class="pl-s">'MediaBrowser Client="New films", Version="1.0", Token="YOUR_KEY"'</span>
+
+<span class="pl-s1">week_ago</span> <span class="pl-c1">=</span> <span class="pl-s1">datetime</span>.<span class="pl-c1">now</span>(<span class="pl-s1">timezone</span>.<span class="pl-c1">utc</span>) <span class="pl-c1">-</span> <span class="pl-en">timedelta</span>(<span class="pl-s1">days</span><span class="pl-c1">=</span><span class="pl-c1">7</span>)
+<span class="pl-s1">films</span> <span class="pl-c1">=</span> <span class="pl-s1">session</span>.<span class="pl-c1">get</span>(<span class="pl-s">f"<span class="pl-s1"><span class="pl-kos">{</span><span class="pl-c1">SEEDY</span><span class="pl-kos">}</span></span>/Items"</span>, <span class="pl-s1">params</span><span class="pl-c1">=</span>{
+    <span class="pl-s">"Recursive"</span>: <span class="pl-s">"true"</span>,
+    <span class="pl-s">"IncludeItemTypes"</span>: <span class="pl-s">"Movie"</span>,
+    <span class="pl-s">"Filters"</span>: <span class="pl-s">"IsUnplayed"</span>,
+    <span class="pl-s">"SortBy"</span>: <span class="pl-s">"DateCreated"</span>,
+    <span class="pl-s">"SortOrder"</span>: <span class="pl-s">"Descending"</span>,
+    <span class="pl-s">"Fields"</span>: <span class="pl-s">"DateCreated"</span>,
+    <span class="pl-s">"Limit"</span>: <span class="pl-c1">50</span>,
+}).<span class="pl-c1">json</span>()[<span class="pl-s">"Items"</span>]
+
+<span class="pl-k">for</span> <span class="pl-s1">film</span> <span class="pl-c1">in</span> <span class="pl-s1">films</span>:
+    <span class="pl-s1">added</span> <span class="pl-c1">=</span> <span class="pl-s1">datetime</span>.<span class="pl-c1">fromisoformat</span>(<span class="pl-s1">film</span>[<span class="pl-s">"DateCreated"</span>].<span class="pl-c1">replace</span>(<span class="pl-s">"Z"</span>, <span class="pl-s">"+00:00"</span>))
+    <span class="pl-k">if</span> <span class="pl-s1">added</span> <span class="pl-c1">&lt;</span> <span class="pl-s1">week_ago</span>:
+        <span class="pl-k">break</span>
+    <span class="pl-en">print</span>(<span class="pl-s">f'<span class="pl-s1"><span class="pl-kos">{</span><span class="pl-s1">film</span>[<span class="pl-s">"Name"</span>]<span class="pl-kos">}</span></span> (<span class="pl-s1"><span class="pl-kos">{</span><span class="pl-s1">film</span>.<span class="pl-c1">get</span>(<span class="pl-s">"ProductionYear"</span>, <span class="pl-s">"?"</span>)<span class="pl-kos">}</span></span>)'</span>)</pre></div>
+<p>Your history for a month, as a CSV file:</p>
+<div class="highlight highlight-source-python"><pre><span class="pl-k">import</span> <span class="pl-s1">csv</span>
+
+<span class="pl-s1">history</span> <span class="pl-c1">=</span> <span class="pl-s1">session</span>.<span class="pl-c1">get</span>(<span class="pl-s">f"<span class="pl-s1"><span class="pl-kos">{</span><span class="pl-c1">SEEDY</span><span class="pl-kos">}</span></span>/Seedy/Plays"</span>, <span class="pl-s1">params</span><span class="pl-c1">=</span>{
+    <span class="pl-s">"from"</span>: <span class="pl-s">"2026-11-01T00:00:00Z"</span>,
+    <span class="pl-s">"to"</span>: <span class="pl-s">"2026-12-01T00:00:00Z"</span>,
+    <span class="pl-s">"limit"</span>: <span class="pl-c1">500</span>,
+}).<span class="pl-c1">json</span>()[<span class="pl-s">"items"</span>]
+
+<span class="pl-k">with</span> <span class="pl-en">open</span>(<span class="pl-s">"november.csv"</span>, <span class="pl-s">"w"</span>, <span class="pl-s1">newline</span><span class="pl-c1">=</span><span class="pl-s">""</span>) <span class="pl-k">as</span> <span class="pl-s1">f</span>:
+    <span class="pl-s1">out</span> <span class="pl-c1">=</span> <span class="pl-s1">csv</span>.<span class="pl-c1">writer</span>(<span class="pl-s1">f</span>)
+    <span class="pl-s1">out</span>.<span class="pl-c1">writerow</span>([<span class="pl-s">"watched"</span>, <span class="pl-s">"title"</span>, <span class="pl-s">"episode"</span>, <span class="pl-s">"device"</span>, <span class="pl-s">"finished"</span>])
+    <span class="pl-k">for</span> <span class="pl-s1">play</span> <span class="pl-c1">in</span> <span class="pl-s1">history</span>:
+        <span class="pl-s1">episode</span> <span class="pl-c1">=</span> <span class="pl-s1">play</span>[<span class="pl-s">"itemName"</span>] <span class="pl-k">if</span> <span class="pl-s1">play</span>[<span class="pl-s">"itemType"</span>] <span class="pl-c1">==</span> <span class="pl-s">"Episode"</span> <span class="pl-k">else</span> <span class="pl-s">""</span>
+        <span class="pl-s1">out</span>.<span class="pl-c1">writerow</span>([<span class="pl-s1">play</span>[<span class="pl-s">"startedAt"</span>], <span class="pl-s1">play</span>[<span class="pl-s">"titleName"</span>], <span class="pl-s1">episode</span>, <span class="pl-s1">play</span>.<span class="pl-c1">get</span>(<span class="pl-s">"deviceName"</span>, <span class="pl-s">""</span>), <span class="pl-s1">play</span>[<span class="pl-s">"finished"</span>]])</pre></div>
+<div class="markdown-heading"><h2 class="heading-element" id="javascript">JavaScript<a class="anchor" href="#javascript" aria-hidden="true">#</a></h2><a id="user-content-javascript" class="anchor" aria-label="Permalink: JavaScript" href="#javascript"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>In Node 18 or later, or a page served from the same server (<code>fetch</code> is built in): your Next up, with poster
+addresses.</p>
+<div class="highlight highlight-source-js"><pre><span class="pl-k">const</span> <span class="pl-c1">SEEDY</span> <span class="pl-c1">=</span> <span class="pl-s">'https://jellyfin.example.com'</span><span class="pl-kos">;</span>
+<span class="pl-k">const</span> <span class="pl-s1">headers</span> <span class="pl-c1">=</span> <span class="pl-kos">{</span> <span class="pl-c1">Authorization</span>: <span class="pl-s">'MediaBrowser Token="YOUR_KEY"'</span> <span class="pl-kos">}</span><span class="pl-kos">;</span>
+
+<span class="pl-k">const</span> <span class="pl-s1">res</span> <span class="pl-c1">=</span> <span class="pl-k">await</span> <span class="pl-en">fetch</span><span class="pl-kos">(</span><span class="pl-s">`<span class="pl-s1"><span class="pl-kos">${</span><span class="pl-c1">SEEDY</span><span class="pl-kos">}</span></span>/Seedy/Home/NextUp?limit=5`</span><span class="pl-kos">,</span> <span class="pl-kos">{</span> headers <span class="pl-kos">}</span><span class="pl-kos">)</span><span class="pl-kos">;</span>
+<span class="pl-k">if</span> <span class="pl-kos">(</span><span class="pl-c1">!</span><span class="pl-s1">res</span><span class="pl-kos">.</span><span class="pl-c1">ok</span><span class="pl-kos">)</span> <span class="pl-k">throw</span> <span class="pl-k">new</span> <span class="pl-v">Error</span><span class="pl-kos">(</span><span class="pl-s">`Seedy answered <span class="pl-s1"><span class="pl-kos">${</span><span class="pl-s1">res</span><span class="pl-kos">.</span><span class="pl-c1">status</span><span class="pl-kos">}</span></span>`</span><span class="pl-kos">)</span><span class="pl-kos">;</span>
+<span class="pl-k">const</span> <span class="pl-kos">{</span> Items <span class="pl-kos">}</span> <span class="pl-c1">=</span> <span class="pl-k">await</span> <span class="pl-s1">res</span><span class="pl-kos">.</span><span class="pl-en">json</span><span class="pl-kos">(</span><span class="pl-kos">)</span><span class="pl-kos">;</span>
+
+<span class="pl-k">for</span> <span class="pl-kos">(</span><span class="pl-k">const</span> <span class="pl-s1">ep</span> <span class="pl-k">of</span> <span class="pl-v">Items</span><span class="pl-kos">)</span> <span class="pl-kos">{</span>
+  <span class="pl-c">// Episodes without a picture of their own use their show's.</span>
+  <span class="pl-k">const</span> <span class="pl-s1">poster</span> <span class="pl-c1">=</span> <span class="pl-s">`<span class="pl-s1"><span class="pl-kos">${</span><span class="pl-c1">SEEDY</span><span class="pl-kos">}</span></span>/Items/<span class="pl-s1"><span class="pl-kos">${</span><span class="pl-s1">ep</span><span class="pl-kos">.</span><span class="pl-c1">SeriesId</span><span class="pl-kos">}</span></span>/Images/Primary?fillWidth=300&amp;tag=<span class="pl-s1"><span class="pl-kos">${</span><span class="pl-s1">ep</span><span class="pl-kos">.</span><span class="pl-c1">SeriesPrimaryImageTag</span> <span class="pl-c1">??</span> <span class="pl-s">''</span><span class="pl-kos">}</span></span>`</span><span class="pl-kos">;</span>
+  <span class="pl-smi">console</span><span class="pl-kos">.</span><span class="pl-en">log</span><span class="pl-kos">(</span><span class="pl-s">`<span class="pl-s1"><span class="pl-kos">${</span><span class="pl-s1">ep</span><span class="pl-kos">.</span><span class="pl-c1">SeriesName</span><span class="pl-kos">}</span></span> · S<span class="pl-s1"><span class="pl-kos">${</span><span class="pl-s1">ep</span><span class="pl-kos">.</span><span class="pl-c1">ParentIndexNumber</span><span class="pl-kos">}</span></span>E<span class="pl-s1"><span class="pl-kos">${</span><span class="pl-s1">ep</span><span class="pl-kos">.</span><span class="pl-c1">IndexNumber</span><span class="pl-kos">}</span></span> · <span class="pl-s1"><span class="pl-kos">${</span><span class="pl-s1">ep</span><span class="pl-kos">.</span><span class="pl-c1">Name</span><span class="pl-kos">}</span></span>`</span><span class="pl-kos">,</span> <span class="pl-s1">poster</span><span class="pl-kos">)</span><span class="pl-kos">;</span>
+<span class="pl-kos">}</span></pre></div>
+<p>Jellyfin answers pages from other sites too, but anyone who opens a page can read the key in it: keep keys out of
+pages other people can open, and call the API from a server, a script or an app instead.</p>
+<div class="markdown-heading"><h2 class="heading-element" id="home-assistant">Home Assistant<a class="anchor" href="#home-assistant" aria-hidden="true">#</a></h2><a id="user-content-home-assistant" class="anchor" aria-label="Permalink: Home Assistant" href="#home-assistant"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>A sensor with how many titles you're in the middle of, and their names as an attribute, in <code>configuration.yaml</code>:</p>
+<div class="highlight highlight-source-yaml"><pre><span class="pl-ent">rest</span>:
+  - <span class="pl-ent">resource</span>: <span class="pl-s">https://jellyfin.example.com/Seedy/Home/Continue?limit=10</span>
+    <span class="pl-ent">headers</span>:
+      <span class="pl-ent">Authorization</span>: <span class="pl-s">!secret seedy_auth</span>
+    <span class="pl-ent">scan_interval</span>: <span class="pl-c1">300</span>
+    <span class="pl-ent">sensor</span>:
+      - <span class="pl-ent">name</span>: <span class="pl-s"><span class="pl-pds">"</span>Seedy continue watching<span class="pl-pds">"</span></span>
+        <span class="pl-ent">unique_id</span>: <span class="pl-s">seedy_continue_watching</span>
+        <span class="pl-ent">value_template</span>: <span class="pl-s"><span class="pl-pds">"</span>{{ value_json.Items | length }}<span class="pl-pds">"</span></span>
+        <span class="pl-ent">json_attributes</span>:
+          - <span class="pl-s">Items</span></pre></div>
+<p>With, in <code>secrets.yaml</code>:</p>
+<div class="highlight highlight-source-yaml"><pre><span class="pl-ent">seedy_auth</span>: <span class="pl-s"><span class="pl-pds">'</span>MediaBrowser Client="Home Assistant", Token="YOUR_KEY"<span class="pl-pds">'</span></span></pre></div>
+
+<footer>Something wrong or missing? <a href="https://github.com/Arkmind/seedy/blob/master/docs/examples.md">This page on GitHub</a>.</footer>
+</main>
+</div>
+</body>
+</html>
