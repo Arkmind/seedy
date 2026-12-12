@@ -29,6 +29,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<WatchlistService>();
         serviceCollection.AddSingleton<MoviePicks>();
         serviceCollection.AddSingleton<DeviceTracker>();
+        serviceCollection.AddSingleton<ApiKeys>();
         serviceCollection.AddSingleton<ClientDecoding>();
         serviceCollection.AddSingleton<LoadedRanges>();
         serviceCollection.AddSingleton<RemoteStates>();
@@ -58,6 +59,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddHostedService(sp => sp.GetRequiredService<ContinueWatching>());
         serviceCollection.AddHostedService(sp => sp.GetRequiredService<WatchlistService>());
         serviceCollection.AddHostedService(sp => sp.GetRequiredService<DeviceTracker>());
+        serviceCollection.AddHostedService(sp => sp.GetRequiredService<ApiKeys>());
         serviceCollection.AddHostedService(sp => sp.GetRequiredService<LoadedRanges>());
         serviceCollection.AddHostedService(sp => sp.GetRequiredService<RequestAlerts>());
         serviceCollection.AddHostedService(sp => sp.GetRequiredService<TitleLanguagesFetch>());

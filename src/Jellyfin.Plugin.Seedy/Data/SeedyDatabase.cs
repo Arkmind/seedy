@@ -211,6 +211,7 @@ public sealed partial class SeedyDatabase : IDisposable
         MigratePush(c);
         MigrateWatchlist(c);
         MigrateTitles(c);
+        MigrateApiKeys(c);
     }
 
     private static long Ms(DateTime d) => new DateTimeOffset(DateTime.SpecifyKind(d, DateTimeKind.Utc)).ToUnixTimeMilliseconds();

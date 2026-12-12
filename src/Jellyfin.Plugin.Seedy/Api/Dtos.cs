@@ -178,6 +178,46 @@ public sealed class MyDevicePlayingDto
     [JsonPropertyName("paused")] public bool Paused { get; set; }
 }
 
+/// <summary>Settings › API keys: the person's keys.</summary>
+public sealed class MyApiKeysDto
+{
+    [JsonPropertyName("keys")] public List<MyApiKeyDto> Keys { get; set; } = new();
+
+    /// <summary>Gets or sets how many keys a profile can hold.</summary>
+    [JsonPropertyName("max")] public int Max { get; set; }
+}
+
+public sealed class MyApiKeyDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = string.Empty;
+    [JsonPropertyName("name")] public string Name { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the key's last four characters; the key itself is only shown when made.</summary>
+    [JsonPropertyName("last4")] public string Last4 { get; set; } = string.Empty;
+    [JsonPropertyName("createdAt")] public DateTime CreatedAt { get; set; }
+
+    /// <summary>Gets or sets when it stops working; null for never.</summary>
+    [JsonPropertyName("expiresAt")] public DateTime? ExpiresAt { get; set; }
+
+    /// <summary>Gets or sets when it last reached the server (to a few minutes); null if never.</summary>
+    [JsonPropertyName("lastUsedAt")] public DateTime? LastUsedAt { get; set; }
+}
+
+/// <summary>A key just made: the only time its token is given out.</summary>
+public sealed class NewApiKeyDto
+{
+    [JsonPropertyName("key")] public MyApiKeyDto Key { get; set; } = new();
+    [JsonPropertyName("token")] public string Token { get; set; } = string.Empty;
+}
+
+public sealed class NewApiKeyBody
+{
+    [JsonPropertyName("name")] public string? Name { get; set; }
+
+    /// <summary>Gets or sets how long it lasts: "30d", "1m", "6m", "1y" or "never".</summary>
+    [JsonPropertyName("expires")] public string? Expires { get; set; }
+}
+
 public sealed class SignedOutDto
 {
     [JsonPropertyName("signedOut")] public int SignedOut { get; set; }
