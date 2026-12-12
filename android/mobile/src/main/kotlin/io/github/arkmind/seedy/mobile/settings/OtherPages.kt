@@ -1,11 +1,13 @@
 package io.github.arkmind.seedy.mobile.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -19,6 +21,11 @@ import io.github.arkmind.seedy.core.settings.Choice
 import io.github.arkmind.seedy.core.settings.SettingsActions
 import io.github.arkmind.seedy.core.settings.SettingsState
 import io.github.arkmind.seedy.core.settings.SettingsState.Companion.Keys
+import io.github.arkmind.seedy.core.update.PrivacyPolicyUrl
+import io.github.arkmind.seedy.mobile.parts.tap
+import io.github.arkmind.seedy.ui.components.openUrl
+import io.github.arkmind.seedy.ui.icons.SIcon
+import io.github.arkmind.seedy.ui.icons.WebIcons
 import io.github.arkmind.seedy.ui.theme.LocalAccent
 import io.github.arkmind.seedy.ui.theme.SText
 import io.github.arkmind.seedy.ui.theme.SeedyColors
@@ -113,7 +120,27 @@ fun AboutPage(state: SettingsState, appVersion: String, nav: SettingsNav) {
         Section(null) {
             for ((k, v) in SettingsViewModel.aboutRows(state, appVersion)) row { InfoRow(k, v) }
         }
+        val context = LocalContext.current
+        Section(null) {
+            row { LinkRow(t("Privacy policy"), t("What Seedy sends, and where")) { context.openUrl(PrivacyPolicyUrl) } }
+        }
         FootNote(state.serverAddress)
+    }
+}
+
+/** A row that opens a page in the browser. */
+@Composable
+private fun LinkRow(name: String, sub: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().tap(onClick = onClick).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            SText(name, size = 14.sp, weight = 700, color = SeedyColors.White)
+            SText(sub, size = 12.sp, color = SeedyColors.Text3)
+        }
+        SIcon(WebIcons.External, size = 16.dp, color = SeedyColors.Text3)
     }
 }
 

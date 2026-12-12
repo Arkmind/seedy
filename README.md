@@ -390,6 +390,11 @@ The Android app uses the [Jellyfin Kotlin SDK](https://github.com/jellyfin/jelly
 Seedy doesn't come with any content. It plays what's on your own Jellyfin server and isn't meant for piracy. It's an
 independent project, not affiliated with or endorsed by the Jellyfin project.
 
+## Privacy
+
+Seedy has no servers of its own and collects nothing for its developer: no analytics, ads or tracking. The apps talk
+to your Jellyfin server. The [privacy policy](PRIVACY.md) lists what goes where.
+
 ## License
 
 [GNU General Public License v3.0 or later](LICENSE). The plugin includes Lumen, which is under the GNU Affero General

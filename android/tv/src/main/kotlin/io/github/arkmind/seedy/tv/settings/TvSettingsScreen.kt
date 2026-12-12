@@ -69,6 +69,7 @@ import io.github.arkmind.seedy.core.settings.RowView
 import io.github.arkmind.seedy.core.settings.SettingsActions
 import io.github.arkmind.seedy.core.settings.SettingsState
 import io.github.arkmind.seedy.core.settings.SettingsState.Companion.Keys
+import io.github.arkmind.seedy.core.update.PrivacyPolicyUrl
 import io.github.arkmind.seedy.tv.parts.TvPressable
 import io.github.arkmind.seedy.tv.parts.bp
 import io.github.arkmind.seedy.tv.parts.bsp
@@ -625,6 +626,7 @@ private fun AboutSection(state: SettingsState, appVersion: String, f: (String) -
     TvSectionTitle(t("This app and your server"))
     SettingsViewModel.aboutRows(state, appVersion).forEachIndexed { i, (k, v) -> TvInfoRow(k, null, v, focus = if (i == 0) f("about") else null) }
     TvInfoRow(t("Address"), null, state.serverAddress)
+    TvInfoRow(t("Privacy policy"), PrivacyPolicyUrl.removePrefix("https://"), "")
 }
 
 internal val Quiet = Color(0xFF6A6A6A)
