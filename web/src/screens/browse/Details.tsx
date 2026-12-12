@@ -284,7 +284,7 @@ function SeriesPage({ item: initial, onChanged }: { item: BaseItem; onChanged: (
               onClick={() => togglePlayed(item, setItem).then(refresh)}
             />
             <ToggleButton icon="heart" on={!!item.UserData?.IsFavorite} onLabel="Remove from favorites" offLabel="Add to favorites" onClick={() => toggleFavorite(item, setItem)} />
-            <MoreActions item={item}>
+            <MoreActions item={item} stream={{ episode: pt?.ep, season: shownSeason }}>
               {(close) => (
                 <>
                   {list.length > 0 && <MenuItem icon="restart" label={t('Play from the first episode')} onSelect={() => { close(); void playFirst(); }} />}

@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.arkmind.seedy.core.browse.Downloads
 import io.github.arkmind.seedy.core.feature.DetailsViewModel
+import io.github.arkmind.seedy.core.format.episodeTag
 import io.github.arkmind.seedy.core.format.isVirtual
 import io.github.arkmind.seedy.core.i18n.t
 import io.github.arkmind.seedy.core.i18n.tn
@@ -27,6 +28,7 @@ import io.github.arkmind.seedy.core.manage.AddTarget
 import io.github.arkmind.seedy.core.manage.BulkViewModel
 import io.github.arkmind.seedy.core.seedy.canRequest
 import io.github.arkmind.seedy.core.session.withApiKey
+import io.github.arkmind.seedy.mobile.admin.system.copyText
 import io.github.arkmind.seedy.mobile.manage.ItemMenuSheet
 import io.github.arkmind.seedy.mobile.manage.ManageIcons
 import io.github.arkmind.seedy.mobile.manage.ManagePerms
@@ -137,7 +139,10 @@ fun DetailsRoute(id: UUID) {
                     }
                 }) else null,
             )
-            ItemMenuSheet(item.name.orEmpty(), menuEntries(state, item, perms, bulkState.deleteSub, nav, vm, bulk, download, onSheet = { sheets.show(it, add, item.status == "Continuing") }), { menu = false })
+            val streams = Streams.of(item, state, session.user.policy?.enableContentDownloading == true) { path, done ->
+                bulk.say(if (copyText(context, "Stream URL", session.api.withApiKey(path))) done else t("Couldn’t copy the stream URL"))
+            }
+            ItemMenuSheet(item.name.orEmpty(), menuEntries(state, item, perms, bulkState.deleteSub, nav, vm, bulk, download, streams, onSheet = { sheets.show(it, add, item.status == "Continuing") }), { menu = false })
         }
         offline.Sheets()
         ManageSheetHost(sheets, say = { bulk.say(it) }, onDeleted = { _, _ -> nav.back() })
@@ -151,6 +156,23 @@ private val SaveFileIcon = io.github.arkmind.seedy.ui.icons.IconDef(2.2f, "M14 3
 /** Saving files from the More menu: the page's movie or episode, and the open season's episodes (when this profile may). */
 private class Download(val item: () -> Unit, val season: (() -> Unit)?)
 
+/**
+ * Stream URLs for other players, as the web's (Jellyfin's Copy stream URL; only for people who may download): the
+ * file (a movie, an episode, or the episode a show's Play starts), and for a show the season and the whole show as
+ * M3U8 playlists. [copy] puts a server path, with the token, on the clipboard and says [done].
+ */
+private class Streams(val file: BaseItemDto?, val season: Pair<UUID, String?>?, val show: UUID?, val copy: (path: String, done: String) -> Unit) {
+    companion object {
+        fun of(item: BaseItemDto, state: DetailsViewModel.State, mayDownload: Boolean, copy: (String, String) -> Unit): Streams {
+            val file = (if (Downloads.isVideoFile(item)) item else state.target?.item)?.takeIf { Downloads.isVideoFile(it) && (it.canDownload ?: mayDownload) }
+            val episode = item.type == BaseItemKind.EPISODE
+            val season = if (episode) item.seasonId?.let { it to item.seasonName } else state.selectedSeason?.takeIf(Downloads::hasEpisodes)?.let { it.id to it.name }
+            val show = if (episode) item.seriesId else item.id.takeIf { item.type == BaseItemKind.SERIES }
+            return Streams(file, season.takeIf { mayDownload }, show.takeIf { mayDownload }, copy)
+        }
+    }
+}
+
 /** The More menu's lines for [item], as far as this person may go. */
 private fun menuEntries(
     state: DetailsViewModel.State,
@@ -161,6 +183,7 @@ private fun menuEntries(
     vm: DetailsViewModel,
     bulk: BulkViewModel,
     download: Download,
+    streams: Streams,
     onSheet: (String) -> Unit,
 ): List<MenuEntry> = buildList {
     val series = item.type == BaseItemKind.SERIES
@@ -180,6 +203,17 @@ private fun menuEntries(
     }
     // The file itself, in the phone's Movies (the action row's Download keeps titles for offline viewing in Seedy).
     if (item.canDownload == true && Downloads.isVideoFile(item)) add(MenuEntry(SaveFileIcon, t("Save the file"), Downloads.sub(item), run = download.item))
+    streams.file?.let { file ->
+        val sub = if (file.id == item.id) t("Plays in VLC and other players") else listOf(file.episodeTag, file.name.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
+        add(MenuEntry(WebIcons.PlayLine, t("Get stream URL"), sub, run = { streams.copy("/Items/${file.id}/Download", t("Stream URL copied")) }))
+    }
+    streams.season?.let { (id, name) ->
+        val sub = if (name.isNullOrEmpty()) t("An M3U8 playlist") else t("{name} as an M3U8 playlist", "name" to name)
+        add(MenuEntry(WebIcons.PlaylistPlay, t("Get season stream URL"), sub, run = { streams.copy("/Seedy/Items/$id/Stream.m3u8", t("Season stream URL copied")) }))
+    }
+    streams.show?.let { id ->
+        add(MenuEntry(WebIcons.PlaylistPlay, t("Get show stream URL"), t("Every season as an M3U8 playlist"), run = { streams.copy("/Seedy/Items/$id/Stream.m3u8", t("Show stream URL copied")) }))
+    }
     if (perms.admin) {
         val id = item.id.toString()
         add(MenuEntry(ManageIcons.Edit, t("Edit metadata"), group = t("Manage"), line = isNotEmpty(), run = { nav.go(Route.Admin("metadata", id)) }))

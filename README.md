@@ -55,6 +55,9 @@ tries hard not to make your server convert anything it doesn't have to.
   for yourself, the people you pick (who can edit or only watch) or everyone. Admins can edit metadata, fix a wrong
   match, change posters, backdrops and logos, refresh, and delete with a clear view of what leaves the disk (and clear
   the title in Seerr so it can be requested again). Pick several titles in a library to act on them at once.
+- **Stream URLs for other players.** A movie's or episode's ⋯ menu copies its stream URL for VLC, mpv or Kodi, as
+  Jellyfin's Copy stream URL does; on a show it also copies the season or the whole show as an M3U8 playlist, episodes
+  in order and each season as a group (in the browser and on phones, for profiles allowed to download).
 - **Skip intro, recap and credits** from Jellyfin's media segments (the [Intro Skipper](https://github.com/intro-skipper/intro-skipper)
   plugin makes them). Each profile picks "Show button", "Skip automatically" or "Off" for each kind.
 - **Seedy Wrapped.** Every December, each profile gets its year on Seedy in a few stories: hours watched, top genres
@@ -317,6 +320,7 @@ src/Jellyfin.Plugin.Seedy/
   Api/AdminController     /Seedy/Admin: config, status, logo, Seerr connection and accounts, play log
   Api/BackupsController   /Seedy/Admin/BackupFiles and /Seedy/Admin/BackupSchedule
   Api/TrailerController   /Seedy/Items/{id}/Trailer: local, TMDB (Jellyfin metadata) or Seerr trailers
+  Api/StreamController    /Seedy/Items/{id}/Stream.m3u8: a season or a whole show as an M3U8 playlist of its files
   Api/BooksController     /Seedy/Books and /Seedy/Reading: book files, length and chapters, comic pages, reading places
   Api/MediaRequests…      /Seedy/MediaRequests and /Seedy/Admin/MediaRequests: music and book requests, their admin
   Services/               home rows and learned order, Seerr, play recorder, preferences, trailers, book files,
