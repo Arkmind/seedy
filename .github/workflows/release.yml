@@ -3,7 +3,8 @@ name: Release
 # Publishing a GitHub Release (tag such as v0.2.0) builds the plugin, attaches seedy_<version>.zip to the release, and
 # adds the version to the plugin repository manifest on GitHub Pages (branch gh-pages), with the release's text as its
 # changelog (minus the icon and French comments the Android update screen reads). Jellyfin servers that added
-# https://<owner>.github.io/<repo>/manifest.json then see the update.
+# https://<owner>.github.io/<repo>/manifest.json then see the update. The developer docs (docs/*.md) go to
+# https://<owner>.github.io/<repo>/docs/ at the same time, so they describe the released version.
 # Pre-releases (v0.2.0-beta.1…) are for the Android app only: the plugin isn't built or published for them.
 # Web releases (v0.2.0-web.1…) are for the plugin only (the web app and the server): it's published as 0.2.0.1, the
 # Android workflow skips them, and the newest full release stays GitHub's "latest" (the README's APK link).
@@ -67,7 +68,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$GITHUB_REF_NAME" "artifacts/seedy_${VERSION}.zip" --clobber
 
-      - name: Publish the plugin repository (gh-pages)
+      - name: Publish the plugin repository and the docs (gh-pages)
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -83,6 +86,7 @@ jobs:
             --source-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/seedy_${VERSION}.zip" \
             --changelog-file notes.md --owner "$GITHUB_REPOSITORY_OWNER" --image-url "$PAGES_URL/thumb.png"
           cp assets/thumb.png pages/thumb.png
+          python3 scripts/build-docs.py --out pages/docs
           touch pages/.nojekyll
           cat > pages/index.html <<HTML
           <!doctype html><meta charset="utf-8"><title>Seedy plugin repository</title>
@@ -90,6 +94,7 @@ jobs:
           <h1>Seedy for Jellyfin</h1>
           <p>In Jellyfin, open <b>Dashboard › Plugins › Repositories</b>, add this address, then install <b>Seedy</b> from the catalogue:</p>
           <pre style="background:#eee;padding:12px;border-radius:8px">$PAGES_URL/manifest.json</pre>
+          <p><a href="docs/">Build on Seedy</a>: its API and personal API keys, for your own scripts and apps.</p>
           <p><a href="https://github.com/${GITHUB_REPOSITORY}">Source code and documentation</a></p>
           HTML
           cd pages

@@ -96,6 +96,9 @@ tries hard not to make your server convert anything it doesn't have to.
   others; new devices from outside your home network are flagged), personal API keys (tokens that act as you for
   scripts and apps, each expiring after 30 days, 1 month, 6 months, 1 year or never, and revocable), home screen,
   playback, subtitles, display (accent, language, dates, screensaver, TV layout, custom CSS) and controls.
+- **An API to build on**: with a personal API key, scripts and apps reach Jellyfin's routes and Seedy's as you, the way
+  a client app does (never the server's administration). See [Build on Seedy](https://arkmind.github.io/seedy/docs/),
+  also in [docs/](docs/README.md).
 - **A full admin dashboard** at `/admin` that replaces Jellyfin's: branding, home screen, requests, the play log and
   statistics (watch time per day, who watches what and when, devices, how often the server transcodes and why, and a
   timeline of any single day), plus the server itself (settings, users, libraries, playback, networking, Live TV,
