@@ -19,7 +19,7 @@ import { CUSTOM, useCustom } from '../me/prefs';
 import { useThemeMedia } from '../me/theme';
 import { findView, isNewEpisode, join, RowSkeleton, yearOf } from './parts';
 import { t } from '../../lib/i18n';
-import { ItemMenu } from './manage/menu';
+import { ItemMenu, type StreamPicks } from './manage/menu';
 
 /* ───────── Which library a title belongs to (header tab + back link) ───────── */
 
@@ -334,8 +334,8 @@ export function StartOverButton({ item }: { item: BaseItem }) {
 }
 
 /* The hero's ⋯ button: the page's own entries, then the item actions (Details · More menu board). */
-export function MoreActions({ item, children }: { item: BaseItem; children?: (close: () => void) => ComponentChildren }) {
-  return <ItemMenu item={item} shortcut>{children}</ItemMenu>;
+export function MoreActions({ item, children, stream }: { item: BaseItem; children?: (close: () => void) => ComponentChildren; stream?: StreamPicks }) {
+  return <ItemMenu item={item} shortcut stream={stream}>{children}</ItemMenu>;
 }
 
 /* "Mondays and Fridays", "daily": Jellyfin's air days ("Monday"), as a phrase. */

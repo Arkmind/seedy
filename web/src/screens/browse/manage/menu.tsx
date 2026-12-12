@@ -1,6 +1,6 @@
 import type { ComponentChildren, RefObject } from 'preact';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { JELLYFIN_WEB } from '../../../api/client';
+import { JELLYFIN_WEB, withApiKey } from '../../../api/client';
 import type { BaseItem } from '../../../api/types';
 import { t, tn } from '../../../lib/i18n';
 import { Icon, type IconName } from '../../../ui/icons';
@@ -11,22 +11,27 @@ import {
 } from './actions';
 import { openManage } from './host';
 import { deleteSize } from './delete';
-import { listText } from '../../../lib/format';
+import { episodeTag, listText } from '../../../lib/format';
+import { canDownload } from '../../../lib/app-state';
 import { copyText } from '../../../lib/clipboard';
 import { downloadItems, isVideoFile, mayDownload } from '../../../lib/download';
 
 /* Details · More menu board: the item's own actions on top (from the page), Add to playlist and Add to collection
-   with their side menus, Download for a movie or episode, the Manage group for admins, Delete, then Open in Jellyfin
-   and Copy link. */
+   with their side menus, Download for a movie or episode, its stream URLs, the Manage group for admins, Delete, then
+   Open in Jellyfin and Copy link. */
 
 const TYPE_DELETE: Record<string, string> = { Series: 'Delete series', Season: 'Delete season', Episode: 'Delete episode', Movie: 'Delete movie' };
 
-export function ItemMenu({ item, children, shortcut }: {
+/* What a series page streams: the episode its Play button starts and the season it shows. */
+export interface StreamPicks { episode?: BaseItem; season?: BaseItem }
+
+export function ItemMenu({ item, children, shortcut, stream }: {
   item: BaseItem;
   /* The page's own entries ("Play from the first episode", "Go to season"), given the close function. */
   children?: (close: () => void) => ComponentChildren;
   /* Pressing E opens Edit metadata (once per page). */
   shortcut?: boolean;
+  stream?: StreamPicks;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -57,6 +62,7 @@ export function ItemMenu({ item, children, shortcut }: {
   const listable = item.Type !== 'Person';
   const collectable = listable && canCollect() && item.Type !== 'BoxSet' && item.Type !== 'Playlist';
   const downloadable = isVideoFile(item) && mayDownload(item);
+  const streams = streamTargets(item, stream);
 
   useEffect(() => {
     if (!open || !deletable) return;
@@ -97,6 +103,10 @@ export function ItemMenu({ item, children, shortcut }: {
     downloadItems([item.Id]);
     toast(t('Saving {name}', { name: item.Name ?? '' }));
   };
+  const copyStream = async (path: string, done: string) => {
+    if (await copyText(withApiKey(path))) toast(done);
+    else toast(t('Couldn’t copy the stream URL'), 'error');
+  };
   const source = item.MediaSources?.[0];
   const fileSub = [source?.Container?.split(',')[0].toUpperCase(), source?.Size ? deleteSize(source.Size) : ''].filter(Boolean).join(' · ') || undefined;
 
@@ -116,6 +126,26 @@ export function ItemMenu({ item, children, shortcut }: {
             {listable && <SubItem icon="playlistAdd" label={t('Add to playlist')} open={sub === 'playlist'} onOpen={() => setSub('playlist')} />}
             {collectable && <SubItem icon="collection" label={t('Add to collection')} open={sub === 'collection'} onOpen={() => setSub('collection')} />}
             {downloadable && <Entry icon="saveFile" label={t('Save the file')} sub={fileSub} onSelect={act(download)} />}
+            {streams.file && (
+              <Entry
+                icon="playLine" label={t('Get stream URL')}
+                sub={streams.file.Id === item.Id ? t('Plays in VLC and other players') : [episodeTag(streams.file), streams.file.Name].filter(Boolean).join(' · ')}
+                onSelect={act(() => void copyStream(`/Items/${streams.file!.Id}/Download`, t('Stream URL copied')))}
+              />
+            )}
+            {streams.season && (
+              <Entry
+                icon="playlistPlay" label={t('Get season stream URL')}
+                sub={streams.season.name ? t('{name} as an M3U8 playlist', { name: streams.season.name }) : t('An M3U8 playlist')}
+                onSelect={act(() => void copyStream(`/Seedy/Items/${streams.season!.id}/Stream.m3u8`, t('Season stream URL copied')))}
+              />
+            )}
+            {streams.show && (
+              <Entry
+                icon="playlistPlay" label={t('Get show stream URL')} sub={t('Every season as an M3U8 playlist')}
+                onSelect={act(() => void copyStream(`/Seedy/Items/${streams.show}/Stream.m3u8`, t('Show stream URL copied')))}
+              />
+            )}
             {manage && (
               <>
                 <div role="separator" class="im-menu-sep" />
@@ -147,6 +177,21 @@ export function ItemMenu({ item, children, shortcut }: {
       </Popover>
     </>
   );
+}
+
+/* Stream URLs for other players, as Jellyfin's Copy stream URL (only for people who may download): the file (a movie,
+   an episode, or the episode a series page plays), and for a show the season and the whole show as M3U8 playlists. */
+function streamTargets(item: BaseItem, picks?: StreamPicks) {
+  const file = isVideoFile(item) ? item : picks?.episode;
+  const may = canDownload();
+  const season = item.Type === 'Episode'
+    ? (item.SeasonId ? { id: item.SeasonId, name: item.SeasonName } : undefined)
+    : picks?.season && { id: picks.season.Id, name: picks.season.Name };
+  return {
+    file: file && isVideoFile(file) && mayDownload(file) ? file : undefined,
+    season: may ? season : undefined,
+    show: may ? (item.Type === 'Episode' ? item.SeriesId : item.Type === 'Series' ? item.Id : undefined) : undefined
+  };
 }
 
 function Entry({ icon, label, sub, kbd, danger, href, onSelect }: {
