@@ -1,0 +1,77 @@
+/* Settings · API keys: the ServerApiKeys board's look (screens/server/advanced.css), in the settings column. */
+
+.me-ak-created {
+  display: flex; flex-direction: column; gap: 14px; padding: 22px 24px; border-radius: var(--r-panel); background: var(--seedy-panel);
+  box-shadow: inset 0 0 0 2px var(--seedy-accent);
+}
+.me-ak-created-head { display: flex; align-items: center; gap: 10px; }
+.me-ak-created-head svg { flex: none; }
+.me-ak-created-title { font-size: 17px; font-weight: 800; color: #ffffff; overflow-wrap: anywhere; }
+.me-ak-created-text { font-size: 14px; line-height: 1.5; color: var(--seedy-text-2); }
+.me-ak-created-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.me-ak-code {
+  flex: 1 1 320px; display: flex; align-items: center; min-height: 48px; padding: 0 16px; border-radius: var(--r-card); background: var(--seedy-bg);
+  box-shadow: inset 0 0 0 1px var(--seedy-surface-2); font-family: 'Noto Sans Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 14px; font-weight: 500; color: #ffffff; word-break: break-all; user-select: all;
+}
+.btn-primary.me-ak-copy { height: 48px; padding: 0 20px; font-size: 14px; }
+.me-ak-how { font-size: 13px; line-height: 1.5; color: var(--seedy-text-3); overflow-wrap: anywhere; }
+.me-ak-how code {
+  padding: 1px 6px; border-radius: 6px; background: var(--seedy-surface); color: var(--seedy-text-hero);
+  font-family: 'Noto Sans Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 12px; white-space: nowrap;
+}
+
+.me-ak { border-radius: var(--r-panel); background: var(--seedy-panel); overflow-x: auto; }
+.me-ak-table { min-width: 680px; font-size: 14px; }
+.me-ak-row {
+  display: grid; grid-template-columns: minmax(0, 1.3fr) 92px minmax(0, 0.9fr) minmax(0, 1fr) minmax(0, 1fr) 96px; align-items: center;
+  padding: 6px 12px;
+}
+.me-ak-row + .me-ak-row { border-top: 1px solid var(--seedy-line); }
+.me-ak-head { padding: 10px 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--seedy-text-3); }
+.me-ak-head.is-right { text-align: right; }
+.me-ak-cell { padding: 10px 8px; min-width: 0; color: var(--seedy-text-2); }
+.me-ak-cell.is-soon { color: var(--seedy-pending); }
+.me-ak-name { font-weight: 700; color: #ffffff; overflow-wrap: anywhere; }
+.me-ak-key { font-family: 'Noto Sans Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 13px; font-weight: 500; white-space: nowrap; }
+.me-ak-used { display: flex; align-items: center; gap: 8px; }
+.me-ak-used .dot { width: 6px; height: 6px; }
+.me-ak-revoke-cell { display: flex; justify-content: flex-end; }
+.me-ak-none, .me-ak-error { grid-column: 1 / -1; }
+.me-ak-none { color: var(--seedy-text-3); }
+.me-ak-error { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+.me-ak-revoke {
+  height: 36px; padding: 0 12px; border: 0; border-radius: var(--r-ctl); background: transparent; box-shadow: inset 0 0 0 1px #3a3a3a;
+  color: var(--seedy-danger); font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
+}
+.me-ak-revoke:not(:disabled):hover { background: var(--seedy-danger); color: var(--seedy-ink-inverse); box-shadow: none; }
+.me-ak-revoke:disabled { opacity: 0.5; cursor: default; }
+
+.me-ak-foot { font-size: 13px; line-height: 1.5; color: var(--seedy-text-3); }
+
+/* New key sheet. */
+.me-ak-fields { display: flex; flex-direction: column; gap: 14px; }
+.me-ak-field { display: flex; flex-direction: column; gap: 6px; }
+.me-ak-field > span:first-child, .me-ak-field > label { font-size: 13px; font-weight: 700; color: var(--seedy-text-2); }
+.me-ak-field .field, .me-ak-field .select-wrap, .me-ak-field .select { width: 100%; }
+.me-ak-until { font-size: 13px; color: var(--seedy-text-3); }
+
+@media (max-width: 560px) {
+  .me-ak-created { padding: 20px; }
+  .me-ak-created-row .btn { flex: 1 1 100%; }
+
+  /* Each key stacks: name and key on top, Revoke beside them, then labelled dates. */
+  .me-ak-table { min-width: 0; }
+  .me-ak-row.is-head { display: none; }
+  .me-ak-row { grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; padding: 12px 12px 14px; }
+  .me-ak-row.is-head + .me-ak-row { border-top: 0; }
+  .me-ak-row > .me-ak-cell { grid-column: 1; padding: 2px 8px; font-size: 13px; }
+  .me-ak-row > .me-ak-name { padding-top: 4px; font-size: 15px; }
+  .me-ak-row > .me-ak-key { padding-bottom: 6px; }
+  .me-ak-row > .me-ak-revoke-cell { grid-column: 2; grid-row: 1 / span 2; align-self: start; padding: 0; }
+  .me-ak-cell[data-label] { display: flex; align-items: center; gap: 8px; }
+  .me-ak-cell[data-label]::before { content: attr(data-label); flex: none; width: 92px; color: var(--seedy-text-3); }
+  .me-ak-row > .me-ak-none, .me-ak-row > .me-ak-error { grid-column: 1 / -1; }
+}

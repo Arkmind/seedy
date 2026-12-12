@@ -23,6 +23,7 @@ import { MeduToastHost } from './ui/medu-toast';
 import { PartyHost } from './party/PartyHost';
 import { MeProfile } from './screens/me/Profile';
 import { MeDevices } from './screens/me/Devices';
+import { MeApiKeys } from './screens/me/ApiKeys';
 import { MeHome } from './screens/me/HomeScreen';
 import { MePlayback } from './screens/me/Playback';
 import { MeSubtitles } from './screens/me/Subtitles';
@@ -120,6 +121,7 @@ const ROUTES: Route[] = [
   { pattern: '/wrapped/:year/:user', render: (p) => <LazyWrapped year={p.year} user={p.user} />, admin: true },
   { pattern: '/settings', render: () => <MeProfile /> },
   { pattern: '/settings/devices', render: () => <MeDevices /> },
+  { pattern: '/settings/api-keys', render: () => <MeApiKeys /> },
   { pattern: '/settings/home', render: () => <MeHome /> },
   { pattern: '/settings/playback', render: () => <MePlayback /> },
   { pattern: '/settings/subtitles', render: () => <MeSubtitles /> },

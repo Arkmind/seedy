@@ -353,6 +353,22 @@ export const myDevices = () => get<{ devices: MyDevice[] }>('/Seedy/Me/Devices')
 export const signOutDevice = (id: string) => del<void>('/Seedy/Me/Devices', { id });
 export const signOutOtherDevices = () => post<{ signedOut: number }>('/Seedy/Me/Devices/SignOutOthers');
 
+/* Settings · API keys: tokens that act as the person, for scripts and apps. The key itself only comes back when made. */
+export type ApiKeyLifetime = '30d' | '1m' | '6m' | '1y' | 'never';
+export interface MyApiKey {
+  id: string;
+  name: string;
+  last4: string;
+  createdAt: string;
+  /* null = never expires. */
+  expiresAt?: string | null;
+  /* To a few minutes; null = never used. */
+  lastUsedAt?: string | null;
+}
+export const myApiKeys = () => get<{ keys: MyApiKey[]; max: number }>('/Seedy/Me/ApiKeys');
+export const createApiKey = (name: string, expires: ApiKeyLifetime) => post<{ key: MyApiKey; token: string }>('/Seedy/Me/ApiKeys', { name, expires });
+export const revokeApiKey = (id: string) => del<void>(`/Seedy/Me/ApiKeys/${encodeURIComponent(id)}`);
+
 /* Notifications in this browser (lib/push.ts): Seedy's key to subscribe with, and this browser's subscription. */
 export const pushKey = () => get<{ publicKey: string }>('/Seedy/Me/Push');
 export const savePushSubscription = (body: { endpoint: string; p256dh: string; auth: string; lang: string }) => post<void>('/Seedy/Me/Push', body);
