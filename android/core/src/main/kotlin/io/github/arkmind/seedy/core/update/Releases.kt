@@ -14,6 +14,8 @@ import java.net.URL
 /** Where the app's releases live: their descriptions are the update screen's "What's new". */
 const val ReleasesRepo = "Arkmind/seedy"
 const val ReleasesPage = "https://github.com/$ReleasesRepo/releases"
+/** Seedy's privacy policy (PRIVACY.md), linked from About and from the Google Play listing. */
+const val PrivacyPolicyUrl = "https://github.com/$ReleasesRepo/blob/master/PRIVACY.md"
 
 /**
  * The app's version code for a version name, as android/app/build.gradle.kts computes it from the release tag:
