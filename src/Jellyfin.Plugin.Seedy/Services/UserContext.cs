@@ -77,15 +77,22 @@ public static class UserContext
         return id == Guid.Empty ? null : users.GetUserById(id);
     }
 
-    /// <summary>Gets whether a user administers the server.</summary>
+    /// <summary>Gets whether a user acts as an administrator here: an administrator, unless the current request came
+    /// with one of their API keys (keys never administer, see ApiKeyAccess.cs). For what the profile is, whatever the
+    /// request, use <see cref="IsAdministrator"/>.</summary>
+    /// <param name="user">User.</param>
+    /// <returns>True for administrators acting as such.</returns>
+    public static bool IsAdmin(this User user) => user.IsAdministrator() && ApiKeys.RequestKeyUser != user.Id;
+
+    /// <summary>Gets whether a profile is an administrator, however the current request was made.</summary>
     /// <param name="user">User.</param>
     /// <returns>True for administrators.</returns>
-    public static bool IsAdmin(this User user) => user.HasPermission(PermissionKind.IsAdministrator);
+    public static bool IsAdministrator(this User user) => user.HasPermission(PermissionKind.IsAdministrator);
 
     /// <summary>Lists the profiles admins first, then by name: the order the admin pages show them in, which also
     /// picks their avatar colours in the statistics.</summary>
     /// <param name="users">User manager.</param>
     /// <returns>Profiles.</returns>
     public static IEnumerable<User> InAdminOrder(this IUserManager users)
-        => users.GetUsers().OrderBy(u => !u.IsAdmin()).ThenBy(u => u.Username, StringComparer.OrdinalIgnoreCase);
+        => users.GetUsers().OrderBy(u => !u.IsAdministrator()).ThenBy(u => u.Username, StringComparer.OrdinalIgnoreCase);
 }

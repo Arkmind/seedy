@@ -124,7 +124,7 @@ public static partial class ConfigMapper
             return stored;
         }
 
-        if (user.IsAdmin())
+        if (user.IsAdministrator())
         {
             return new MediaRequestProfile { UserId = uid, MusicPerWeek = -1, BooksPerMonth = -1, AutoApprove = true };
         }

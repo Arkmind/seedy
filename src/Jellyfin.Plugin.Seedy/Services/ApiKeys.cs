@@ -24,9 +24,9 @@ public sealed record ApiKeyInfo(ApiKeyRow Row, string Last4, DateTime? LastUsedA
 
 /// <summary>
 /// Personal API keys: tokens that act as one profile, for scripts and apps that can't sign in. Each key is a Jellyfin
-/// access token on a device of its own, so it works wherever a signed-in token does (Authorization header, X-Emby-Token,
-/// ApiKey query) and only as far as the profile may go. Seedy keeps its name and expiry date, and signs the device out
-/// when it expires.
+/// access token on a device of its own, so it works wherever a signed-in token does (Authorization header, ApiKey query)
+/// and only as far as the profile may go; ApiKeyAccess.cs then keeps it to what a client app of a regular profile can
+/// reach, even for an administrator. Seedy keeps its name and expiry date, and signs the device out when it expires.
 /// </summary>
 public sealed class ApiKeys : IHostedService, IDisposable
 {
@@ -49,7 +49,11 @@ public sealed class ApiKeys : IHostedService, IDisposable
     private readonly IDeviceManager _devices;
     private readonly ISessionManager _sessions;
     private readonly ILogger<ApiKeys> _logger;
+    private static readonly AsyncLocal<Guid> RequestKeyOwner = new();
+
     private readonly SemaphoreSlim _wake = new(0);
+    private readonly object _tokensLock = new();
+    private Dictionary<string, Guid>? _tokens;
     private CancellationTokenSource? _stop;
     private Task? _loop;
 
@@ -66,6 +70,14 @@ public sealed class ApiKeys : IHostedService, IDisposable
         _devices = devices;
         _sessions = sessions;
         _logger = logger;
+    }
+
+    /// <summary>Gets or sets the profile whose key the current request came with (empty when it came without one). Set
+    /// for the whole request by ApiKeyAccess's middleware, so code far from the request can tell.</summary>
+    public static Guid RequestKeyUser
+    {
+        get => RequestKeyOwner.Value;
+        set => RequestKeyOwner.Value = value;
     }
 
     /// <summary>Gets the expiry choices Settings › API keys offers.</summary>
@@ -94,15 +106,27 @@ public sealed class ApiKeys : IHostedService, IDisposable
         return expiresAt is not null || lifetime == "never";
     }
 
-    /// <summary>Gets whether a request came in with one of these keys rather than a sign-in.</summary>
+    /// <summary>Gets whose key a token is.</summary>
+    /// <param name="token">An access token.</param>
+    /// <returns>The profile's id, or null when the token isn't a key.</returns>
+    public Guid? OwnerOf(string? token)
+    {
+        if (string.IsNullOrEmpty(token))
+        {
+            return null;
+        }
+
+        lock (_tokensLock)
+        {
+            _tokens ??= ReadTokens();
+            return _tokens.TryGetValue(token, out var owner) ? owner : null;
+        }
+    }
+
+    /// <summary>Gets whether a request was authenticated with one of these keys rather than a sign-in.</summary>
     /// <param name="principal">The request user.</param>
     /// <returns>True when its token is a key.</returns>
-    public bool IsKeyRequest(ClaimsPrincipal principal)
-    {
-        var token = principal.GetClaim("Jellyfin-Token");
-        return !string.IsNullOrEmpty(token)
-            && IsKeyDevice(_devices.GetDevices(new DeviceQuery { AccessToken = token, Limit = 1 }).Items.FirstOrDefault()?.DeviceId);
-    }
+    public bool IsKeyRequest(ClaimsPrincipal principal) => OwnerOf(principal.GetClaim("Jellyfin-Token")) is not null;
 
     /// <summary>Lists a profile's working keys, newest first; keys Jellyfin signed out (a password change does) go.</summary>
     /// <param name="userId">User id.</param>
@@ -140,6 +164,11 @@ public sealed class ApiKeys : IHostedService, IDisposable
         };
         device.DateLastActivity = device.DateCreated - NeverUsedOffset;
         device = await _devices.CreateDevice(device).ConfigureAwait(false);
+        lock (_tokensLock)
+        {
+            _tokens ??= ReadTokens();
+            _tokens[device.AccessToken] = user.Id;
+        }
 
         var row = new ApiKeyRow(id, user.Id.ToString("N"), name, device.DeviceId, Utc(device.DateCreated), expiresAt);
         try
@@ -216,6 +245,10 @@ public sealed class ApiKeys : IHostedService, IDisposable
     private static ApiKeyInfo Info(ApiKeyRow row, Device d)
         => new(row, d.AccessToken.Length >= 4 ? d.AccessToken[^4..] : d.AccessToken, d.DateLastActivity > d.DateCreated ? Utc(d.DateLastActivity) : null);
 
+    // Every key's token, from Jellyfin's devices (kept in memory there).
+    private Dictionary<string, Guid> ReadTokens()
+        => KeyDevices(null).Values.GroupBy(d => d.AccessToken, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().UserId, StringComparer.Ordinal);
+
     private Dictionary<string, Device> KeyDevices(Guid? userId)
         => _devices.GetDevices(new DeviceQuery { UserId = userId }).Items
             .Where(d => IsKeyDevice(d.DeviceId))
@@ -258,6 +291,12 @@ public sealed class ApiKeys : IHostedService, IDisposable
     {
         var now = DateTime.UtcNow;
         var devices = KeyDevices(null);
+        lock (_tokensLock)
+        {
+            // Jellyfin signs keys out too (a password change does); their tokens stop counting here.
+            _tokens = ReadTokens();
+        }
+
         DateTime? next = null;
         foreach (var row in _db.ApiKeys())
         {
@@ -284,6 +323,10 @@ public sealed class ApiKeys : IHostedService, IDisposable
         foreach (var d in _devices.GetDevices(new DeviceQuery { DeviceId = row.DeviceId }).Items.ToList())
         {
             await _sessions.Logout(d).ConfigureAwait(false);
+            lock (_tokensLock)
+            {
+                _tokens?.Remove(d.AccessToken);
+            }
         }
 
         _db.DeleteApiKey(row.Id);

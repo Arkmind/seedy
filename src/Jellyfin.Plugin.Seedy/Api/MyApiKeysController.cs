@@ -4,15 +4,14 @@ using System.Threading.Tasks;
 using Jellyfin.Plugin.Seedy.Services;
 using MediaBrowser.Controller.Library;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Jellyfin.Plugin.Seedy.Api;
 
 /// <summary>
 /// Settings › API keys: tokens that act as the person, for scripts and apps that can't sign in. Jellyfin's own API keys
-/// belong to no one and can do everything; these can do only what the person can. Managing them takes a real sign-in,
-/// so a key can't make itself a longer-lived one.
+/// belong to no one and can do everything; these can do only what the person's client apps can (ApiKeyAccess.cs).
+/// Managing them takes a real sign-in (ApiKeyGuard), so a key can't make itself a longer-lived one.
 /// </summary>
 [ApiController]
 [Route("Seedy/Me/ApiKeys")]
@@ -47,11 +46,6 @@ public class MyApiKeysController : ControllerBase
             return Unauthorized();
         }
 
-        if (_keys.IsKeyRequest(User))
-        {
-            return KeyForbidden();
-        }
-
         return new MyApiKeysDto { Keys = _keys.List(user.Id).Select(ToDto).ToList(), Max = ApiKeys.MaxPerProfile };
     }
 
@@ -65,11 +59,6 @@ public class MyApiKeysController : ControllerBase
         if (user is null)
         {
             return Unauthorized();
-        }
-
-        if (_keys.IsKeyRequest(User))
-        {
-            return KeyForbidden();
         }
 
         var name = body.Name?.Trim() ?? string.Empty;
@@ -104,11 +93,6 @@ public class MyApiKeysController : ControllerBase
             return Unauthorized();
         }
 
-        if (_keys.IsKeyRequest(User))
-        {
-            return KeyForbidden();
-        }
-
         return await _keys.Revoke(user.Id, id).ConfigureAwait(false) ? NoContent() : NotFound();
     }
 
@@ -121,7 +105,4 @@ public class MyApiKeysController : ControllerBase
         ExpiresAt = k.Row.ExpiresAt,
         LastUsedAt = k.LastUsedAt
     };
-
-    private ObjectResult KeyForbidden()
-        => StatusCode(StatusCodes.Status403Forbidden, "API keys can't manage API keys. Sign in to Seedy to do that.");
 }

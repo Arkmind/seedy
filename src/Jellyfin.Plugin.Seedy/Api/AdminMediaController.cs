@@ -174,7 +174,7 @@ public class AdminMediaController : ControllerBase
                 {
                     UserId = u.Id.ToString("N"),
                     Name = u.Username,
-                    IsAdmin = u.IsAdmin(),
+                    IsAdmin = u.IsAdministrator(),
                     MaxParentalRating = AdminController.RatingName(u, ratings),
                     ImageTag = _users.GetUserDto(u).PrimaryImageTag,
                     MusicPerWeek = p.MusicPerWeek,

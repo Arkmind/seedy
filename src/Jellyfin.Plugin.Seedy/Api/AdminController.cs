@@ -343,7 +343,7 @@ public class AdminController : ControllerBase
             {
                 UserId = user.Id.ToString("N"),
                 Name = user.Username,
-                IsAdmin = user.IsAdmin(),
+                IsAdmin = user.IsAdministrator(),
                 MaxParentalRating = RatingName(user, ratings),
                 HasImage = dto.PrimaryImageTag is not null,
                 ImageTag = dto.PrimaryImageTag,

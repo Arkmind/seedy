@@ -30,6 +30,9 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<MoviePicks>();
         serviceCollection.AddSingleton<DeviceTracker>();
         serviceCollection.AddSingleton<ApiKeys>();
+        serviceCollection.AddSingleton<ApiKeyGuard>();
+        // Jellyfin keeps ASP.NET's no-op transformation otherwise; this is the only one.
+        serviceCollection.AddSingleton<Microsoft.AspNetCore.Authentication.IClaimsTransformation, ApiKeyClaims>();
         serviceCollection.AddSingleton<ClientDecoding>();
         serviceCollection.AddSingleton<LoadedRanges>();
         serviceCollection.AddSingleton<RemoteStates>();
@@ -41,6 +44,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<TitleLanguageFilter>();
         serviceCollection.Configure<MvcOptions>(o =>
         {
+            o.Filters.AddService<ApiKeyGuard>();
             o.Filters.AddService<RemoteControlGuard>();
             o.Filters.AddService<TitleLanguageFilter>();
         });
@@ -63,6 +67,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddHostedService(sp => sp.GetRequiredService<LoadedRanges>());
         serviceCollection.AddHostedService(sp => sp.GetRequiredService<RequestAlerts>());
         serviceCollection.AddHostedService(sp => sp.GetRequiredService<TitleLanguagesFetch>());
+        serviceCollection.AddTransient<IStartupFilter, ApiKeyStartupFilter>();
         serviceCollection.AddTransient<IStartupFilter, RootRedirectStartupFilter>();
         serviceCollection.AddTransient<IStartupFilter, LoadedRangesStartupFilter>();
     }
