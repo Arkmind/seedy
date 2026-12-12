@@ -16,6 +16,8 @@
 }
 .btn-primary.me-ak-copy { height: 48px; padding: 0 20px; font-size: 14px; }
 .me-ak-how { font-size: 13px; line-height: 1.5; color: var(--seedy-text-3); overflow-wrap: anywhere; }
+.me-ak-how a { color: var(--seedy-text-2); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.me-ak-how a:hover { color: #ffffff; }
 .me-ak-how code {
   padding: 1px 6px; border-radius: 6px; background: var(--seedy-surface); color: var(--seedy-text-hero);
   font-family: 'Noto Sans Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 12px; white-space: nowrap;

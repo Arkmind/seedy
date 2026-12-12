@@ -579,7 +579,9 @@ const fr: Record<string, string> = {
   'Your admin can see these devices too, and sign them out from Admin › Devices.': 'Votre administrateur voit aussi ces appareils et peut les déconnecter depuis Admin › Appareils.',
 
   // API keys
-  'For scripts and apps that act as you, like Home Assistant or a sync script. A key can do anything you can do in Seedy, so keep it to yourself.': 'Pour les scripts et les apps qui agissent en votre nom, comme Home Assistant ou un script de synchronisation. Une clé peut faire tout ce que vous pouvez faire dans Seedy : gardez-la pour vous.',
+  'For scripts and apps that act as you, like Home Assistant or a sync script. A key reaches what your apps do, never the server’s administration, so keep it to yourself.': 'Pour les scripts et les apps qui agissent en votre nom, comme Home Assistant ou un script de synchronisation. Une clé accède à ce qu’accèdent vos apps, jamais à l’administration du serveur : gardez-la pour vous.',
+  'API docs': 'Docs de l’API',
+  'What a key can reach': 'Ce à quoi une clé accède',
   'Use it as you would a sign-in: send the header {header}, or add {query} to the address.': 'Utilisez-la comme une connexion : envoyez l’en-tête {header}, ou ajoutez {query} à l’adresse.',
   'Expires': 'Expiration',
   'Couldn’t load your keys.': 'Impossible de charger vos clés.',

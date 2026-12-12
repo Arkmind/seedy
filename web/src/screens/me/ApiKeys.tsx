@@ -15,6 +15,9 @@ import './apikeys.css';
 /* Settings · API keys: tokens that act as this profile, for scripts and apps that can't sign in. Built from the
    ServerApiKeys board (the admin's keys), with an expiry date. The key is shown in full once, when it's made. */
 
+/* The developer docs (docs/*.md in the repository), published with each release. */
+const DOCS_URL = 'https://arkmind.github.io/seedy/docs/';
+
 const LIFETIMES: { value: ApiKeyLifetime; label: string }[] = [
   { value: '30d', label: '30 days' },
   { value: '1m', label: '1 month' },
@@ -91,12 +94,18 @@ export function MeApiKeys() {
     <MeLayout
       page="apikeys"
       title={t('API keys')}
-      lede={t('For scripts and apps that act as you, like Home Assistant or a sync script. A key can do anything you can do in Seedy, so keep it to yourself.')}
+      lede={t('For scripts and apps that act as you, like Home Assistant or a sync script. A key reaches what your apps do, never the server’s administration, so keep it to yourself.')}
       actions={
-        <button type="button" class="btn btn-primary is-sm" disabled={!!keys && keys.length >= max} onClick={() => setAdding(true)}>
-          <Icon name="plus" size={15} stroke={2.6} />
-          {t('New key')}
-        </button>
+        <>
+          <a class="btn btn-secondary is-sm" href={DOCS_URL} target="_blank" rel="noreferrer">
+            {t('API docs')}
+            <Icon name="external" size={16} />
+          </a>
+          <button type="button" class="btn btn-primary is-sm" disabled={!!keys && keys.length >= max} onClick={() => setAdding(true)}>
+            <Icon name="plus" size={15} stroke={2.6} />
+            {t('New key')}
+          </button>
+        </>
       }
     >
       {created && (
@@ -114,7 +123,8 @@ export function MeApiKeys() {
             {tx('Use it as you would a sign-in: send the header {header}, or add {query} to the address.', {
               header: <code>Authorization: MediaBrowser Token="…"</code>,
               query: <code>?ApiKey=…</code>
-            })}
+            })}{' '}
+            <a href={`${DOCS_URL}api-keys.html#what-a-key-can-reach`} target="_blank" rel="noreferrer">{t('What a key can reach')}</a>
           </p>
         </section>
       )}
