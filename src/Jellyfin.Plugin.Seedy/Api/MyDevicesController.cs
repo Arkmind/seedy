@@ -182,7 +182,8 @@ public class MyDevicesController : ControllerBase
 
     private static DateTime Utc(DateTime d) => d.Kind == DateTimeKind.Utc ? d : DateTime.SpecifyKind(d, DateTimeKind.Utc);
 
-    private IEnumerable<Device> Mine(Guid userId) => _devices.GetDevices(new DeviceQuery { UserId = userId }).Items;
+    // API keys live on devices of their own; Settings › API keys handles them, and signing out everywhere spares them.
+    private IEnumerable<Device> Mine(Guid userId) => _devices.GetDevices(new DeviceQuery { UserId = userId }).Items.Where(d => !ApiKeys.IsKeyDevice(d.DeviceId));
 
     private string? ClaimValue(string type) => User.Claims.FirstOrDefault(c => c.Type == type)?.Value;
 

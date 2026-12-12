@@ -7,7 +7,7 @@ SHELL := /usr/bin/env bash
 JELLYFIN_IMAGE := $(shell sed -n 's/^ *image: \(jellyfin\/jellyfin:.*\)/\1/p' dev/docker-compose.yml)
 PYTHON_IMAGE := python:3.12-slim
 
-.PHONY: help build typecheck clean web web-mock android android-shared android-test android-shots dev-up dev-down dev-logs dev-install dev-media dev-libraries dev-seerr dev-arr dev-media-requests dev-plays
+.PHONY: help build typecheck docs clean web web-mock android android-shared android-test android-shots dev-up dev-down dev-logs dev-install dev-media dev-libraries dev-seerr dev-arr dev-media-requests dev-plays
 
 help:
 	@awk 'BEGIN { FS = ":.*## " } /^## / { printf "\n%s\n", substr($$0, 4) } /^[a-z-]+:.*## / { printf "  \033[1m%-19s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -19,6 +19,9 @@ build: ## Build the plugin into artifacts/ (seedy_<version>.zip and manifest.jso
 
 typecheck: ## Typecheck the web app
 	cd web && bun install --frozen-lockfile >/dev/null && bun run typecheck
+
+docs: ## Build the developer docs (docs/*.md) into artifacts/docs, as GitHub Pages serves them
+	python3 scripts/build-docs.py --out artifacts/docs
 
 clean: ## Remove build output
 	rm -rf artifacts web/dist src/Jellyfin.Plugin.Seedy/bin src/Jellyfin.Plugin.Seedy/obj src/Jellyfin.Plugin.Seedy/Web

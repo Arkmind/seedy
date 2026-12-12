@@ -192,7 +192,7 @@ public sealed class MediaRequestService
     private static MediaRequestProfileView ProfileOf(User user)
     {
         var p = ConfigMapper.MediaProfile(ConfigMapper.Current, user);
-        return new MediaRequestProfileView(p.MusicPerWeek, p.BooksPerMonth, p.AutoApprove && user.MaxParentalRatingScore is null || p.AutoApprove && user.IsAdmin());
+        return new MediaRequestProfileView(p.MusicPerWeek, p.BooksPerMonth, p.AutoApprove && user.MaxParentalRatingScore is null || p.AutoApprove && user.IsAdministrator());
     }
 
     private int Used(string userId, string kind)
