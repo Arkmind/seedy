@@ -139,9 +139,13 @@ public sealed class TwoStepStateDto
     /// <summary>Gets or sets a value indicating whether the admin asks admins (this profile is one) to keep it on.</summary>
     [JsonPropertyName("required")] public bool Required { get; set; }
 
+    /// <summary>Gets or sets when the first app was added (Seedy 1.1.0 reads it; newer clients read <see cref="Apps"/>).</summary>
     [JsonPropertyName("appAddedAt")] public DateTime? AppAddedAt { get; set; }
 
     [JsonPropertyName("hasApp")] public bool HasApp { get; set; }
+
+    /// <summary>Gets or sets the authenticator apps, oldest first.</summary>
+    [JsonPropertyName("apps")] public List<TwoStepAppDto> Apps { get; set; } = new();
 
     /// <summary>Gets or sets the phones that approve sign-ins.</summary>
     [JsonPropertyName("phones")] public List<TwoStepPhoneDto> Phones { get; set; } = new();
@@ -238,8 +242,34 @@ public sealed class TwoStepSetupBody
     /// <summary>Gets or sets the phones (device ids) that approve sign-ins.</summary>
     [JsonPropertyName("phones")] public List<string>? Phones { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether only the app is replaced.</summary>
+    /// <summary>Gets or sets a value indicating whether two-step is on and only an app changes.</summary>
     [JsonPropertyName("appOnly")] public bool AppOnly { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the new app joins the others. Without it, appOnly replaces them all
+    /// (Seedy 1.1.0, which had one app).</summary>
+    [JsonPropertyName("add")] public bool Add { get; set; }
+
+    /// <summary>Gets or sets what to call the new app ("Bitwarden").</summary>
+    [JsonPropertyName("name")] public string? Name { get; set; }
+}
+
+/// <summary>One authenticator app.</summary>
+public sealed class TwoStepAppDto
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets its name, or empty ("Authenticator app").</summary>
+    [JsonPropertyName("name")] public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("addedAt")] public DateTime AddedAt { get; set; }
+
+    [JsonPropertyName("lastUsedAt")] public DateTime? LastUsedAt { get; set; }
+}
+
+/// <summary>A new name.</summary>
+public sealed class TwoStepNameBody
+{
+    [JsonPropertyName("name")] public string? Name { get; set; }
 }
 
 /// <summary>Recovery codes, in order.</summary>

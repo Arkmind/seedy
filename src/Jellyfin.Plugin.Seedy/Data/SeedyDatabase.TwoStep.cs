@@ -5,14 +5,20 @@ using Microsoft.Data.Sqlite;
 
 namespace Jellyfin.Plugin.Seedy.Data;
 
-/// <summary>A profile's two-step settings.</summary>
+/// <summary>A profile's two-step settings. Its authenticator apps are <see cref="AuthAppRow"/>s.</summary>
 /// <param name="UserId">User id ("N").</param>
-/// <param name="Secret">The authenticator app's shared secret (base32), or null without an app.</param>
-/// <param name="AppAddedAt">When the app was added (UTC).</param>
 /// <param name="OnSince">When two-step was turned on (UTC).</param>
 /// <param name="Mode">"new" (trusted browsers skip it) or "always".</param>
-/// <param name="LastStep">The last 30-second step a code was accepted for, so a code works once.</param>
-public sealed record TwoStepRow(string UserId, string? Secret, DateTime? AppAddedAt, DateTime OnSince, string Mode, long LastStep);
+public sealed record TwoStepRow(string UserId, DateTime OnSince, string Mode);
+
+/// <summary>One authenticator app (Bitwarden, Google Authenticator…): its own secret, so each can go on its own.</summary>
+/// <param name="Id">Row id.</param>
+/// <param name="Name">What the profile called it, or empty ("Authenticator app").</param>
+/// <param name="Secret">Shared secret (base32).</param>
+/// <param name="AddedAt">When it was added (UTC).</param>
+/// <param name="LastStep">The last 30-second step a code from it was accepted for, so a code works once.</param>
+/// <param name="LastUsedAt">When a code from it last signed in (UTC).</param>
+public sealed record AuthAppRow(string Id, string Name, string Secret, DateTime AddedAt, long LastStep, DateTime? LastUsedAt);
 
 /// <summary>One recovery code.</summary>
 /// <param name="Index">1 to 10, as shown.</param>
@@ -44,7 +50,7 @@ public sealed record TrustRow(string Id, string Hash, string Label, string Devic
 /// <param name="Ip">Address, or null.</param>
 /// <param name="Network">"home" or "away", or null.</param>
 /// <param name="Outcome">phone, app, recovery, denied, wrong.</param>
-/// <param name="Via">The phone's name for phone and denied.</param>
+/// <param name="Via">The phone's name for phone and denied, the app's name (when it has one) for app.</param>
 public sealed record SignInLogRow(DateTime At, string Label, string? Ip, string? Network, string Outcome, string? Via);
 
 /// <summary>Two-step verification: settings, recovery codes, approving phones, trusted browsers and the sign-in log.</summary>
@@ -102,8 +108,31 @@ public sealed partial class SeedyDatabase
                 via TEXT
             );
             CREATE INDEX IF NOT EXISTS ix_two_step_log_user ON two_step_log(user_id, at);
+            CREATE TABLE IF NOT EXISTS two_step_apps (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                name TEXT NOT NULL DEFAULT '',
+                secret TEXT NOT NULL,
+                added_at INTEGER NOT NULL,
+                last_step INTEGER NOT NULL DEFAULT 0,
+                last_used_at INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS ix_two_step_apps_user ON two_step_apps(user_id, added_at);
             """;
         cmd.ExecuteNonQuery();
+
+        // 1.1.0 kept one app on the two_step row (secret, app_added_at, last_step): it becomes the first unnamed app.
+        using var tx = c.BeginTransaction();
+        using var move = c.CreateCommand();
+        move.Transaction = tx;
+        move.CommandText = """
+            INSERT INTO two_step_apps (id, user_id, name, secret, added_at, last_step)
+                SELECT lower(hex(randomblob(9))), user_id, '', secret, COALESCE(app_added_at, on_since), last_step
+                FROM two_step WHERE secret IS NOT NULL;
+            UPDATE two_step SET secret = NULL, app_added_at = NULL WHERE secret IS NOT NULL;
+            """;
+        move.ExecuteNonQuery();
+        tx.Commit();
     }
 
     /// <summary>Every profile with two-step on, by user id ("N").</summary>
@@ -112,7 +141,7 @@ public sealed partial class SeedyDatabase
     {
         using var c = Open();
         using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT user_id, secret, app_added_at, on_since, mode, last_step FROM two_step";
+        cmd.CommandText = "SELECT user_id, on_since, mode FROM two_step";
         return ReadAll(cmd, ReadTwoStep).ToDictionary(r => r.UserId, StringComparer.Ordinal);
     }
 
@@ -122,25 +151,127 @@ public sealed partial class SeedyDatabase
     {
         using var cmd = c.CreateCommand();
         cmd.CommandText = """
-            INSERT INTO two_step (user_id, secret, app_added_at, on_since, mode, last_step) VALUES ($u, $s, $a, $o, $m, $l)
-            ON CONFLICT(user_id) DO UPDATE SET secret = $s, app_added_at = $a, on_since = $o, mode = $m, last_step = $l
+            INSERT INTO two_step (user_id, on_since, mode) VALUES ($u, $o, $m)
+            ON CONFLICT(user_id) DO UPDATE SET on_since = $o, mode = $m
             """;
         Bind(cmd, "$u", row.UserId);
-        Bind(cmd, "$s", row.Secret);
-        Bind(cmd, "$a", MsOrNull(row.AppAddedAt));
         Bind(cmd, "$o", Ms(row.OnSince));
         Bind(cmd, "$m", row.Mode);
-        Bind(cmd, "$l", row.LastStep);
         cmd.ExecuteNonQuery();
     });
 
-    /// <summary>Turns two-step off for a profile: its app, codes, phones and trusted browsers go. The log stays.</summary>
+    /// <summary>A profile's authenticator apps, oldest first.</summary>
+    /// <param name="userId">User id ("N").</param>
+    /// <returns>Apps.</returns>
+    public List<AuthAppRow> AuthApps(string userId)
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT id, name, secret, added_at, last_step, last_used_at FROM two_step_apps WHERE user_id = $u ORDER BY added_at, id";
+        Bind(cmd, "$u", userId);
+        return ReadAll(cmd, r => new AuthAppRow(r.GetString(0), r.GetString(1), r.GetString(2), FromMs(r.GetInt64(3)), r.GetInt64(4), DateOrNull(r, 5)));
+    }
+
+    /// <summary>Adds an authenticator app; with <paramref name="replaceAll"/>, the profile's other apps go.</summary>
+    /// <param name="userId">User id ("N").</param>
+    /// <param name="app">The app.</param>
+    /// <param name="replaceAll">Remove the profile's other apps first.</param>
+    public void AddAuthApp(string userId, AuthAppRow app, bool replaceAll = false) => Write(c =>
+    {
+        using var tx = c.BeginTransaction();
+        if (replaceAll)
+        {
+            using var del = c.CreateCommand();
+            del.Transaction = tx;
+            del.CommandText = "DELETE FROM two_step_apps WHERE user_id = $u";
+            Bind(del, "$u", userId);
+            del.ExecuteNonQuery();
+        }
+
+        using var cmd = c.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            INSERT INTO two_step_apps (id, user_id, name, secret, added_at, last_step, last_used_at) VALUES ($i, $u, $n, $s, $a, $l, $t)
+            """;
+        Bind(cmd, "$i", app.Id);
+        Bind(cmd, "$u", userId);
+        Bind(cmd, "$n", app.Name);
+        Bind(cmd, "$s", app.Secret);
+        Bind(cmd, "$a", Ms(app.AddedAt));
+        Bind(cmd, "$l", app.LastStep);
+        Bind(cmd, "$t", MsOrNull(app.LastUsedAt));
+        cmd.ExecuteNonQuery();
+        tx.Commit();
+    });
+
+    /// <summary>Removes one of a profile's authenticator apps, or all of them when <paramref name="id"/> is null.</summary>
+    /// <param name="userId">User id ("N").</param>
+    /// <param name="id">The app, or null for all.</param>
+    /// <returns>How many went.</returns>
+    public int RemoveAuthApp(string userId, string? id)
+    {
+        var n = 0;
+        Write(c =>
+        {
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = id is null
+                ? "DELETE FROM two_step_apps WHERE user_id = $u"
+                : "DELETE FROM two_step_apps WHERE user_id = $u AND id = $i";
+            Bind(cmd, "$u", userId);
+            if (id is not null)
+            {
+                Bind(cmd, "$i", id);
+            }
+
+            n = cmd.ExecuteNonQuery();
+        });
+        return n;
+    }
+
+    /// <summary>Renames one of a profile's authenticator apps.</summary>
+    /// <param name="userId">User id ("N").</param>
+    /// <param name="id">The app.</param>
+    /// <param name="name">New name (empty for "Authenticator app").</param>
+    /// <returns>False when there's no such app.</returns>
+    public bool RenameAuthApp(string userId, string id, string name)
+    {
+        var n = 0;
+        Write(c =>
+        {
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = "UPDATE two_step_apps SET name = $n WHERE user_id = $u AND id = $i";
+            Bind(cmd, "$u", userId);
+            Bind(cmd, "$i", id);
+            Bind(cmd, "$n", name);
+            n = cmd.ExecuteNonQuery();
+        });
+        return n > 0;
+    }
+
+    /// <summary>Notes that a code from an app signed in: that step can't be used again.</summary>
+    /// <param name="userId">User id ("N").</param>
+    /// <param name="id">The app.</param>
+    /// <param name="step">The code's 30-second step.</param>
+    /// <param name="at">When (UTC).</param>
+    public void UseAuthApp(string userId, string id, long step, DateTime at) => Write(c =>
+    {
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "UPDATE two_step_apps SET last_step = $l, last_used_at = $t WHERE user_id = $u AND id = $i";
+        Bind(cmd, "$u", userId);
+        Bind(cmd, "$i", id);
+        Bind(cmd, "$l", step);
+        Bind(cmd, "$t", Ms(at));
+        cmd.ExecuteNonQuery();
+    });
+
+    /// <summary>Turns two-step off for a profile: its apps, codes, phones and trusted browsers go. The log stays.</summary>
     /// <param name="userId">User id ("N").</param>
     public void DeleteTwoStep(string userId) => Write(c =>
     {
         using var cmd = c.CreateCommand();
         cmd.CommandText = """
             DELETE FROM two_step WHERE user_id = $u;
+            DELETE FROM two_step_apps WHERE user_id = $u;
             DELETE FROM two_step_codes WHERE user_id = $u;
             DELETE FROM two_step_phones WHERE user_id = $u;
             DELETE FROM two_step_trust WHERE user_id = $u;
@@ -362,5 +493,5 @@ public sealed partial class SeedyDatabase
     }
 
     private static TwoStepRow ReadTwoStep(SqliteDataReader r)
-        => new(r.GetString(0), StrOrNull(r, 1), DateOrNull(r, 2), FromMs(r.GetInt64(3)), r.GetString(4), r.GetInt64(5));
+        => new(r.GetString(0), FromMs(r.GetInt64(1)), r.GetString(2));
 }
