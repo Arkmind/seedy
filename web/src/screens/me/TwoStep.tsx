@@ -1,10 +1,10 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'preact/hooks';
 import { ApiError } from '../../api/client';
 import {
-  beginSetup, codesText, confirmSetup, forgetTrusted, getTwoStep, newRecoveryCodes, recoveryCodes, removeApp, saveTrust,
+  beginSetup, codesText, confirmSetup, forgetTrusted, getTwoStep, newRecoveryCodes, recoveryCodes, removeApp, renameApp, saveTrust,
   setMode, setPhone, testPhone, trustThisBrowser, turnOff, turnOn,
-  type RecoveryCode, type TwoStepPhone, type TwoStepSetup, type TwoStepSignIn, type TwoStepState
+  type RecoveryCode, type TwoStepApp, type TwoStepPhone, type TwoStepSetup, type TwoStepSignIn, type TwoStepState
 } from '../../api/twostep';
 import { userStore } from '../../lib/app-state';
 import { copyText, downloadText } from '../../lib/clipboard';
@@ -47,6 +47,11 @@ function whenShort(d: Date): string {
   if (days === -1) return t('Yesterday');
   return sinceLabel(d);
 }
+
+/* The profile's authenticator apps, and what to call one. */
+const appsOf = (s: TwoStepState) => s.apps ?? [];
+const appName = (a: TwoStepApp) => a.name || t('Authenticator app');
+const MAX_APPS = 10;
 
 /* "at home", or the address it came from. */
 function where(s: { network?: string | null; ip?: string | null }): string {
@@ -97,12 +102,20 @@ export function TwoStepSection() {
         <Link to="/settings/two-step" class="tws-light-btn">{t('Manage')}</Link>
       </div>
       <div class="tws-tiles">
-        <Tile icon="authApp" title={t('Authenticator app')} sub={s.hasApp && s.appAddedAt ? t('Added {date}', { date: sinceLabel(new Date(s.appAddedAt)) }) : t('Not set up')} />
+        <AppsTile apps={appsOf(s)} />
         <Tile icon="phone" title={t('Phone approval')} sub={phones.length ? joinNames(phones) : t('Not set up')} />
         <Tile icon="recoveryKey" title={t('Recovery codes')} sub={t('{n} of {total} left', { n: s.recoveryLeft, total: s.recoveryTotal })} />
       </div>
     </section>
   );
+}
+
+/* "Authenticator app · Added 2 Dec"; with names or several, "Bitwarden and Google Authenticator". */
+function AppsTile({ apps }: { apps: TwoStepApp[] }) {
+  const sub = apps.length === 0 ? t('Not set up')
+    : apps.length === 1 && !apps[0].name ? t('Added {date}', { date: sinceLabel(new Date(apps[0].addedAt)) })
+    : joinNames(apps.map(appName));
+  return <Tile icon="authApp" title={apps.length > 1 ? t('Authenticator apps') : t('Authenticator app')} sub={sub} />;
 }
 
 function Tile({ icon, title, sub }: { icon: IconName; title: string; sub: string }) {
@@ -140,7 +153,9 @@ export function MeTwoStep() {
 
 function OnPage({ s, reload }: { s: TwoStepState; reload: () => void }) {
   const user = useStore(userStore);
-  const [replace, setReplace] = useState(false);
+  const [addApp, setAddApp] = useState(false);
+  const [renaming, setRenaming] = useState<TwoStepApp | null>(null);
+  const apps = appsOf(s);
   const [codes, setCodes] = useState<{ list: RecoveryCode[]; fresh: boolean } | null>(null);
   const [addPhone, setAddPhone] = useState(false);
   const [busy, setBusy] = useState('');
@@ -169,13 +184,19 @@ function OnPage({ s, reload }: { s: TwoStepState; reload: () => void }) {
     }))) return;
     await run('off', async () => { await turnOff(); if (user) saveTrust(user.Name, null); }, t('Two-step is off'));
   };
-  const dropApp = async () => {
-    if (!s.phones.length) {
-      await confirm({ title: t('Keep a way in'), text: t('Add a phone first: then sign-ins can use a tap on it instead of the app.'), action: t('OK'), cancel: false });
+  const dropApp = async (a: TwoStepApp) => {
+    const name = appName(a);
+    if (apps.length === 1 && !s.phones.length) {
+      await confirm({ title: t('Keep a way in'), text: t('Add another app or a phone first: then sign-ins still have a way to ask you.'), action: t('OK'), cancel: false });
       return;
     }
-    if (!(await confirm({ title: t('Remove the authenticator app?'), text: t('Sign-ins will ask for a tap on your phone, or a recovery code.'), action: t('Remove'), danger: true }))) return;
-    await run('app', removeApp, t('Authenticator app removed'));
+    if (!(await confirm({
+      title: t('Remove {name}?', { name }),
+      text: apps.length > 1 ? t('Its codes stop working. Your other apps keep working.') : t('Sign-ins will ask for a tap on your phone, or a recovery code.'),
+      action: t('Remove'),
+      danger: true
+    }))) return;
+    await run('app:' + a.id, () => removeApp(a.id), t('{name} removed', { name }));
   };
   const dropPhone = async (p: TwoStepPhone) => {
     if (!(await confirm({ title: t('Remove {name}?', { name: p.name }), text: t('It stops getting sign-in requests. Seedy stays signed in on it.'), action: t('Remove'), danger: true }))) return;
@@ -243,14 +264,36 @@ function OnPage({ s, reload }: { s: TwoStepState; reload: () => void }) {
         <h2 id="tsw-h" class="tws-block-title">{t('Ways to prove it’s you')}</h2>
         <p class="tws-section-help">{t('Seedy asks for one of these after your password. Keep at least two, so losing a phone doesn’t lock you out.')}</p>
         <div class="tws-rows">
-          <Row icon="authApp" title={t('Authenticator app')}
-            sub={s.hasApp
-              ? t('Added {date}. Codes from any app: Aegis, 2FAS, Google Authenticator, a password manager…', { date: s.appAddedAt ? sinceLabel(new Date(s.appAddedAt)) : '' })
+          <Row icon="authApp" title={apps.length > 1 ? t('Authenticator apps') : t('Authenticator app')}
+            sub={apps.length
+              ? t('Codes from any app: Aegis, 2FAS, Google Authenticator, a password manager… Add one for each app you use.')
               : t('Not set up. Codes from any app: Aegis, 2FAS, Google Authenticator, a password manager…')}
           >
-            <button type="button" class="tws-small-btn" onClick={() => setReplace(true)}>{s.hasApp ? t('Replace') : t('Add')}</button>
-            {s.hasApp && <button type="button" class="tws-small-btn is-quiet" disabled={busy === 'app'} onClick={dropApp}>{t('Remove')}</button>}
+            <button
+              type="button"
+              class="tws-small-btn"
+              disabled={apps.length >= MAX_APPS}
+              title={apps.length >= MAX_APPS ? t('That’s {n} apps already. Remove one to add another.', { n: MAX_APPS }) : undefined}
+              onClick={() => setAddApp(true)}
+            >
+              {t('Add an app')}
+            </button>
           </Row>
+          {apps.length > 0 && (
+            <div class="tws-phones">
+              {apps.map((a) => (
+                <div key={a.id} class="tws-phone">
+                  <span aria-hidden="true" class="tws-phone-icon"><Icon name="authApp" size={19} stroke={2} /></span>
+                  <span class="tws-phone-text">
+                    <span class="tws-phone-name">{appName(a)}</span>
+                    <span class="tws-phone-sub">{[t('Added {date}', { date: sinceLabel(new Date(a.addedAt)) }), lastUsed(day(a.lastUsedAt))].filter(Boolean).join(' · ')}</span>
+                  </span>
+                  <button type="button" class="tws-small-btn" onClick={() => setRenaming(a)}>{t('Rename')}</button>
+                  <button type="button" class="tws-small-btn is-quiet" disabled={busy === 'app:' + a.id} onClick={() => dropApp(a)}>{t('Remove')}</button>
+                </div>
+              ))}
+            </div>
+          )}
           <Row icon="phone" title={t('Approve on a phone')} sub={t('A notification in the Seedy app. You tap the number the browser shows.')}>
             <button type="button" class="tws-small-btn" onClick={() => setAddPhone(true)}>{t('Add a phone')}</button>
           </Row>
@@ -311,7 +354,8 @@ function OnPage({ s, reload }: { s: TwoStepState; reload: () => void }) {
 
       <Recent s={s} />
 
-      <ReplaceDialog open={replace} hasApp={s.hasApp} onClose={() => setReplace(false)} onDone={() => { setReplace(false); toast(s.hasApp ? t('Authenticator app replaced') : t('Authenticator app added')); reload(); }} />
+      <AddAppDialog open={addApp} onClose={() => setAddApp(false)} onDone={(name) => { setAddApp(false); toast(t('{name} added', { name: name || t('Authenticator app') })); reload(); }} />
+      <RenameAppDialog app={renaming} onClose={() => setRenaming(null)} onDone={() => { setRenaming(null); reload(); }} />
       <CodesDialog codes={codes} issuer={s.issuer} onClose={() => setCodes(null)} />
       <AddPhoneDialog open={addPhone} s={s} onClose={() => setAddPhone(false)} onAdded={() => { setAddPhone(false); reload(); }} />
     </>
@@ -336,7 +380,7 @@ function Row({ icon, title, sub, children }: { icon: IconName; title: string; su
 function outcome(s: TwoStepSignIn): { text: string; bad: boolean } {
   switch (s.outcome) {
     case 'phone': return { text: t('Approved on {phone}', { phone: s.via ?? t('your phone') }), bad: false };
-    case 'app': return { text: t('Code from the authenticator app'), bad: false };
+    case 'app': return { text: s.via ? t('Code from {app}', { app: s.via }) : t('Code from the authenticator app'), bad: false };
     case 'recovery': return { text: t('Recovery code'), bad: false };
     case 'denied': return { text: t('Turned down on {phone}, password was right', { phone: s.via ?? t('your phone') }), bad: true };
     default: return { text: t('Wrong codes, password was right'), bad: true };
@@ -410,8 +454,10 @@ function DialogHead({ step, of, onClose }: { step?: number; of?: number; onClose
 }
 
 /* Step 1, also the whole of Replace: the QR code, the key, and the first code from the app. */
-function ScanStep({ setup, code, setCode, error, busy, onConfirm }: {
+function ScanStep({ setup, code, setCode, error, busy, onConfirm, children }: {
   setup: TwoStepSetup | null; code: string; setCode: (v: string) => void; error: string; busy: boolean; onConfirm: (code: string) => void;
+  /* Between the QR code and the code: Add an app's name field. */
+  children?: ComponentChildren;
 }) {
   const path = useMemo(() => (setup ? qrPath(setup.uri, 150) : ''), [setup?.uri]);
   const groups = setup ? setup.secret.match(/.{1,4}/g) ?? [] : [];
@@ -435,6 +481,7 @@ function ScanStep({ setup, code, setCode, error, busy, onConfirm }: {
           </button>
         </div>
       </div>
+      {children}
       <div class="tws-dlg-field">
         <span class="tws-dlg-label">{t('Then type the code it shows')}</span>
         <CodeInput value={code} onChange={setCode} onComplete={onConfirm} invalid={!!error} disabled={!setup || busy} size="md" autoFocus={!!setup} />
@@ -569,24 +616,27 @@ function SetupDialog({ open, state, onClose, onDone }: { open: boolean; state: T
   );
 }
 
-/* A new authenticator app in place of the old one (or the first, after removing it). */
-function ReplaceDialog({ open, hasApp, onClose, onDone }: { open: boolean; hasApp: boolean; onClose: () => void; onDone: () => void }) {
+/* Another authenticator app (Bitwarden next to Google Authenticator): its own key, so each can go on its own. */
+function AddAppDialog({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: (name: string) => void }) {
   const [setup, setSetup] = useState<TwoStepSetup | null>(null);
+  const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
-    setSetup(null); setCode(''); setError(''); setBusy(false);
-    beginSetup(true).then(setSetup, () => setError(t('Couldn’t start. Close this and try again.')));
+    setSetup(null); setName(''); setCode(''); setError(''); setBusy(false);
+    beginSetup(true).then(setSetup, (e) => setError(e instanceof ApiError && e.status === 409
+      ? t('That’s {n} apps already. Remove one to add another.', { n: MAX_APPS })
+      : t('Couldn’t start. Close this and try again.')));
   }, [open]);
   const save = async (value: string) => {
     if (!setup || busy || value.length !== 6) return;
     setBusy(true);
     setError('');
     try {
-      await confirmSetup(setup.id, value);
-      onDone();
+      await confirmSetup(setup.id, value, name.trim());
+      onDone(name.trim());
     } catch (e) {
       setError(wrongSetupCode(e));
       setBusy(false);
@@ -595,11 +645,65 @@ function ReplaceDialog({ open, hasApp, onClose, onDone }: { open: boolean; hasAp
   return (
     <Sheet open={open} onClose={onClose} class="tws-dialog" labelledBy="tws-dlg-h">
       <DialogHead onClose={onClose} />
-      <ScanStep setup={setup} code={code} setCode={(v) => { setCode(v); setError(''); }} error={error} busy={busy} onConfirm={save} />
-      {hasApp && <p class="tws-dlg-note">{t('The app you use now stops working once this one is in.')}</p>}
+      <ScanStep setup={setup} code={code} setCode={(v) => { setCode(v); setError(''); }} error={error} busy={busy} onConfirm={save}>
+        <label class="tws-dlg-field">
+          <span class="tws-dlg-label">{t('Name it')}</span>
+          <input
+            class="field tws-name-input"
+            type="text"
+            maxLength={40}
+            autocomplete="off"
+            placeholder={t('Bitwarden, Google Authenticator…')}
+            value={name}
+            onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)}
+          />
+        </label>
+      </ScanStep>
       <div class="tws-dlg-actions">
         <button type="button" class="tws-dlg-btn" onClick={onClose}>{t('Cancel')}</button>
-        <button type="button" class="tws-dlg-btn is-primary" disabled={code.length !== 6 || busy} onClick={() => void save(code)}>{busy ? t('Checking…') : t('Save')}</button>
+        <button type="button" class="tws-dlg-btn is-primary" disabled={code.length !== 6 || busy} onClick={() => void save(code)}>{busy ? t('Checking…') : t('Add')}</button>
+      </div>
+    </Sheet>
+  );
+}
+
+function RenameAppDialog({ app, onClose, onDone }: { app: TwoStepApp | null; onClose: () => void; onDone: () => void }) {
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  // Before the first paint, so nothing typed in the open dialog is overwritten.
+  useLayoutEffect(() => { if (app) { setName(app.name); setBusy(false); } }, [app]);
+  const save = async () => {
+    if (!app || busy) return;
+    setBusy(true);
+    try {
+      await renameApp(app.id, name.trim());
+      onDone();
+    } catch {
+      toast(t('Couldn’t save that. Try again.'), 'error');
+      setBusy(false);
+    }
+  };
+  return (
+    <Sheet open={!!app} onClose={onClose} class="tws-dialog" labelledBy="tws-dlg-h">
+      <DialogHead onClose={onClose} />
+      <form class="tws-dlg-copy" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+        <h2 id="tws-dlg-h" class="tws-dlg-title">{t('Rename this app')}</h2>
+        <p class="tws-dlg-text">{t('So you can tell your apps apart: the one you scanned the code with.')}</p>
+        <input
+          class="field tws-name-input"
+          type="text"
+          maxLength={40}
+          autocomplete="off"
+          aria-label={t('Name it')}
+          placeholder={t('Authenticator app')}
+          value={name}
+          onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)}
+          autoFocus
+        />
+      </form>
+      <div class="tws-dlg-actions">
+        <button type="button" class="tws-dlg-btn" onClick={onClose}>{t('Cancel')}</button>
+        <button type="button" class="tws-dlg-btn is-primary" disabled={busy} onClick={() => void save()}>{t('Save')}</button>
       </div>
     </Sheet>
   );

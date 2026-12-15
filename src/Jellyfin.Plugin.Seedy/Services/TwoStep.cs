@@ -183,8 +183,8 @@ public sealed class TwoStepSetup
     /// <summary>Gets a value indicating whether the new app takes the place of every other one (Seedy 1.1.0's Replace).</summary>
     public bool ReplaceAll { get; init; }
 
-    /// <summary>Gets what the profile calls the new app ("Bitwarden"), or empty.</summary>
-    public string Name { get; init; } = string.Empty;
+    /// <summary>Gets or sets what the profile calls the new app ("Bitwarden"), or empty.</summary>
+    public string Name { get; set; } = string.Empty;
 
     /// <summary>Gets when it's dropped.</summary>
     public required DateTime Expires { get; init; }
@@ -692,8 +692,9 @@ public sealed class TwoStep
     /// <param name="user">Profile.</param>
     /// <param name="setupId">Setup.</param>
     /// <param name="code">Typed code.</param>
+    /// <param name="name">The app's name, when it's given only now (typed while scanning).</param>
     /// <returns>The setup once confirmed, or null when the code (or the setup) is wrong.</returns>
-    public TwoStepSetup? ConfirmSetup(User user, string? setupId, string? code)
+    public TwoStepSetup? ConfirmSetup(User user, string? setupId, string? code, string? name = null)
     {
         if (FindSetup(user, setupId) is not { } s || Totp.Match(s.Secret, code ?? string.Empty, DateTime.UtcNow, -1) is not { } step)
         {
@@ -701,6 +702,11 @@ public sealed class TwoStep
         }
 
         s.Step = step;
+        if (name is not null)
+        {
+            s.Name = CleanName(name);
+        }
+
         if (!s.AppOnly)
         {
             s.Codes ??= NewCodes();

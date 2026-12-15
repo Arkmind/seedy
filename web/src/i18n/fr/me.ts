@@ -728,7 +728,20 @@ const fr: Record<string, string> = {
   'Couldn’t add {name}.': 'Impossible d’ajouter {name}.',
   'Sign in to Seedy for Android with your profile, then turn on {path} on the phone, or pick it here.': 'Connectez-vous à Seedy pour Android avec votre profil, puis activez {path} sur le téléphone, ou choisissez-le ici.',
   'Settings › Profile and sign-in › Approve sign-ins on this phone': 'Paramètres › Profil et connexion › Valider les connexions sur ce téléphone',
-  'No other phone is signed in to Seedy as you yet.': 'Aucun autre téléphone n’est encore connecté à Seedy avec votre profil.'
+  'No other phone is signed in to Seedy as you yet.': 'Aucun autre téléphone n’est encore connecté à Seedy avec votre profil.',
+
+  // Several authenticator apps (TwoStep.tsx)
+  'Authenticator apps': 'Applications d’authentification',
+  'Add another app or a phone first: then sign-ins still have a way to ask you.': 'Ajoutez d’abord une autre application ou un téléphone : les connexions auront toujours un moyen de vous demander.',
+  'Its codes stop working. Your other apps keep working.': 'Ses codes cessent de fonctionner. Vos autres applications continuent de fonctionner.',
+  'Codes from any app: Aegis, 2FAS, Google Authenticator, a password manager… Add one for each app you use.': 'Codes de n’importe quelle application : Aegis, 2FAS, Google Authenticator, un gestionnaire de mots de passe… Ajoutez-en une pour chaque application que vous utilisez.',
+  'That’s {n} apps already. Remove one to add another.': 'Vous avez déjà {n} applications. Retirez-en une pour en ajouter une autre.',
+  '{name} added': '{name} ajoutée',
+  'Code from {app}': 'Code de {app}',
+  'Name it': 'Nommez-la',
+  'Bitwarden, Google Authenticator…': 'Bitwarden, Google Authenticator…',
+  'Rename this app': 'Renommer cette application',
+  'So you can tell your apps apart: the one you scanned the code with.': 'Pour distinguer vos applications : celle avec laquelle vous avez scanné le code.'
 };
 
 export default fr;

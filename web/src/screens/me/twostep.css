@@ -126,6 +126,7 @@
 .tws-key-copy:hover:not(:disabled) { background: #2e2e2e; }
 .tws-dlg-field { display: flex; flex-direction: column; gap: 8px; }
 .tws-dlg-label { font-size: 13px; font-weight: 700; color: var(--seedy-text-hero); }
+.tws-name-input { width: 100%; box-sizing: border-box; margin-top: 4px; }
 
 .tws-dlg-actions { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; }
 .tws-dlg-actions.is-one { grid-template-columns: 1fr; }

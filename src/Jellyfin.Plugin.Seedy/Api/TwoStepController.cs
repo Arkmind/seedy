@@ -271,7 +271,7 @@ public class TwoStepController : ControllerBase
             return Unauthorized();
         }
 
-        var s = _twoStep.ConfirmSetup(user, body.Id, body.Code);
+        var s = _twoStep.ConfirmSetup(user, body.Id, body.Code, body.Name);
         if (s is null)
         {
             return BadRequest(new TwoStepResultDto { State = "wrong" });
