@@ -91,7 +91,8 @@ fun CodeBoxes(
     BasicTextField(
         value = code,
         onValueChange = onChange,
-        enabled = enabled,
+        // Read-only rather than disabled while a code is checked: disabling drops focus, and the keyboard with it.
+        readOnly = !enabled,
         singleLine = true,
         interactionSource = interaction,
         textStyle = BaseText.copy(color = Color.Transparent),
@@ -238,7 +239,8 @@ fun StepKicker(step: Int, of: String, total: Int = 3) {
 /** A row's dot and line in the recent sign-ins (green when it went through, red when it didn't). */
 @Composable
 fun RowScope.DotLine(text: String, ok: Boolean) {
-    Box(Modifier.size(6.dp).clip(CircleShape).background(if (ok) SeedyColors.Ok else SeedyColors.Danger))
+    // On the first line's middle when the text wraps.
+    Box(Modifier.padding(top = 6.dp).size(6.dp).clip(CircleShape).background(if (ok) SeedyColors.Ok else SeedyColors.Danger))
     SText(text, Modifier.weight(1f, fill = false).padding(start = 6.dp), size = 12.sp, color = if (ok) SeedyColors.Ok else SeedyColors.Danger)
 }
 

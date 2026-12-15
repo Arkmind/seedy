@@ -243,10 +243,14 @@ class TwoStepViewModel(private val core: SeedyCore, private val session: UserSes
     }
 
     override fun test(id: String) {
-        val name = _state.value.state?.phones?.firstOrNull { it.id == id }?.name.orEmpty()
+        val phone = _state.value.state?.phones?.firstOrNull { it.id == id }
         viewModelScope.launch {
             io { api.testPhone(id) }
-                .onSuccess { r -> if (r != null) note(t("Sent. Tap {number} on {phone}.", "number" to r.number, "phone" to name)) else failed() }
+                .onSuccess { r ->
+                    if (r == null) return@onSuccess failed()
+                    if (phone?.current == true) Approvals.testSent(session.server.id, session.account.userId, r.number)
+                    note(t("Sent. Tap {number} on {phone}.", "number" to r.number, "phone" to phone?.name.orEmpty()))
+                }
                 .onFailure { failed() }
         }
     }

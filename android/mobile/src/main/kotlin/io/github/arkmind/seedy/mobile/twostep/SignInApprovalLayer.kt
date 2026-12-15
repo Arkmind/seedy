@@ -89,7 +89,7 @@ fun SignInApprovalLayer(core: SeedyCore) {
         }
         current != null -> ApproveScreen(
             current, now,
-            busy = busy, error = error,
+            busy = busy, error = error, hint = Approvals.testNumber(current),
             onPick = { n ->
                 busy = true
                 scope.launch {

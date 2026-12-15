@@ -155,6 +155,17 @@ object Approvals {
         return r
     }
 
+    /** Tests sent from this phone to itself, by profile: the number Settings showed (the approve screen covers it). */
+    private val tests = ConcurrentHashMap<String, Int>()
+
+    fun testSent(serverId: String, userId: String, number: Int) {
+        tests[key(serverId, userId)] = number
+    }
+
+    /** The number of a test this phone sent to itself, when [a] is that test. */
+    fun testNumber(a: Approval): Int? =
+        tests[key(a.serverId, a.userId)]?.takeIf { a.request.test && it in a.request.options }
+
     /** Leaves [a] out of [waiting] (it ran out, or the person closed it without answering). */
     fun drop(a: Approval) {
         dismissed += a.request.id

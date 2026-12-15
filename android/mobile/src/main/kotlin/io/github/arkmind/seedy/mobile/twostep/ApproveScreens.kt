@@ -77,6 +77,8 @@ fun ApproveScreen(
     onClose: () -> Unit,
     busy: Boolean = false,
     error: String? = null,
+    /** A test sent from this phone: the number its Settings page showed, now hidden under this screen. */
+    hint: Int? = null,
 ) {
     BackHandler(onBack = onClose)
     val r = a.request
@@ -122,7 +124,11 @@ fun ApproveScreen(
                     }
                 }
                 SText(
-                    if (r.test) t("The right number shows the test worked. Nothing signs in.") else t("The right number signs the browser in. A wrong one stops it."),
+                    when {
+                        hint != null -> t("Sent from this phone: the right number is {number}. Nothing signs in.", "number" to hint)
+                        r.test -> t("The right number shows the test worked. Nothing signs in.")
+                        else -> t("The right number signs the browser in. A wrong one stops it.")
+                    },
                     size = 12.sp, lineHeight = 1.45f, color = SeedyColors.Text3,
                 )
                 error?.let { SText(it, size = 13.sp, weight = 600, color = SeedyColors.Danger) }

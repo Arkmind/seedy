@@ -139,7 +139,7 @@ fun TwoStepPage(page: TwoStepPageState, actions: TwoStepActions, nav: SettingsNa
                         SIcon(TwoStepIcons.Globe, Modifier.padding(top = 1.dp), size = 18.dp, color = SeedyColors.Text2)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             SText("${r.device} · ${fromLabel(r.network, r.ip)}", size = 14.sp, weight = 700, color = SeedyColors.White)
-                            Row(verticalAlignment = Alignment.CenterVertically) { DotLine(line, ok) }
+                            Row { DotLine(line, ok) }
                         }
                         SText(recentWhen(r, clock), size = 12.sp, color = SeedyColors.Text3, maxLines = 1)
                     }

@@ -84,6 +84,7 @@
  "Seedy on {phone} gets a request": "Seedy sur {phone} reçoit une demande",
  "Send a test": "Envoyer un test",
  "Send it again": "Renvoyer",
+ "Sent from this phone: the right number is {number}. Nothing signs in.": "Envoyé depuis ce téléphone : le bon nombre est {number}. Rien ne se connecte.",
  "Sent. Tap {number} on {phone}.": "Envoyé. Touchez {number} sur {phone}.",
  "Show codes": "Afficher les codes",
  "Sign-in request": "Demande de connexion",
