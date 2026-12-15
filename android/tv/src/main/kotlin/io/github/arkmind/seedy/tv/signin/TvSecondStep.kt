@@ -22,7 +22,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -89,9 +88,9 @@ fun TvSecondStepScreen(
         },
     ) {
         Column(
-            Modifier.padding(top = if (LocalTyping.current) 28.bp else 40.bp).width(1100.bp),
+            Modifier.padding(top = if (LocalTyping.current) 20.bp else 28.bp).width(1100.bp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(28.bp),
+            verticalArrangement = Arrangement.spacedBy(22.bp),
         ) {
             when (s.mode) {
                 Mode.Phone -> Phone(s, actions, now, first)
@@ -110,7 +109,7 @@ fun TvSecondStepScreen(
 
 @Composable
 private fun Lede(text: String) {
-    SText(text, Modifier.width(1000.bp), size = 26.bsp, lineHeight = 1.5f, color = SeedyColors.TextHero, align = TextAlign.Center)
+    SText(text, Modifier.width(1000.bp), size = 24.bsp, lineHeight = 1.45f, color = SeedyColors.TextHero, align = TextAlign.Center)
 }
 
 @Composable
@@ -134,7 +133,7 @@ private fun Trust(s: SecondStepState, actions: SecondStepActions) {
     if (!s.canTrust) return
     TvPressable({ actions.setTrust(!s.trust) }) { focused ->
         Row(
-            Modifier.focusRing(focused, radius = 14.bp, gap = 4.bp, ring = 4.bp).padding(horizontal = 12.bp, vertical = 10.bp),
+            Modifier.focusRing(focused, radius = 14.bp, gap = 4.bp, ring = 4.bp).padding(horizontal = 12.bp, vertical = 6.bp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.bp),
         ) {
@@ -156,15 +155,15 @@ private fun Phone(s: SecondStepState, actions: SecondStepActions, now: Long, fir
     val phone = s.phoneNames.joinToString(", ").ifEmpty { t("your phone") }
     Lede(t("We sent a sign-in request to Seedy on your {phone}. Open it and tap the number below. It makes sure the request came from this screen.", "phone" to phone))
     Column(
-        Modifier.clip(RoundedCornerShape(36.bp)).background(SeedyColors.Row).padding(horizontal = 80.bp, vertical = 36.bp),
+        Modifier.clip(RoundedCornerShape(32.bp)).background(SeedyColors.Row).padding(horizontal = 80.bp, vertical = 24.bp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(22.bp),
+        verticalArrangement = Arrangement.spacedBy(12.bp),
     ) {
         SText(t("Tap this number on your phone"), size = 22.bsp, weight = 700, color = SeedyColors.Text2)
         BasicText(
             s.number?.toString() ?: "··",
             style = BaseText.copy(
-                fontFamily = FontFamily.Monospace, fontSize = 150.bsp, lineHeight = 1.em, fontWeight = FontWeight(800), letterSpacing = 0.04.em,
+                fontFeatureSettings = "tnum", fontSize = 116.bsp, lineHeight = 1.em, fontWeight = FontWeight(800), letterSpacing = 0.04.em,
                 color = if (s.phoneExpired) SeedyColors.Stroke else SeedyColors.White,
             ),
         )
