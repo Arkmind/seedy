@@ -19,6 +19,7 @@ import io.github.arkmind.seedy.core.session.SessionState
 import io.github.arkmind.seedy.mobile.MobileApp
 import io.github.arkmind.seedy.mobile.notify.RequestAlerts
 import io.github.arkmind.seedy.mobile.notify.RequestLinks
+import io.github.arkmind.seedy.mobile.twostep.SignInNotes
 import io.github.arkmind.seedy.tv.TvApp
 import io.github.arkmind.seedy.tv.watchnext.WatchNext
 import io.github.arkmind.seedy.tv.watchnext.WatchNextLinks
@@ -45,7 +46,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val core = (application as SeedyApp).core
         tv = isTelevision()
-        if (tv) WatchNextLinks.take(intent) else RequestLinks.take(this, intent)
+        if (tv) WatchNextLinks.take(intent) else takeLinks(intent)
 
         lifecycleScope.launch {
             // The language this device showed last, so the first screen is already in it; then the session.
@@ -55,7 +56,10 @@ class MainActivity : ComponentActivity() {
             if (core.sessions.state.value == SessionState.Starting) core.sessions.start()
         }
 
-        if (tv) WatchNext.watch(this, core) else watchRequests(core)
+        if (tv) WatchNext.watch(this, core) else {
+            watchRequests(core)
+            SignInNotes.start(this)
+        }
 
         // The profile's language (Settings · Display) wins once someone is signed in with Seedy; without the plugin,
         // the one chosen on this device. A change reloads the activity into it.
@@ -96,7 +100,13 @@ class MainActivity : ComponentActivity() {
     /** Phones: a request notification tapped while the app is open; TVs: a card from the home screen's row. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (tv) WatchNextLinks.take(intent) else RequestLinks.take(this, intent)
+        if (tv) WatchNextLinks.take(intent) else takeLinks(intent)
+    }
+
+    /** Phones: a request notification, or a two-step sign-in request's (Answer, or "Sign-in stopped"). */
+    private fun takeLinks(intent: Intent?) {
+        RequestLinks.take(this, intent)
+        SignInNotes.take(this, intent)
     }
 
     /**

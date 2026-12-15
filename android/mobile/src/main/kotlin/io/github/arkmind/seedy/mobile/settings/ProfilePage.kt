@@ -43,6 +43,7 @@ import io.github.arkmind.seedy.core.i18n.t
 import io.github.arkmind.seedy.core.i18n.tn
 import io.github.arkmind.seedy.core.settings.SettingsActions
 import io.github.arkmind.seedy.core.settings.SettingsState
+import io.github.arkmind.seedy.core.settings.waysSummary
 import io.github.arkmind.seedy.mobile.notify.rememberNotificationAsk
 import io.github.arkmind.seedy.mobile.parts.FieldLabel
 import io.github.arkmind.seedy.mobile.parts.PrimaryButton
@@ -94,11 +95,33 @@ fun ProfilePage(state: SettingsState, actions: SettingsActions, nav: SettingsNav
             CodeForm(state, actions)
         }
 
-        Section(t("Password")) {
+        // Two-step on a Seedy that has it (board "Android · Settings · Profile and sign-in": Password and two-step).
+        val twoStep = state.twoStep
+        Section(if (twoStep != null) t("Password and two-step") else t("Password")) {
             row {
                 PickRow(t("Password"), state.passwordChanged ?: t("The same password for every Jellyfin app you use"), t("Change"), valueColor = accent) {
                     actions.resetPasswordForm()
                     sheet.form = "password"
+                }
+            }
+            if (twoStep != null) {
+                row {
+                    PickRow(
+                        t("Two-step verification"), waysSummary(twoStep),
+                        if (twoStep.on) t("On") else t("Off"),
+                        valueColor = if (twoStep.on) SeedyColors.Ok else SeedyColors.TextHero,
+                    ) { nav.open("twostep") }
+                }
+                // Only a Seedy phone the server knows can approve (it's listed among the profile's devices).
+                if (twoStep.devices.any { it.current }) row {
+                    val ask = rememberNotificationAsk()
+                    SwitchRow(
+                        t("Approve sign-ins on this phone"), t("New browsers send a request here, you tap the number they show"),
+                        twoStep.approvesHere, device = true,
+                    ) { on ->
+                        actions.setApproveHere(on)
+                        if (on) ask(true)
+                    }
                 }
             }
         }
@@ -208,7 +231,7 @@ internal fun CodeSheet(state: SettingsState, actions: SettingsActions, onClose: 
 
 /** Current password, then the new one twice; an empty new password removes it. */
 @Composable
-private fun PasswordSheet(state: SettingsState, actions: SettingsActions, onClose: () -> Unit) {
+internal fun PasswordSheet(state: SettingsState, actions: SettingsActions, onClose: () -> Unit) {
     var current by remember { mutableStateOf("") }
     var new by remember { mutableStateOf("") }
     var again by remember { mutableStateOf("") }

@@ -275,6 +275,15 @@ class Sessions(context: Context, private val jellyfin: Jellyfin, private val sto
         }
     }
 
+    /** The two-step trust token this device keeps for [userName] on [server] (see [SavedServer.trust]). */
+    suspend fun trustToken(server: SavedServer, userName: String): String? = fresh(server).trust[userName.lowercase()]
+
+    /** Keeps (or with null, forgets) the two-step trust token for [userName]. */
+    suspend fun saveTrustToken(server: SavedServer, userName: String, token: String?) {
+        val key = userName.lowercase()
+        store.updateServer(server.id) { s -> s.copy(trust = if (token == null) s.trust - key else s.trust + (key to token)) }
+    }
+
     /** Back to "Who's watching?"; every saved session stays. */
     suspend fun switchProfile() {
         val server = when (val s = state.value) {

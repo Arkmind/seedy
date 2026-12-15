@@ -1,9 +1,11 @@
 import type { RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ApiError, SERVER_URL, request } from '../api/client';
-import { authenticateByName, authenticateWithQuickConnect, forgotPassword, forgotPasswordPin, getPublicUsers, quickConnectEnabled, quickConnectInitiate, quickConnectState, type ForgotPasswordResult } from '../api/jellyfin';
+import { authenticateWithQuickConnect, forgotPassword, forgotPasswordPin, getPublicUsers, quickConnectEnabled, quickConnectInitiate, quickConnectState, type ForgotPasswordResult } from '../api/jellyfin';
 import { userImageUrl } from '../api/images';
 import { signInBackdrops } from '../api/seedy';
+import { signInWithPassword, TwoStepRequired, type TwoStepChallenge } from '../api/twostep';
+import { TwoStepStep } from './sign-in-twostep';
 import type { AuthResult, User } from '../api/types';
 import { brandingStore, completeSignIn, loadServerName, serverNameStore } from '../lib/app-state';
 import { useStore } from '../lib/store';
@@ -27,7 +29,8 @@ const RAYS: Ray[] = [[88, 175, -5.7], [718, 114, -7.1], [1349, 152, -4.5]];
 const SNOW: Flake[] = [[534, 421, 1.5, 0.16, 17.3, -13.7], [60, 718, 1.9, 0.30, 17.3, -15.1], [473, 358, 1.6, 0.17, 22.6, -21.5], [1177, 89, 1.8, 0.34, 19.2, -8.7], [697, 134, 2.1, 0.15, 21.7, -18.8], [300, 697, 2.8, 0.34, 17.3, -13.0], [1050, 88, 2.5, 0.24, 24.7, -20.4], [1278, 294, 3.1, 0.22, 16.8, -7.6], [556, 19, 3.2, 0.16, 19.4, -13.9], [707, 396, 2.3, 0.30, 27.9, -6.2], [896, 130, 2.4, 0.18, 22.5, -7.8], [860, 220, 2.1, 0.16, 27.0, -1.8], [539, 492, 2.8, 0.29, 25.4, -22.8], [1424, 692, 2.2, 0.27, 27.4, -24.2], [355, 630, 2.1, 0.18, 20.9, -1.4], [695, 602, 2.8, 0.15, 25.3, -6.5], [245, 50, 2.2, 0.21, 18.1, -16.2], [689, 181, 2.8, 0.35, 27.8, -14.6], [305, 603, 1.5, 0.31, 24.2, -21.3], [836, 611, 2.2, 0.21, 22.4, -12.0], [14, 493, 2.8, 0.35, 17.9, -0.4], [1226, 420, 2.6, 0.20, 22.3, -9.0]];
 const BUBBLES: Bubble[] = [[245, 47, 12, 11.6, -1.1], [1090, 45, 6, 10.6, -1.3], [770, 65, 8, 8.5, -4.2], [307, 108, 7, 10.5, -2.1]];
 
-type Step = { kind: 'pick' } | { kind: 'password'; user: User } | { kind: 'manual' } | { kind: 'quick' } | { kind: 'forgot'; name: string; back: Step };
+type Step = { kind: 'pick' } | { kind: 'password'; user: User; notice?: string } | { kind: 'manual'; notice?: string } | { kind: 'quick' }
+  | { kind: 'forgot'; name: string; back: Step } | { kind: 'twostep'; challenge: TwoStepChallenge; back: Step };
 
 function absolute(u: string): string {
   return /^https?:/i.test(u) ? u : SERVER_URL + (u.startsWith('/') ? u : '/' + u);
@@ -77,14 +80,17 @@ export function SignIn() {
   const finish = async (auth: AuthResult) => {
     await completeSignIn(auth);
   };
+  /* The password was right and the profile has two-step on: the second step, then back here if it times out. */
+  const twoStep = (challenge: TwoStepChallenge, back: Step) => setStep({ kind: 'twostep', challenge, back });
+  const picker = (): Step => (users.length ? { kind: 'pick' } : { kind: 'manual' });
 
   const sea = brand.signInBackground !== 'backdrops';
   return (
-    <div class={'signin' + (sea ? ' sea-scene' : '') + (step?.kind === 'pick' ? ' is-pick' : '')}>
+    <div class={'signin' + (sea ? ' sea-scene' : '') + (step?.kind === 'pick' ? ' is-pick' : '') + (step?.kind === 'twostep' ? ' is-twostep' : '')}>
       {sea ? <Sea rays={RAYS} snow={SNOW} bubbles={BUBBLES} fish={[]} rise={460} rayHeight={1100} /> : <Backdrops plain={false} />}
       <div class="signin-body">
         <div class="signin-brand">
-          <BrandMark size={step?.kind === 'pick' ? 36 : 64} />
+          <BrandMark size={step?.kind === 'pick' ? 36 : step?.kind === 'twostep' ? 34 : 64} />
           <span class="signin-brand-name">{brand.name || 'Seedy'}</span>
         </div>
 
@@ -95,18 +101,22 @@ export function SignIn() {
             users={users}
             onDone={finish}
             onPassword={(user) => setStep({ kind: 'password', user })}
+            onTwoStep={(c) => twoStep(c, { kind: 'pick' })}
             onOther={() => setStep({ kind: 'manual' })}
             quickConnect={qcOn ? () => setStep({ kind: 'quick' }) : undefined}
           />
         )}
 
         {step?.kind === 'password' && (
-          <PasswordStep user={step.user} onBack={() => setStep({ kind: 'pick' })} onDone={finish} onForgot={() => setStep({ kind: 'forgot', name: step.user.Name, back: step })} />
+          <PasswordStep key={step.notice} user={step.user} notice={step.notice} onBack={() => setStep({ kind: 'pick' })} onDone={finish} onTwoStep={(c) => twoStep(c, { kind: 'password', user: step.user })} onForgot={() => setStep({ kind: 'forgot', name: step.user.Name, back: step })} />
         )}
 
         {step?.kind === 'manual' && (
           <ManualStep
+            key={step.notice}
+            notice={step.notice}
             onDone={finish}
+            onTwoStep={(c) => twoStep(c, { kind: 'manual' })}
             onBack={users.length ? () => setStep({ kind: 'pick' }) : undefined}
             quickConnect={qcOn ? () => setStep({ kind: 'quick' }) : undefined}
             onForgot={(name) => setStep({ kind: 'forgot', name, back: step })}
@@ -121,7 +131,20 @@ export function SignIn() {
           <QuickConnectStep onBack={() => setStep(users.length ? { kind: 'pick' } : { kind: 'manual' })} backLabel={users.length ? t("Who's watching?") : t('Username and password')} onDone={finish} />
         )}
 
-        {step?.kind === 'pick' && <ServerLine />}
+        {step?.kind === 'twostep' && (
+          <TwoStepStep
+            challenge={step.challenge}
+            onDone={finish}
+            onNotYou={() => setStep(picker())}
+            onExpired={() => {
+              const back = step.back;
+              const notice = t('That took too long. Sign in again.');
+              setStep(back.kind === 'password' || back.kind === 'manual' ? { ...back, notice } : back);
+            }}
+          />
+        )}
+
+        {(step?.kind === 'pick' || step?.kind === 'twostep') && <ServerLine />}
       </div>
       {disclaimer && <p class="signin-disclaimer">{disclaimer}</p>}
     </div>
@@ -148,10 +171,11 @@ function Face({ user, colour = 0 }: { user: User; colour?: number }) {
   );
 }
 
-function PickStep({ users, onDone, onPassword, onOther, quickConnect }: {
+function PickStep({ users, onDone, onPassword, onTwoStep, onOther, quickConnect }: {
   users: User[];
   onDone: (a: AuthResult) => Promise<void>;
   onPassword: (user: User) => void;
+  onTwoStep: (c: TwoStepChallenge) => void;
   onOther: () => void;
   quickConnect?: () => void;
 }) {
@@ -165,9 +189,10 @@ function PickStep({ users, onDone, onPassword, onOther, quickConnect }: {
     setBusy(u.Id);
     setError('');
     try {
-      await onDone(await authenticateByName(u.Name, ''));
+      await onDone(await signInWithPassword(u.Name, ''));
     } catch (err) {
       setBusy(null);
+      if (err instanceof TwoStepRequired) { onTwoStep(err.challenge); return; }
       // The password may have been set since the list loaded: ask for it instead.
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) onPassword(u);
       else setError(errorText(err));
@@ -218,9 +243,11 @@ function ServerLine() {
   );
 }
 
-function PasswordStep({ user, onBack, onDone, onForgot }: { user: User; onBack: () => void; onDone: (a: AuthResult) => Promise<void>; onForgot: () => void }) {
+function PasswordStep({ user, notice, onBack, onDone, onTwoStep, onForgot }: {
+  user: User; notice?: string; onBack: () => void; onDone: (a: AuthResult) => Promise<void>; onTwoStep: (c: TwoStepChallenge) => void; onForgot: () => void;
+}) {
   const [pw, setPw] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState(notice ?? '');
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => { ref.current?.focus(); }, []);
@@ -229,9 +256,10 @@ function PasswordStep({ user, onBack, onDone, onForgot }: { user: User; onBack: 
     setBusy(true);
     setError('');
     try {
-      await onDone(await authenticateByName(user.Name, pw));
+      await onDone(await signInWithPassword(user.Name, pw));
     } catch (err) {
       setBusy(false);
+      if (err instanceof TwoStepRequired) { onTwoStep(err.challenge); return; }
       setError(err instanceof ApiError && (err.status === 401 || err.status === 403) ? t("That password didn't work.") : errorText(err));
       ref.current?.select();
     }
@@ -283,10 +311,12 @@ function PickSkeleton() {
   );
 }
 
-function ManualStep({ onDone, onBack, quickConnect, onForgot }: { onDone: (a: AuthResult) => Promise<void>; onBack?: () => void; quickConnect?: () => void; onForgot: (name: string) => void }) {
+function ManualStep({ notice, onDone, onTwoStep, onBack, quickConnect, onForgot }: {
+  notice?: string; onDone: (a: AuthResult) => Promise<void>; onTwoStep: (c: TwoStepChallenge) => void; onBack?: () => void; quickConnect?: () => void; onForgot: (name: string) => void;
+}) {
   const [name, setName] = useState('');
   const [pw, setPw] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState(notice ?? '');
   const [busy, setBusy] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
   useEffect(() => { nameRef.current?.focus(); }, []);
@@ -297,9 +327,10 @@ function ManualStep({ onDone, onBack, quickConnect, onForgot }: { onDone: (a: Au
     setBusy(true);
     setError('');
     try {
-      await onDone(await authenticateByName(name.trim(), pw));
+      await onDone(await signInWithPassword(name.trim(), pw));
     } catch (err) {
       setBusy(false);
+      if (err instanceof TwoStepRequired) { onTwoStep(err.challenge); return; }
       setError(errorText(err));
     }
   };

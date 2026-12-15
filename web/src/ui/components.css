@@ -469,6 +469,12 @@ a.btn-primary:hover, a.btn-square:hover { color: var(--seedy-text); }
   box-shadow: 0 0 0 1px var(--seedy-surface-2), 0 14px 30px rgba(0, 0, 0, 0.55); font-size: 13px; color: #ffffff; white-space: nowrap;
 }
 .toast-icon { display: flex; color: #ffffff; }
+.toast.is-rich { gap: 12px; padding: 12px 14px 12px 12px; border-radius: 16px; box-shadow: 0 0 0 1px var(--seedy-surface-2), 0 16px 36px rgba(0, 0, 0, 0.55); }
+.toast-badge { flex: none; width: 34px; height: 34px; border-radius: 10px; background: rgba(159, 224, 176, 0.14); color: var(--seedy-ok); display: flex; align-items: center; justify-content: center; }
+.toast-badge.is-error { background: rgba(255, 138, 138, 0.14); color: var(--seedy-danger); }
+.toast-lines { display: flex; flex-direction: column; gap: 1px; }
+.toast-title { font-size: 14px; font-weight: 800; color: #ffffff; }
+.toast-sub { font-size: 12px; font-weight: 400; color: var(--seedy-text-2); }
 .toast-action {
   height: 30px; padding: 0 12px; border: 0; border-radius: 9px; background: var(--seedy-inverse); color: var(--seedy-ink-inverse);
   font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);

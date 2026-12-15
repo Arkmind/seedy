@@ -31,6 +31,8 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<DeviceTracker>();
         serviceCollection.AddSingleton<ApiKeys>();
         serviceCollection.AddSingleton<ApiKeyGuard>();
+        serviceCollection.AddSingleton<TwoStep>();
+        serviceCollection.AddSingleton<TwoStepGate>();
         // Jellyfin keeps ASP.NET's no-op transformation otherwise; this is the only one.
         serviceCollection.AddSingleton<Microsoft.AspNetCore.Authentication.IClaimsTransformation, ApiKeyClaims>();
         serviceCollection.AddSingleton<ClientDecoding>();
@@ -45,6 +47,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.Configure<MvcOptions>(o =>
         {
             o.Filters.AddService<ApiKeyGuard>();
+            o.Filters.AddService<TwoStepGate>();
             o.Filters.AddService<RemoteControlGuard>();
             o.Filters.AddService<TitleLanguageFilter>();
         });

@@ -153,7 +153,8 @@ public sealed class ApiKeyGuard : IAsyncAuthorizationFilter, IAsyncResultFilter
         [JellyfinSessions] = new(StringComparer.Ordinal) { "AddUserToSession", "RemoveUserFromSession" },
         // Null: every action.
         [typeof(Api.MyDevicesController).FullName!] = null,
-        [typeof(Api.MyApiKeysController).FullName!] = null
+        [typeof(Api.MyApiKeysController).FullName!] = null,
+        [typeof(Api.TwoStepController).FullName!] = null
     };
 
     private readonly ApiKeys _keys;

@@ -96,6 +96,15 @@ const ICONS = {
   person: { w: 2.2, body: <><circle cx="12" cy="8" r="4" />{p('M4 21a8 8 0 0 1 16 0')}</> },
   people: { w: 2.2, body: <><circle cx="9" cy="8" r="3.5" />{p('M2.5 20a6.5 6.5 0 0 1 13 0')}<circle cx="17.5" cy="9" r="2.6" />{p('M16 14.2a5 5 0 0 1 6 4.8')}</> },
   key: { w: 2, body: <><circle cx="8" cy="15" r="4" />{p('M11 12l9-9')}{p('M17 6l3 3')}</> },
+  /* Two-step verification boards: the authenticator app, the approving phone, recovery codes, a stopped sign-in, the
+     shield of "Two-step is on", a trusted browser, and Copy. */
+  authApp: { w: 2, body: <>{p('M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z')}{p('M9 8h6')}{p('M9 12h6')}{p('M9 16h3')}</> },
+  phone: { w: 2, body: <>{p('M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z')}{p('M11 18h2')}</> },
+  recoveryKey: { w: 2, body: <>{p('M8 14a4 4 0 1 1 0-8 4 4 0 0 1 0 8z')}{p('M11 10h9')}{p('M17 10v3')}{p('M20 10v2')}</> },
+  lockShut: { w: 2, body: <>{p('M6 11h12v9H6z')}{p('M8.5 11V8a3.5 3.5 0 0 1 7 0v3')}</> },
+  shieldCheck: { w: 2, body: <>{p('M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6z')}{p('M9 12l2 2 4-4')}</> },
+  browser: { w: 2, body: <>{p('M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18z')}{p('M3 12h18')}{p('M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z')}</> },
+  copy: { w: 2.2, body: <>{p('M9 9h10v11H9z')}{p('M5 15V4h10')}</> },
   alert: { w: 2, body: <><circle cx="12" cy="12" r="9" />{p('M12 7.5v5.5')}{p('M12 16.5h.01')}</> },
   speed: { w: 2, body: <>{p('M4.5 17a8.5 8.5 0 1 1 15 0')}{p('M12 13l4-4')}</> },
   quality: { w: 2, body: <><rect x="3" y="5" width="18" height="14" rx="3" />{p('M7 10v4')}{p('M7 12h3')}{p('M10 10v4')}{p('M13.5 10h2a2 2 0 0 1 0 4h-2z')}</> },

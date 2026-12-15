@@ -248,7 +248,8 @@ export function ConfirmHost() {
 /* ── Toasts ── */
 
 /* `action`: a button on the toast (Undo), which dismisses it; `icon` replaces the tone's tick (a filled bookmark). */
-interface ToastOpts { icon?: IconName; filled?: boolean; action?: { label: string; run: () => void } }
+/* `sub`: a second line under the text, with the icon in a tinted square ("Two-step is on" / "This browser stays signed in."). */
+interface ToastOpts { icon?: IconName; filled?: boolean; action?: { label: string; run: () => void }; sub?: string }
 interface ToastItem extends ToastOpts { id: number; text: string; tone?: 'ok' | 'error' | 'pending' }
 const toastStore = createStore<ToastItem[]>([]);
 let toastId = 0;
@@ -269,6 +270,12 @@ export function ToastHost() {
   return (
     <div class="toasts" role="status" aria-live="polite">
       {list.map((item) => (
+        item.sub ? (
+          <div key={item.id} class="toast is-rich">
+            <span class={'toast-badge' + (item.tone === 'error' ? ' is-error' : '')}><Icon name={item.icon ?? 'check'} size={18} stroke={2} /></span>
+            <span class="toast-lines"><span class="toast-title">{item.text}</span><span class="toast-sub">{item.sub}</span></span>
+          </div>
+        ) : (
         <div key={item.id} class={'toast' + (item.action ? ' has-action' : '')}>
           {item.icon ? <span class="toast-icon"><Icon name={item.icon} size={16} stroke={2.1} filled={item.filled} /></span>
             : item.tone === 'error' ? <span class="dot is-danger" /> : item.tone === 'pending' ? <span class="dot is-pending" /> : <Icon name="check" size={16} stroke={2.6} color="var(--seedy-ok)" />}
@@ -277,6 +284,7 @@ export function ToastHost() {
             <button type="button" class="toast-action" onClick={() => { dropToast(item.id); item.action!.run(); }}>{item.action.label}</button>
           )}
         </div>
+        )
       ))}
     </div>
   );

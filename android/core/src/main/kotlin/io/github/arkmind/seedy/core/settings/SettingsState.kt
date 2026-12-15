@@ -71,6 +71,8 @@ data class SettingsState(
     /** "Changed 3 months ago". */
     val passwordChanged: String? = null,
     val devices: Int? = null,
+    /** Two-step verification, on a Seedy that has it (null otherwise, and while loading). */
+    val twoStep: io.github.arkmind.seedy.core.twostep.TwoStepState? = null,
     val openRequests: Int? = null,
     /** The Seedy Wrapped years the profile can open, newest first (Settings › More › Seedy Wrapped). */
     val wrappedYears: List<Int> = emptyList(),
@@ -279,6 +281,8 @@ interface SettingsActions {
     fun approveCode() {}
     fun changePassword(current: String, new: String) {}
     fun resetPasswordForm() {}
+    /** "Approve sign-ins on this phone". */
+    fun setApproveHere(on: Boolean) {}
     fun uploadPicture(bytes: ByteArray, mime: String) {}
     fun switchProfile() {}
     fun signOut() {}

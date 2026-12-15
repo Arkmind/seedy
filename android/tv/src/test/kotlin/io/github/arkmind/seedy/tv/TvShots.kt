@@ -85,6 +85,23 @@ class TvShots {
         )
     }
 
+    private val second = io.github.arkmind.seedy.core.feature.SecondStepState(
+        "Arky", "Seedy · Arky’s server", app = true, phones = listOf("Pixel 9"), recoveryLeft = 10, canTrust = true,
+        mode = io.github.arkmind.seedy.core.feature.SecondStepState.Mode.Phone, trust = true,
+        number = 47, sentTo = listOf("Pixel 9"), phoneUntil = 54_000,
+    )
+
+    @Test
+    fun twoStepPhone() = shot("TVTwoStepPhone") {
+        io.github.arkmind.seedy.tv.signin.TvSecondStepScreen("Seedy", arky, profile("a", "Arky", 0, false), second, object : io.github.arkmind.seedy.core.feature.SecondStepActions {}, now = 0)
+    }
+
+    @Test
+    fun twoStepCode() = shot("TVTwoStepCode") {
+        val s = second.copy(mode = io.github.arkmind.seedy.core.feature.SecondStepState.Mode.Code, code = "193725", triesLeft = 3)
+        io.github.arkmind.seedy.tv.signin.TvSecondStepScreen("Seedy", arky, profile("a", "Arky", 0, false), s, object : io.github.arkmind.seedy.core.feature.SecondStepActions {}, now = 0)
+    }
+
     @Test
     fun serverUnreachable() = shot("TVServerUnreachable") {
         TvUnreachableScreen(arky, retryIn = 12, onRetry = {}, onChooseServer = {})

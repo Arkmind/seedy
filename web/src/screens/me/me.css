@@ -24,6 +24,9 @@
 .me-title { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1 1 420px; }
 .me-title h1 { font-size: 40px; line-height: 1; font-weight: 900; letter-spacing: -0.02em; color: #ffffff; }
 .me-title p { font-size: 15px; line-height: 1.5; color: var(--seedy-text-2); }
+.me-title.has-back { gap: 10px; }
+.me-title-back { align-self: flex-start; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: var(--seedy-text-2); }
+.me-title-back:hover { color: #ffffff; }
 .me-title-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
 /* "This device" marks a setting kept in this browser rather than on the profile. */

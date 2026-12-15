@@ -75,6 +75,8 @@ import io.github.arkmind.seedy.ui.components.LocalOverlayHost
 import io.github.arkmind.seedy.ui.components.OverlayHost
 import io.github.arkmind.seedy.tv.signin.TvAddServerScreen
 import io.github.arkmind.seedy.tv.signin.TvPasswordScreen
+import io.github.arkmind.seedy.tv.signin.TvSecondStepScreen
+import io.github.arkmind.seedy.core.feature.SecondStepState
 import io.github.arkmind.seedy.tv.signin.TvProfilesScreen
 import io.github.arkmind.seedy.tv.signin.TvUnreachableScreen
 import io.github.arkmind.seedy.ui.theme.rememberRetryClock
@@ -181,9 +183,22 @@ private fun SignInFlow(core: SeedyCore, server: SavedServer, quickConnectFirst: 
                 )
             }
             entry<PasswordKey> { key ->
-                val vm = viewModel { PasswordViewModel(core, server, key.profile?.name) }
+                // Two-step starts on "Check your phone" here: typing a code with a remote is slow.
+                val vm = viewModel { PasswordViewModel(core, server, key.profile?.name, phoneFirst = true) }
                 val state by vm.state.collectAsStateWithLifecycle()
                 LaunchedEffect(Unit) { if (key.quickConnect) vm.startQuickConnect() }
+                val second = state.second
+                if (second != null) {
+                    val ticking = second.mode == SecondStepState.Mode.Phone || second.waitUntil != null
+                    val now by produceState(System.currentTimeMillis(), ticking) {
+                        while (ticking) {
+                            value = System.currentTimeMillis()
+                            kotlinx.coroutines.delay(1_000)
+                        }
+                    }
+                    TvSecondStepScreen(brand, server, key.profile, second, vm, now)
+                    return@entry
+                }
                 // Back first leaves Quick Connect's code, then the page.
                 BackHandler(enabled = state.code != null) { vm.stopQuickConnect() }
                 TvPasswordScreen(

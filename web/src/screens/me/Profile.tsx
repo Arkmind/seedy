@@ -14,6 +14,7 @@ import { confirm, toast } from '../../ui/overlay';
 import { DeviceTag, MeLayout } from './MeLayout';
 import { reloadUser, removeUserImage, savePrefsPatch, uploadUserImage } from './prefs';
 import { MeRow, MeSection, SaveLine } from './parts';
+import { TwoStepSection } from './TwoStep';
 import { useWrappedStatus } from '../wrapped/banner';
 import './parts.css';
 import { t, tn, tx } from '../../lib/i18n';
@@ -39,6 +40,7 @@ export function MeProfile() {
     >
       <ProfileCard />
       <PasswordSection />
+      <TwoStepSection />
       <QuickConnectSection />
 
       {(me.requests.connected || mediaRequests) && (
