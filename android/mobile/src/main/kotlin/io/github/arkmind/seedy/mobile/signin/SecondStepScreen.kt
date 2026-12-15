@@ -51,7 +51,7 @@ import io.github.arkmind.seedy.mobile.parts.tap
 import io.github.arkmind.seedy.mobile.twostep.Body
 import io.github.arkmind.seedy.mobile.twostep.CodeBoxes
 import io.github.arkmind.seedy.mobile.twostep.IconTile
-import io.github.arkmind.seedy.mobile.twostep.Mono
+import io.github.arkmind.seedy.mobile.twostep.Numbers
 import io.github.arkmind.seedy.mobile.twostep.StepButton
 import io.github.arkmind.seedy.mobile.twostep.TickRow
 import io.github.arkmind.seedy.mobile.twostep.clockLeft
@@ -255,8 +255,8 @@ private fun Phone(s: SecondStepState, actions: SecondStepActions, now: Long) {
         SText(t("Tap this number on your phone"), size = 13.sp, weight = 700, color = SeedyColors.Text2)
         BasicText(
             s.number?.toString() ?: "··",
-            style = BaseText.copy(
-                fontFamily = Mono, fontSize = 76.sp, lineHeight = 1.em, fontWeight = FontWeight(800), letterSpacing = 0.04.em,
+            style = Numbers.copy(
+                fontSize = 76.sp, lineHeight = 1.em, fontWeight = FontWeight(800), letterSpacing = 0.04.em,
                 color = if (s.phoneExpired) SeedyColors.Stroke else SeedyColors.White,
             ),
         )

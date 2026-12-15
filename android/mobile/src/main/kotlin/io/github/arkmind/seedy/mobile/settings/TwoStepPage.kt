@@ -169,9 +169,11 @@ private fun Status(s: TwoStepState, actions: TwoStepActions, clock: Clock) {
                 if (line.isNotEmpty()) SText(line, size = 13.sp, lineHeight = 1.45f, color = SeedyColors.Text2)
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.End) {
-            if (!s.on) StepButton(t("Turn on"), { actions.startSetup(false) }, height = 44.dp, radius = 12.dp)
-            else if (!s.required) PillButton(t("Turn off"), { actions.ask("off") }, color = SeedyColors.Danger)
+        if (!s.on || !s.required) {
+            Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.End) {
+                if (!s.on) StepButton(t("Turn on"), { actions.startSetup(false) }, height = 44.dp, radius = 12.dp)
+                else PillButton(t("Turn off"), { actions.ask("off") }, color = SeedyColors.Danger)
+            }
         }
     }
 }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
 import io.github.arkmind.seedy.core.i18n.t
+import io.github.arkmind.seedy.core.i18n.tc
 import io.github.arkmind.seedy.core.settings.fromLabel
 import io.github.arkmind.seedy.core.twostep.Approval
 import io.github.arkmind.seedy.core.twostep.instantOf
@@ -102,7 +104,7 @@ fun ApproveScreen(
             }
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(SeedyColors.Panel).padding(horizontal = 16.dp, vertical = 4.dp)) {
                 Fact(TwoStepIcons.Globe, t("Browser"), r.device, first = true)
-                Fact(TwoStepIcons.Pin, t("From"), if (r.network == "home") t("At home") else r.ip?.takeIf { it.isNotBlank() } ?: t("Away from home"))
+                Fact(TwoStepIcons.Pin, tc("From", "signin"), if (r.network == "home") t("At home") else r.ip?.takeIf { it.isNotBlank() } ?: t("Away from home"))
                 Fact(TwoStepIcons.Server, t("Server"), r.server)
                 Fact(TwoStepIcons.Clock, t("When"), whenLabel(instantOf(r.createdAt), now))
             }
@@ -115,7 +117,7 @@ fun ApproveScreen(
                             Modifier.weight(1f).height(76.dp).clip(shape).background(Well).border(1.dp, WellRing, shape).tap(enabled = !busy) { onPick(n) },
                             contentAlignment = Alignment.Center,
                         ) {
-                            BasicText(n.toString(), style = BaseText.copy(fontFamily = Mono, fontSize = 32.sp, fontWeight = FontWeight(800), color = SeedyColors.White))
+                            BasicText(n.toString(), style = Numbers.copy(fontSize = 32.sp, fontWeight = FontWeight(800), color = SeedyColors.White))
                         }
                     }
                 }
@@ -146,9 +148,10 @@ private fun Fact(icon: IconDef, label: String, value: String, first: Boolean = f
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SIcon(icon, size = 18.dp, color = SeedyColors.Text2)
+        // The board's icon sits in a 24 px line box (an inline SVG in the page's 16 px text).
+        Box(Modifier.height(24.dp), contentAlignment = Alignment.Center) { SIcon(icon, size = 18.dp, color = SeedyColors.Text2) }
         SText(label, Modifier.weight(1f), size = 13.sp, color = SeedyColors.Text2, maxLines = 1)
-        SText(value, Modifier.weight(1.6f, fill = false), size = 14.sp, weight = 700, color = SeedyColors.White, align = TextAlign.End, maxLines = 2)
+        SText(value, Modifier.widthIn(max = 220.dp), size = 14.sp, weight = 700, color = SeedyColors.White, align = TextAlign.End, maxLines = 2)
     }
 }
 

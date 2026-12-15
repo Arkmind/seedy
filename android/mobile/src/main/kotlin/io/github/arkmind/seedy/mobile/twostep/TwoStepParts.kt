@@ -57,8 +57,14 @@ internal val WellRing = Color(0xFF2A2A2A)
 /** The boards' body grey (#b4b4b4). */
 internal val Body = Color(0xFFB4B4B4)
 
-/** The phone boards' numbers and codes: Noto Sans Mono where the board asks for it (the system's monospace here). */
+/** Codes and keys: Noto Sans Mono on the boards (the system's monospace here). */
 internal val Mono = FontFamily.Monospace
+
+/**
+ * The boards' big numbers (Noto Sans Mono 800): the app's Noto Sans with even-width figures, since the system's
+ * monospace has no bold.
+ */
+internal val Numbers = BaseText.copy(fontFeatureSettings = "tnum")
 
 /**
  * The six digit boxes (board Login2FA, at the phone's width): one hidden field holds the code, the boxes show it with
@@ -126,7 +132,7 @@ private fun DigitBox(digit: String, active: Boolean, wrong: Boolean, w: Dp, h: D
         if (digit.isNotEmpty()) {
             androidx.compose.foundation.text.BasicText(
                 digit,
-                style = BaseText.copy(fontFamily = Mono, fontSize = font, fontWeight = FontWeight(700), color = SeedyColors.White, textAlign = TextAlign.Center),
+                style = Numbers.copy(fontSize = font, fontWeight = FontWeight(700), color = SeedyColors.White, textAlign = TextAlign.Center),
             )
         } else if (active) {
             Box(Modifier.size(2.dp, h * 0.48f).background(accent))
