@@ -106,6 +106,12 @@ import io.github.arkmind.seedy.mobile.signin.PasswordScreen
 import io.github.arkmind.seedy.mobile.signin.ProfilesScreen
 import io.github.arkmind.seedy.mobile.signin.QuickConnectSheet
 import io.github.arkmind.seedy.mobile.signin.SignInFor
+import io.github.arkmind.seedy.mobile.signin.SecondStepScreen
+import io.github.arkmind.seedy.mobile.twostep.SignInApprovalLayer
+import io.github.arkmind.seedy.mobile.twostep.SignInNotes
+import io.github.arkmind.seedy.core.twostep.Approvals
+import io.github.arkmind.seedy.core.feature.SecondStepState
+import kotlinx.coroutines.delay
 import io.github.arkmind.seedy.mobile.signin.UnreachableScreen
 import io.github.arkmind.seedy.mobile.update.UpdatedNotice
 import io.github.arkmind.seedy.mobile.offline.BackOnlineNote
@@ -141,7 +147,15 @@ fun MobileApp(core: SeedyCore, appVersion: String = "") {
     val context = LocalContext.current
     LaunchedEffect(Unit) { UpdatedNotice.clear(context) }
     // Each time Seedy comes to the front: Android may keep it running in the background for days.
-    LifecycleEventEffect(Lifecycle.Event.ON_START) { AppUpdates.start(context) }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        AppUpdates.start(context)
+        // Two-step: requests for this phone show here while Seedy is in front, as notifications behind.
+        SignInNotes.foreground = true
+        Approvals.refresh(core)
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { SignInNotes.backgrounded(context) }
+    // A profile signed in (or out) here: the sign-in requests it approves follow.
+    LaunchedEffect(state::class, (state as? SessionState.SignedIn)?.session?.account?.userId) { if (state is SessionState.SignedIn) Approvals.refresh(core) }
     SessionTheme(state) {
         when (val s = state) {
             SessionState.Starting -> Unit
@@ -151,6 +165,8 @@ fun MobileApp(core: SeedyCore, appVersion: String = "") {
             is SessionState.SignedIn -> SignedIn(core, s.session, appVersion)
             is SessionState.Offline -> OfflineApp(core, s.session, appVersion)
         }
+        // Boards "Android · Approve a sign-in" and "Sign-in stopped", over whatever shows.
+        if (state != SessionState.Starting) SignInApprovalLayer(core)
     }
 }
 
@@ -195,6 +211,25 @@ private fun SignInFlow(core: SeedyCore, server: SavedServer, quickConnectFirst: 
                 val vm = viewModel { PasswordViewModel(core, server, p?.name) }
                 val state by vm.state.collectAsStateWithLifecycle()
                 var quickConnect by remember { mutableStateOf(false) }
+                val second = state.second
+                if (second != null) {
+                    // Two-step's second step (boards Login2FA…): the phone request's time left ticks.
+                    val ticking = second.mode == SecondStepState.Mode.Phone || second.waitUntil != null
+                    val now by produceState(System.currentTimeMillis(), ticking) {
+                        while (ticking) {
+                            value = System.currentTimeMillis()
+                            delay(1_000)
+                        }
+                    }
+                    SecondStepScreen(
+                        server, p?.let { SignInFor(it.name, it.imageUrl, it.colour) }, second, vm, now,
+                        onNotYou = {
+                            vm.leaveSecondStep()
+                            stack.removeLastOrNull()
+                        },
+                    )
+                    return@entry
+                }
                 PasswordScreen(
                     server = server,
                     profile = p?.let { SignInFor(it.name, it.imageUrl, it.colour) },

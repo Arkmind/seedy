@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.arkmind.seedy.core.feature.SettingsViewModel
 import io.github.arkmind.seedy.core.i18n.t
 import io.github.arkmind.seedy.core.settings.MyDevicesViewModel
+import io.github.arkmind.seedy.core.settings.TwoStepViewModel
 import io.github.arkmind.seedy.mobile.nav.LocalMobileNav
 import io.github.arkmind.seedy.mobile.nav.Route
 import io.github.arkmind.seedy.ui.components.NotYet
@@ -16,7 +17,7 @@ import io.github.arkmind.seedy.ui.theme.currentSession
 
 /**
  * One settings page (boards "Android · Settings · …"): [page] is "profile", "home", "playback", "advanced",
- * "subtitles", "display", "gestures", "about", "devices" or "downloads"; "libraries" is Home screen opened on its libraries.
+ * "subtitles", "display", "gestures", "about", "devices", "twostep" or "downloads"; "libraries" is Home screen opened on its libraries.
  */
 @Composable
 fun SettingsPageRoute(page: String, appVersion: String) {
@@ -25,6 +26,11 @@ fun SettingsPageRoute(page: String, appVersion: String) {
     val nav = LocalMobileNav.current
     // Downloads stays on this phone (and opens offline): no server settings to load.
     if (page == "downloads") return DownloadsPage(session, onBack = nav::back, onManage = { nav.go(Route.Downloads) })
+    if (page == "twostep") {
+        val vm = viewModel { TwoStepViewModel(core, session) }
+        val state by vm.state.collectAsStateWithLifecycle()
+        return TwoStepPage(state, vm, settingsNav(nav))
+    }
     val vm = viewModel { SettingsViewModel(core, session) }
     val state by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(page) { vm.load(if (page == "home" || page == "libraries") "homescreen" else page) }

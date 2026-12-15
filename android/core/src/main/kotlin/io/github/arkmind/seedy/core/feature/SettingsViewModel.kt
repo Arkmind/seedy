@@ -61,6 +61,8 @@ import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.SortOrder
 import org.jellyfin.sdk.model.api.UpdateUserPassword
+import io.github.arkmind.seedy.core.twostep.Approvals
+import io.github.arkmind.seedy.core.twostep.TwoStepApi
 import org.jellyfin.sdk.model.api.UserConfiguration
 import java.time.Duration
 import java.time.Instant
@@ -110,6 +112,15 @@ class SettingsViewModel(
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, SettingsState())
 
+    init {
+        // Its own page changed two-step: Profile and sign-in's rows follow.
+        viewModelScope.launch {
+            io.github.arkmind.seedy.core.settings.TwoStepChanges.version.collect { v ->
+                if (v > 0 && extras.value.twoStep != null) withContext(Dispatchers.IO) { runCatching { TwoStepApi(session.api).state() }.getOrNull() }?.let { st -> extras.update { it.copy(twoStep = st) } }
+            }
+        }
+    }
+
     /** Loads what [pages] show ("home", "profile", "homescreen", "playback", "subtitles"; the TV asks for all). */
     fun load(vararg pages: String) {
         val all = pages.toSet()
@@ -134,6 +145,7 @@ class SettingsViewModel(
             // Seedy lists anyone's own devices; plain Jellyfin lets only admins list them, so the row hides for others.
             val seedy = session.seedyApi
             if (seedy != null) io { seedy.myDevices().size.let { n -> extras.update { it.copy(devices = n) } } }
+            if (seedy != null) io { TwoStepApi(session.api).state()?.let { st -> extras.update { it.copy(twoStep = st) } } }
             else if (session.user.policy?.isAdministrator == true) io {
                 val n = io.github.arkmind.seedy.core.settings.myDevices(io.github.arkmind.seedy.core.admin.AdminHttp(session.api), session.userId.toString()).size
                 extras.update { it.copy(devices = n) }
@@ -326,6 +338,26 @@ class SettingsViewModel(
     }
 
     override fun resetPasswordForm() = extras.update { it.copy(password = PasswordForm()) }
+
+    /**
+     * "Approve sign-ins on this phone" (allowed with two-step off: turning it on later starts with this phone ticked).
+     * The switch moves at once; the server says no when it's the last way in.
+     */
+    override fun setApproveHere(on: Boolean) {
+        val before = extras.value.twoStep ?: return
+        val here = before.devices.firstOrNull { it.current } ?: return
+        extras.update { it.copy(twoStep = before.copy(phones = if (on) before.phones.filter { p -> !p.current } + here.copy(approves = true) else before.phones.filter { p -> !p.current })) }
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) { runCatching { TwoStepApi(session.api).setPhone(null, on) }.getOrDefault(false) }
+            if (!ok) {
+                extras.update { it.copy(twoStep = before, error = if (!on) t("This phone is your last way in. Add the authenticator app first, or turn two-step off.") else t("Couldn’t save. Check your connection and try again.")) }
+                return@launch
+            }
+            extras.update { it.copy(error = null) }
+            Approvals.approving(core, session.server, session.account, on)
+            withContext(Dispatchers.IO) { runCatching { TwoStepApi(session.api).state() }.getOrNull() }?.let { st -> extras.update { it.copy(twoStep = st) } }
+        }
+    }
 
     override fun uploadPicture(bytes: ByteArray, mime: String) {
         extras.update { it.copy(saving = true, error = null) }

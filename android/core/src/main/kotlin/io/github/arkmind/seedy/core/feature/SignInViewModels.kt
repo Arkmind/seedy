@@ -8,6 +8,7 @@ import io.github.arkmind.seedy.core.data.SavedServer
 import io.github.arkmind.seedy.core.format.Images
 import io.github.arkmind.seedy.core.i18n.t
 import io.github.arkmind.seedy.core.server.Servers
+import io.github.arkmind.seedy.core.session.SecondStep
 import io.github.arkmind.seedy.core.session.SignIn
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -143,8 +144,12 @@ class ProfilesViewModel(private val core: SeedyCore, val server: SavedServer) : 
     }
 }
 
-/** Signing in to one profile (or a typed user name): a password, or Quick Connect from a signed-in device. */
-class PasswordViewModel(private val core: SeedyCore, val server: SavedServer, userName: String?) : ViewModel() {
+/**
+ * Signing in to one profile (or a typed user name): a password, or Quick Connect from a signed-in device; then, for a
+ * profile with two-step on, the second step ([SecondStepState]). [phoneFirst]: the second step starts on "Check your
+ * phone" when a phone approves sign-ins (the TV, where typing a code with a remote is slow).
+ */
+class PasswordViewModel(private val core: SeedyCore, val server: SavedServer, userName: String?, private val phoneFirst: Boolean = false) : ViewModel(), SecondStepActions {
     data class State(
         val userName: String = "",
         val password: String = "",
@@ -156,6 +161,8 @@ class PasswordViewModel(private val core: SeedyCore, val server: SavedServer, us
         val quickConnectError: String? = null,
         /** "Forgot password?", while its sheet is open. */
         val forgot: ForgotState? = null,
+        /** The password was right and two-step asks for more. */
+        val second: SecondStepState? = null,
     )
 
     /**
@@ -174,6 +181,8 @@ class PasswordViewModel(private val core: SeedyCore, val server: SavedServer, us
     private val _state = MutableStateFlow(State(userName = userName.orEmpty()))
     val state: StateFlow<State> = _state.asStateFlow()
     private var quickConnect: Job? = null
+    private var step: SecondStep? = null
+    private var phoneJob: Job? = null
 
     fun setUserName(v: String) = _state.update { it.copy(userName = v, error = null) }
     fun setPassword(v: String) = _state.update { it.copy(password = v, error = null) }
@@ -184,12 +193,138 @@ class PasswordViewModel(private val core: SeedyCore, val server: SavedServer, us
         if (s.busy || s.userName.isBlank()) return
         _state.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
-            val error = when (core.signIn.withPassword(server, s.userName.trim(), s.password, s.remember)) {
+            val error = when (val r = core.signIn.withPassword(server, s.userName.trim(), s.password, s.remember)) {
                 SignIn.Result.Success -> null
                 SignIn.Result.WrongPassword -> t("Wrong user name or password")
                 SignIn.Result.Unreachable -> t("Couldn’t reach {server}", "server" to server.name)
+                is SignIn.Result.TwoStep -> {
+                    startSecondStep(r.step)
+                    null
+                }
             }
             _state.update { it.copy(busy = false, error = error) }
+        }
+    }
+
+    /* ── Two-step ── */
+
+    private fun startSecondStep(step: SecondStep) {
+        this.step = step
+        val c = step.challenge
+        val mode = when {
+            phoneFirst && c.phones.isNotEmpty() -> SecondStepState.Mode.Phone
+            c.app -> SecondStepState.Mode.Code
+            c.phones.isNotEmpty() -> SecondStepState.Mode.Phone
+            else -> SecondStepState.Mode.Recovery
+        }
+        _state.update { it.copy(second = SecondStepState(c.userName.ifEmpty { step.userName }, c.issuer, c.app, c.phones, c.recoveryLeft, c.canTrust, mode, trust = c.canTrust)) }
+        if (mode == SecondStepState.Mode.Phone) startPhone()
+    }
+
+    private fun second(f: (SecondStepState) -> SecondStepState) = _state.update { s -> s.copy(second = s.second?.let(f)) }
+
+    /** Back to the password (Back, "Not you?", "Back to sign in"): the second step is dropped. */
+    override fun leaveSecondStep() {
+        phoneJob?.cancel()
+        step = null
+        _state.update { it.copy(second = null, password = "") }
+    }
+
+    override fun setTrust(v: Boolean) = second { it.copy(trust = v) }
+
+    /** The 6-digit code as typed; the 6th digit sends it. After a wrong code, the next digit starts a new one. */
+    override fun setCode(v: String) {
+        val s = _state.value.second ?: return
+        var digits = v.filter(Char::isDigit)
+        if (s.triesLeft != null && digits.length > s.code.length) digits = digits.drop(s.code.length)
+        digits = digits.take(6)
+        second { it.copy(code = digits, triesLeft = null, unreachable = false) }
+        if (digits.length == 6) submitCode()
+    }
+
+    /** "Try again" after a wrong code: the boxes empty. */
+    override fun retryCode() = second { it.copy(code = "", triesLeft = null) }
+
+    override fun submitCode() {
+        val s = _state.value.second ?: return
+        val step = step ?: return
+        if (s.busy || s.code.length != 6 || s.waiting(System.currentTimeMillis())) return
+        second { it.copy(busy = true, unreachable = false) }
+        viewModelScope.launch { settle(step.code(s.code, s.trust), clearCode = true) }
+    }
+
+    override fun setRecovery(v: String) = second { it.copy(recovery = v.uppercase().filter { c -> c.isLetterOrDigit() || c == '-' || c == ' ' }.take(14), recoveryWrong = false, unreachable = false) }
+
+    override fun submitRecovery() {
+        val s = _state.value.second ?: return
+        val step = step ?: return
+        if (s.busy || s.recovery.isBlank() || s.waiting(System.currentTimeMillis())) return
+        second { it.copy(busy = true, unreachable = false) }
+        viewModelScope.launch { settle(step.recovery(s.recovery.trim(), s.trust), clearCode = false) }
+    }
+
+    private fun settle(o: SecondStep.Outcome, clearCode: Boolean) {
+        when (o) {
+            SecondStep.Outcome.SignedIn -> Unit
+            is SecondStep.Outcome.Wrong -> second { if (clearCode) it.copy(busy = false, triesLeft = o.triesLeft) else it.copy(busy = false, recoveryWrong = true, triesLeft = null) }
+            is SecondStep.Outcome.Wait -> second { it.copy(busy = false, code = "", triesLeft = null, waitUntil = System.currentTimeMillis() + o.seconds * 1000L) }
+            is SecondStep.Outcome.Denied -> stopped(o.answeredOn)
+            SecondStep.Outcome.Expired -> second { it.copy(busy = false, mode = SecondStepState.Mode.Expired) }
+            SecondStep.Outcome.Pending, SecondStep.Outcome.Unreachable -> second { it.copy(busy = false, unreachable = true) }
+        }
+    }
+
+    private fun stopped(answeredOn: String?) {
+        phoneJob?.cancel()
+        second { it.copy(busy = false, mode = SecondStepState.Mode.Stopped, answeredOn = answeredOn) }
+    }
+
+    override fun useCode() {
+        phoneJob?.cancel()
+        second { it.copy(mode = SecondStepState.Mode.Code, code = "", triesLeft = null) }
+    }
+
+    override fun useRecovery() {
+        phoneJob?.cancel()
+        second { it.copy(mode = SecondStepState.Mode.Recovery, recovery = "", recoveryWrong = false) }
+    }
+
+    /** "Approve on your phone" and "Send it again": a new request (a new number) to the phones. */
+    override fun usePhone() = startPhone()
+
+    private fun startPhone() {
+        val step = step ?: return
+        phoneJob?.cancel()
+        second { it.copy(mode = SecondStepState.Mode.Phone, number = null, phoneExpired = false, unreachable = false) }
+        phoneJob = viewModelScope.launch {
+            val start = try {
+                step.sendToPhone()
+            } catch (_: java.io.IOException) {
+                second { it.copy(unreachable = true, phoneExpired = true) }
+                return@launch
+            }
+            if (start == null) {
+                second { it.copy(mode = SecondStepState.Mode.Expired) }
+                return@launch
+            }
+            val until = io.github.arkmind.seedy.core.twostep.instantOf(start.expiresAt)?.toEpochMilli() ?: (System.currentTimeMillis() + 60_000)
+            second { it.copy(number = start.number, sentTo = start.phones.ifEmpty { it.phones }, phoneUntil = until) }
+            while (true) {
+                kotlinx.coroutines.delay(2_000)
+                val trust = _state.value.second?.trust ?: return@launch
+                when (val o = step.phoneState(trust)) {
+                    SecondStep.Outcome.SignedIn -> return@launch
+                    is SecondStep.Outcome.Denied -> return@launch stopped(o.answeredOn)
+                    SecondStep.Outcome.Expired -> {
+                        second { if (step.expired()) it.copy(mode = SecondStepState.Mode.Expired) else it.copy(phoneExpired = true) }
+                        return@launch
+                    }
+                    else -> if (System.currentTimeMillis() > until + 3_000) {
+                        second { it.copy(phoneExpired = true) }
+                        return@launch
+                    }
+                }
+            }
         }
     }
 

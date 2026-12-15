@@ -109,7 +109,7 @@ internal fun TvBrand(name: String, modifier: Modifier = Modifier) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Frame(brand: String, title: String, mascot: MeduMood? = null, bottom: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
+internal fun Frame(brand: String, title: String, mascot: MeduMood? = null, bottom: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
     val typing = WindowInsets.isImeVisible
     Column(
         Modifier.fillMaxSize().background(SeedyColors.Bg).padding(start = 96.bp, end = 96.bp, top = if (typing) 48.bp else 96.bp, bottom = 72.bp),
@@ -135,7 +135,7 @@ private fun Frame(brand: String, title: String, mascot: MeduMood? = null, bottom
 }
 
 /** True while the system keyboard is up: pages leave out what would push the field under it. */
-private val LocalTyping = staticCompositionLocalOf { false }
+internal val LocalTyping = staticCompositionLocalOf { false }
 
 /** Board "Android TV · Who is watching". */
 @Composable
@@ -206,7 +206,7 @@ private fun ProfileTile(name: String, onClick: () -> Unit, onFocused: () -> Unit
  * Done (or Back) closes it and leaves the remote on the field.
  */
 @Composable
-private fun TvField(
+internal fun TvField(
     value: String,
     onChange: (String) -> Unit,
     placeholder: String,
