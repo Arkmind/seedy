@@ -101,6 +101,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Gets or sets a value indicating whether 4K requests are offered.</summary>
     public bool Allow4k { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether admin profiles are asked to keep two-step verification on.</summary>
+    public bool TwoStepForAdmins { get; set; }
+
     /// <summary>Gets or sets per-profile Seerr links and request switches.</summary>
     public SeerrProfile[] SeerrProfiles { get; set; } = [];
 
