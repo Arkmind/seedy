@@ -149,3 +149,118 @@
   .signin-step.is-pick .signin-name { font-size: 16px; }
   .signin-step.is-pick .signin-qc { margin-top: 36px; }
 }
+
+/* ── Two-step (Login2FA, Login2FAPhone, Login2FAStates boards): the brand small at the top, one card under it, the
+   server at the foot. ── */
+.signin.is-twostep { justify-content: flex-start; padding-top: 52px; padding-bottom: 36px; }
+.signin.is-twostep .signin-body { flex: 1 0 auto; gap: 34px; }
+.signin.is-twostep .signin-brand { gap: 10px; }
+.signin.is-twostep .signin-brand .brand-mark { border-radius: 10px; }
+.signin.is-twostep .signin-brand-name { font-size: 24px; }
+/* At the foot of the window, or under the card when the card is taller. */
+.signin.is-twostep .signin-server { justify-content: center; margin: auto 0 0; }
+.signin.is-twostep .signin-server-dot { width: 8px; height: 8px; }
+
+.tws-card {
+  width: 460px; max-width: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px; padding: 28px 30px 30px;
+  border-radius: 26px; background: rgba(20, 20, 20, 0.94); box-shadow: 0 0 0 1px #262626, 0 30px 80px rgba(0, 0, 0, 0.55);
+  color: var(--seedy-text);
+}
+.tws-card.is-stopped { gap: 18px; }
+
+.tws-who { display: flex; align-items: center; gap: 12px; }
+.tws-face {
+  flex: none; width: 44px; height: 44px; border-radius: 13px; overflow: hidden; background: var(--seedy-inverse); color: var(--seedy-ink-inverse);
+  display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 20px;
+}
+.tws-face img { width: 100%; height: 100%; object-fit: cover; }
+.tws-who-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tws-who-name { font-size: 16px; font-weight: 800; color: #ffffff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tws-who-ok { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: var(--seedy-ok); }
+.tws-link { padding: 0; border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 700; color: var(--seedy-text-2); cursor: pointer; }
+.tws-link:hover { color: #ffffff; }
+
+.tws-head { display: flex; flex-direction: column; gap: 8px; }
+.tws-title { margin: 0; font-size: 26px; line-height: 1.15; font-weight: 900; color: #ffffff; }
+.tws-text { margin: 0; font-size: 15px; line-height: 1.5; color: #b4b4b4; }
+.tws-text b { color: #ffffff; font-weight: 700; }
+.tws-card.is-stopped .tws-head { gap: 6px; }
+.tws-card.is-stopped .tws-title { font-size: 22px; }
+.tws-card.is-stopped .tws-text { font-size: 14px; }
+
+.tws-btn {
+  display: flex; align-items: center; justify-content: center; gap: 8px; height: 50px; padding: 0 20px; width: 100%; border: 0;
+  border-radius: 14px; font: inherit; font-size: 15px; font-weight: 800; white-space: nowrap; cursor: pointer;
+  background: #242424; color: #ffffff; transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+.tws-btn.is-primary { background: var(--seedy-inverse); color: var(--seedy-ink-inverse); }
+.tws-btn.is-primary:not(:disabled):hover { background: #ffffff; }
+.tws-btn:disabled { background: #232323; color: #6a6a6a; cursor: default; }
+.tws-btn:focus-visible { outline: 2px solid var(--seedy-accent); outline-offset: 3px; }
+.tws-card.is-stopped .tws-btn { height: 48px; }
+.tws-under { margin-top: -10px; text-align: center; font-size: 12px; color: var(--seedy-text-3); }
+.tws-card.is-stopped .tws-under { margin-top: 0; font-size: 13px; }
+
+.tws-error { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: 13px; line-height: 1.45; color: var(--seedy-danger); }
+.tws-error svg { flex: none; margin-top: 1px; }
+
+.tws-or { display: flex; align-items: center; gap: 12px; font-size: 12px; font-weight: 700; color: #6a6a6a; }
+.tws-or span { flex: 1; height: 1px; background: #262626; }
+
+.tws-option {
+  display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 0; border-radius: 14px; background: var(--seedy-row);
+  color: var(--seedy-text); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--t-fast) var(--ease);
+}
+.tws-option:hover { background: #202020; }
+.tws-option:focus-visible { outline: 2px solid var(--seedy-accent); outline-offset: 2px; }
+.tws-option-icon {
+  flex: none; width: 38px; height: 38px; border-radius: 11px; background: #242424; color: #ffffff;
+  display: flex; align-items: center; justify-content: center;
+}
+.tws-option-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.tws-option-title { font-size: 15px; font-weight: 700; color: #ffffff; }
+.tws-option-sub { font-size: 13px; color: var(--seedy-text-3); }
+.tws-option-go { flex: none; color: #6a6a6a; }
+
+.tws-number-box { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 22px 16px 20px; border-radius: 20px; background: var(--seedy-row); }
+.tws-number-label { font-size: 13px; font-weight: 700; color: var(--seedy-text-2); }
+.tws-number { font-family: var(--font-mono); font-size: 76px; line-height: 1; font-weight: 800; letter-spacing: 0.04em; color: #ffffff; }
+.tws-number.is-skel { width: 110px; height: 76px; border-radius: 14px; }
+.tws-number-wait { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--seedy-text-hero); text-align: center; }
+.tws-dots { display: flex; gap: 4px; }
+.tws-dots span { width: 6px; height: 6px; border-radius: 50%; background: #4a4a4a; animation: tws-dot 1.2s ease-in-out infinite; }
+.tws-dots span:nth-child(1) { background: #f0f0f0; animation-delay: -0.8s; }
+.tws-dots span:nth-child(2) { background: #8c8c8c; animation-delay: -0.4s; }
+@keyframes tws-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .tws-dots span { animation: none; } }
+
+.tws-links { display: flex; justify-content: space-between; gap: 12px; }
+.tws-links.is-center { justify-content: center; margin-top: -6px; }
+.tws-quiet {
+  height: 40px; padding: 0 4px; border: 0; background: transparent; color: var(--seedy-text-hero);
+  font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+}
+.tws-quiet:hover { color: #ffffff; }
+
+.tws-form { display: flex; flex-direction: column; gap: 18px; }
+.tws-label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; color: var(--seedy-text-hero); }
+.tws-recovery {
+  height: 52px; box-sizing: border-box; padding: 0 16px; border: 0; border-radius: 13px; background: #1f1f1f; color: #ffffff;
+  font-family: var(--font-mono); font-size: 20px; letter-spacing: 0.08em; text-transform: uppercase; outline: none;
+}
+.tws-recovery:focus { outline: 2px solid var(--seedy-accent); outline-offset: 3px; }
+.tws-recovery[aria-invalid='true'] { box-shadow: inset 0 0 0 2px var(--seedy-danger); }
+.tws-hint { font-size: 13px; color: var(--seedy-text-3); margin-top: -6px; }
+
+.tws-stop-icon {
+  width: 48px; height: 48px; border-radius: 14px; background: rgba(255, 138, 138, 0.12); color: var(--seedy-danger);
+  display: flex; align-items: center; justify-content: center;
+}
+
+@media (max-width: 520px) {
+  .signin.is-twostep { padding-top: 32px; }
+  .signin.is-twostep .signin-body { gap: 24px; }
+  .tws-card { padding: 22px 20px 24px; border-radius: 22px; gap: 18px; }
+  .tws-title { font-size: 23px; }
+  .tws-number { font-size: 64px; }
+}

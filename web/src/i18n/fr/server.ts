@@ -1443,7 +1443,19 @@ const fr: Record<string, string> = {
   "Enabled": "Activé",
   "Library access": "Accès aux bibliothèques",
   "Enable access to all libraries": "Autoriser l’accès à toutes les bibliothèques",
-  "Select the libraries to share with this user. Administrators will be able to edit all folders using the metadata manager.": "Choisissez les bibliothèques à partager avec cet utilisateur. Les administrateurs peuvent modifier tous les dossiers avec le gestionnaire de métadonnées."
+  "Select the libraries to share with this user. Administrators will be able to edit all folders using the metadata manager.": "Choisissez les bibliothèques à partager avec cet utilisateur. Les administrateurs peuvent modifier tous les dossiers avec le gestionnaire de métadonnées.",
+
+  // Two-step verification (UserEdit.tsx)
+  'Turn off two-step for {name}?': 'Désactiver la validation en deux étapes pour {name} ?',
+  'For when {name} lost their phone and their recovery codes. Their password alone signs them in again, until they turn it back on.': 'Pour quand {name} a perdu son téléphone et ses codes de secours. Son mot de passe seul suffira de nouveau, jusqu’à une nouvelle activation.',
+  'Two-step is off for {name}': 'Validation en deux étapes désactivée pour {name}',
+  'Couldn’t turn it off. {error}': 'Impossible de la désactiver. {error}',
+  'A code from an app or a tap on a phone after the password. Each person turns it on in their own settings.': 'Un code d’une application ou une touche sur un téléphone après le mot de passe. Chacun l’active dans ses propres paramètres.',
+  '{name} turned it on {date}.': '{name} l’a activée le {date}.',
+  'Turn it on in Settings › Profile and sign-in.': 'Activez-la dans Paramètres › Profil et connexion.',
+  '{name} can turn it on in their settings.': '{name} peut l’activer dans ses paramètres.',
+  'Ask every admin to keep it on': 'Demander à chaque admin de la garder activée',
+  'Server-wide: admins can’t turn it off, and their settings ask them to turn it on': 'Pour tout le serveur : les administrateurs ne peuvent pas la désactiver, et leurs paramètres leur demandent de l’activer'
 };
 
 export default fr;

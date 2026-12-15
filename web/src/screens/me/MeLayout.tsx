@@ -5,6 +5,7 @@ import { Link, navigate } from '../../lib/router';
 import { useStore } from '../../lib/store';
 import { useTitle } from '../../lib/title';
 import { Header } from '../../ui/navbar/Header';
+import { Icon } from '../../ui/icons';
 import { useWrappedStatus } from '../wrapped/banner';
 import './me.css';
 
@@ -44,16 +45,20 @@ export function DeviceTag() {
   return <span class="device-tag">{t('This device')}</span>;
 }
 
-export function MeLayout({ page, title, lede, children, actions }: {
+export function MeLayout({ page, title, lede, children, actions, back, tab }: {
   page: MePage;
   title: ComponentChildren;
   lede?: ComponentChildren;
   children: ComponentChildren;
   actions?: ComponentChildren;
+  /* A page under one of the sections (Two-step verification under Profile and sign-in): the way back above the title. */
+  back?: { to: string; label: string };
+  /* The tab's title, when it isn't the section's. */
+  tab?: string;
 }) {
   const me = useStore(meStore);
   const wrappedYears = useWrappedStatus()?.years;
-  useTitle(t(ME_NAV.flatMap((g) => g.items).find((i) => i.id === page)!.label), t('Settings'));
+  useTitle(tab ?? t(ME_NAV.flatMap((g) => g.items).find((i) => i.id === page)!.label), t('Settings'));
   const leave = () => signOut().then(() => navigate('/', { replace: true, force: true }));
   return (
     <div class="page me-page">
@@ -80,7 +85,13 @@ export function MeLayout({ page, title, lede, children, actions }: {
 
         <main class="me-main">
           <div class="me-title-row">
-            <div class="me-title">
+            <div class={'me-title' + (back ? ' has-back' : '')}>
+              {back && (
+                <Link to={back.to} class="me-title-back">
+                  <Icon name="chevronLeft" size={16} stroke={2.4} />
+                  {back.label}
+                </Link>
+              )}
               <h1>{title}</h1>
               {lede && <p>{lede}</p>}
             </div>

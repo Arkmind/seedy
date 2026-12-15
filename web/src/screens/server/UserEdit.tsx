@@ -14,6 +14,8 @@ import { accountsStore, loadAccounts, loadProfiles, profilesStore } from '../adm
 import { type AccessDay, type AccessSchedule, deleteUser, deleteUserImage, errText, type FullPolicy, type FullUser, getUser, type ParentalRating, patchUserPolicy, renameUser, resetUserPassword, sameId, setUserPassword, signOutEverywhere, type UnratedItem, uploadUserImage } from './api';
 import { pickChanged, same, UnsavedBar, useFilePicker, UserAvatar, useUnsavedGuard } from './parts';
 import { appWithVersion } from './format';
+import { adminTwoStep, adminTwoStepOff, setTwoStepForAdmins } from '../../api/twostep';
+import { fmtDate } from '../../lib/format';
 import { hourLabel, loadUsersData, presence, type UsersData } from './Users';
 
 /* Server · Edit user: one person's account, playback, access, parental controls, password and Seedy switches. */
@@ -173,7 +175,12 @@ export function ServerUserEdit({ id }: { id: string }) {
       {tab === 'account' && <AccountTab p={d.policy} name={d.name || user.Name} isMe={isMe} set={setPolicy} />}
       {tab === 'access' && <AccessTab p={d.policy} user={user} data={loaded.data.all} set={setPolicy} />}
       {tab === 'parental' && <ParentalTab p={d.policy} name={d.name || user.Name} ratings={loaded.data.all.ratings} set={setPolicy} />}
-      {tab === 'password' && <PasswordTab user={user} isMe={isMe} onChanged={loaded.reload} />}
+      {tab === 'password' && (
+        <>
+          <PasswordTab user={user} isMe={isMe} onChanged={loaded.reload} />
+          <TwoStepPanel user={user} isMe={isMe} />
+        </>
+      )}
       {tab === 'seedy' && <SeedyTab flags={d.seedy} info={seedyInfo.data} loading={seedyInfo.loading && !seedyInfo.data} name={d.name || user.Name} set={setSeedy} />}
 
       <UnsavedBar changes={changes} saving={saving} canSave={!!d.name.trim()} onDiscard={() => setPatch(NO_PATCH)} onSave={() => void save()} />
@@ -663,6 +670,67 @@ function PasswordTab({ user, isMe, onChanged }: { user: FullUser; isMe: boolean;
           </div>
         </div>
       </form>
+    </Panel>
+  );
+}
+
+/* ── Two-step verification ── */
+
+/* Whether the profile signs in with two steps, and the way out when they lost their phone and their recovery codes.
+   The server-wide ask (admins keep it on) sits here too: it's about signing in. */
+function TwoStepPanel({ user, isMe }: { user: FullUser; isMe: boolean }) {
+  const state = useAsync(() => adminTwoStep(), []);
+  const [busy, setBusy] = useState(false);
+  const mine = state.data?.users.find((u) => sameId(u.userId, user.Id));
+  const on = !!mine?.on;
+  const since = mine?.since ? new Date(mine.since) : null;
+
+  const off = async () => {
+    const ok = await confirm({
+      title: t('Turn off two-step for {name}?', { name: user.Name }),
+      text: t('For when {name} lost their phone and their recovery codes. Their password alone signs them in again, until they turn it back on.', { name: user.Name }),
+      action: t('Turn off'),
+      danger: true
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      await adminTwoStepOff(user.Id);
+      toast(t('Two-step is off for {name}', { name: user.Name }));
+      state.reload();
+    } catch (e) {
+      toast(t('Couldn’t turn it off. {error}', { error: errText(e) }), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const ask = async (v: boolean) => {
+    try {
+      await setTwoStepForAdmins(v);
+      state.reload();
+    } catch (e) {
+      toast(t('Couldn’t save. {error}', { error: errText(e) }), 'error');
+    }
+  };
+
+  return (
+    <Panel class="srv-ue-panel" title={t('Two-step verification')} text={t('A code from an app or a tap on a phone after the password. Each person turns it on in their own settings.')}>
+      <SettingRow
+        name={state.loading && !state.data ? t('Checking…') : on ? t('On') : t('Off')}
+        help={on
+          ? (since ? t('{name} turned it on {date}.', { name: user.Name, date: fmtDate(since) }) : '')
+          : isMe ? t('Turn it on in Settings › Profile and sign-in.') : t('{name} can turn it on in their settings.', { name: user.Name })}
+      >
+        {on && !isMe && <button type="button" class="btn btn-ghost is-light" disabled={busy} onClick={() => void off()}>{t('Turn off')}</button>}
+        {on && isMe && <Link to="/settings/two-step" class="btn btn-ghost is-light">{t('Manage')}</Link>}
+      </SettingRow>
+      <SwitchRow
+        name={t('Ask every admin to keep it on')}
+        help={t('Server-wide: admins can’t turn it off, and their settings ask them to turn it on')}
+        checked={!!state.data?.forAdmins}
+        disabled={!state.data}
+        onChange={(v) => void ask(v)}
+      />
     </Panel>
   );
 }

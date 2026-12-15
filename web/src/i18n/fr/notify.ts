@@ -15,7 +15,15 @@ const fr: Record<string, string> = {
   'Play {episode}': 'Lire {episode}',
   'See request': 'Voir la demande',
   'whole discography': 'toute la discographie',
-  'new releases': 'nouvelles sorties'
+  'new releases': 'nouvelles sorties',
+
+  // Two-step activity log (server, Services/TwoStep.cs)
+  '{user}\'s sign-in from {device} was stopped on {phone}': 'La connexion de {user} depuis {device} a été bloquée sur {phone}',
+  '{user} typed wrong two-step codes {n} times from {device}': '{user} a saisi {n} fois un mauvais code de validation en deux étapes depuis {device}',
+  '{user} turned on two-step verification': '{user} a activé la validation en deux étapes',
+  '{user} turned off two-step verification': '{user} a désactivé la validation en deux étapes',
+  '{admin} turned off two-step verification for {user}': '{admin} a désactivé la validation en deux étapes de {user}',
+  'IP address: {ip}': 'Adresse IP : {ip}'
 };
 
 export default fr;

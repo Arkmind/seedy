@@ -209,10 +209,12 @@ export async function request<T>(
     data?: { type: string; body: BodyInit };
     /* The library's own text, not titles in the profile's language (the metadata editor saves what it loads). */
     original?: boolean;
+    /* More headers (a trusted browser's X-Seedy-Trust on sign-in). */
+    headers?: Record<string, string>;
   } = {}
 ): Promise<T> {
   if (offlineHandler) return offlineHandler(method, path, opts.query, opts.body) as Promise<T>;
-  const headers: Record<string, string> = { Authorization: authHeader(opts.token), Accept: 'application/json' };
+  const headers: Record<string, string> = { ...opts.headers, Authorization: authHeader(opts.token), Accept: 'application/json' };
   // Seedy shows titles (names, descriptions) in this language when it has them; see TitleLanguages on the server.
   if (!opts.original) headers['X-Seedy-Language'] = getLang();
   let body: BodyInit | undefined;
