@@ -15,6 +15,7 @@ import io.github.arkmind.seedy.core.settings.SetupFlow
 import io.github.arkmind.seedy.core.settings.TwoStepActions
 import io.github.arkmind.seedy.core.settings.TwoStepPageState
 import io.github.arkmind.seedy.core.twostep.Approval
+import io.github.arkmind.seedy.core.twostep.AuthApp
 import io.github.arkmind.seedy.core.twostep.RecentSignIn
 import io.github.arkmind.seedy.core.twostep.RecoveryCode
 import io.github.arkmind.seedy.core.twostep.SetupKey
@@ -131,11 +132,15 @@ object TwoStepSamples {
 
     val state = TwoStepState(
         on = true, since = "2026-12-02T10:00:00Z", mode = "new", required = true, hasApp = true, appAddedAt = "2026-12-02T10:00:00Z",
+        apps = listOf(
+            AuthApp("ga", "Google Authenticator", "2026-12-02T10:00:00Z", lastUsedAt = "2026-12-14T19:02:00Z"),
+            AuthApp("bw", "Bitwarden", "2026-12-15T09:12:00Z"),
+        ),
         phones = listOf(pixel, ipad), devices = listOf(pixel, ipad), recoveryLeft = 8, recoveryTotal = 10,
         trusted = listOf(TrustedDevice("t1", "Chrome on this Mac"), TrustedDevice("t2", "Edge on the office PC"), TrustedDevice("t3", "Safari on the iPad")),
         recent = listOf(
             RecentSignIn("2026-12-15T14:37:00Z", "Chrome on Windows", "203.0.113.9", "away", "phone", "Pixel 9"),
-            RecentSignIn("2026-12-14T19:02:00Z", "Firefox on Linux", null, "home", "app"),
+            RecentSignIn("2026-12-14T19:02:00Z", "Firefox on Linux", null, "home", "app", "Google Authenticator"),
             RecentSignIn("2026-12-12T21:40:00Z", "Chrome on Windows", "198.51.100.23", "away", "denied", "Pixel 9"),
         ),
         passwordChangedAt = "2026-12-12T22:10:00Z",

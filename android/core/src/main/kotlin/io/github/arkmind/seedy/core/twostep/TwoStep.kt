@@ -99,6 +99,8 @@ data class TwoStepState(
     val required: Boolean = false,
     val hasApp: Boolean = false,
     val appAddedAt: String? = null,
+    /** The authenticator apps, oldest first; null from a server before Seedy 1.2 (one app at most, from [hasApp]). */
+    val apps: List<AuthApp>? = null,
     /** The phones that approve sign-ins. */
     val phones: List<TwoStepPhone> = emptyList(),
     /** Every Seedy phone the profile is signed in on, approving or not. */
@@ -112,7 +114,17 @@ data class TwoStepState(
 ) {
     /** This phone approves sign-ins. */
     val approvesHere: Boolean get() = phones.any { it.current }
+
+    /** The server keeps several named apps (Seedy 1.2 and later); before, one app with Replace. */
+    val severalApps: Boolean get() = apps != null
+
+    /** The authenticator apps; from an older server, its one app (no id). */
+    val authApps: List<AuthApp> get() = apps ?: if (hasApp) listOf(AuthApp("", "", appAddedAt)) else emptyList()
 }
+
+/** One authenticator app (Bitwarden, Google Authenticator…); an empty name shows as "Authenticator app". */
+@Serializable
+data class AuthApp(val id: String, val name: String = "", val addedAt: String? = null, val lastUsedAt: String? = null)
 
 @Serializable
 data class TwoStepPhone(
@@ -250,13 +262,13 @@ class TwoStepApi(private val api: ApiClient) {
         return r.orThrow().decode(PhoneStart.serializer())
     }
 
-    /** A new secret: turning two-step on, or replacing the app ([appOnly]). */
-    suspend fun setup(appOnly: Boolean): SetupKey =
-        call("POST", "/Seedy/Me/TwoStep/Setup", buildJsonObject { put("appOnly", appOnly) }).orThrow().decode(SetupKey.serializer())
+    /** A new secret: turning two-step on, or another app ([appOnly]); [add] keeps the other apps (else it replaces them). */
+    suspend fun setup(appOnly: Boolean, add: Boolean = false): SetupKey =
+        call("POST", "/Seedy/Me/TwoStep/Setup", buildJsonObject { put("appOnly", appOnly); if (add) put("add", true) }).orThrow().decode(SetupKey.serializer())
 
-    /** The new app's first code: the recovery codes to save (none when replacing the app), or null when it's wrong. */
-    suspend fun confirm(id: String, code: String): List<RecoveryCode>? {
-        val r = call("POST", "/Seedy/Me/TwoStep/Setup/Confirm", buildJsonObject { put("id", id); put("code", code) })
+    /** The new app's first code (and its [name]): the recovery codes to save (none for another app), or null when it's wrong. */
+    suspend fun confirm(id: String, code: String, name: String? = null): List<RecoveryCode>? {
+        val r = call("POST", "/Seedy/Me/TwoStep/Setup/Confirm", buildJsonObject { put("id", id); put("code", code); if (name != null) put("name", name) })
         if (r.status == 400) return null
         return r.orThrow().decode(RecoveryCodes.serializer()).codes
     }
@@ -275,12 +287,18 @@ class TwoStepApi(private val api: ApiClient) {
         return true
     }
 
-    /** False when no phone approves sign-ins (the app is the last way in). */
-    suspend fun removeApp(): Boolean {
-        val r = call("DELETE", "/Seedy/Me/TwoStep/App")
+    /** Removes one app ([id]), or every app (null). False when it's the last way in (409). */
+    suspend fun removeApp(id: String? = null): Boolean {
+        val r = call("DELETE", if (id.isNullOrEmpty()) "/Seedy/Me/TwoStep/App" else "/Seedy/Me/TwoStep/Apps/" + java.net.URLEncoder.encode(id, "UTF-8"))
         if (r.status == 409) return false
+        if (r.status == 404) return true
         r.orThrow()
         return true
+    }
+
+    /** Renames an app; an empty name shows as "Authenticator app". */
+    suspend fun renameApp(id: String, name: String) {
+        call("POST", "/Seedy/Me/TwoStep/Apps/" + java.net.URLEncoder.encode(id, "UTF-8"), buildJsonObject { put("name", name) }).orThrow()
     }
 
     suspend fun codes(): List<RecoveryCode> = call("GET", "/Seedy/Me/TwoStep/Codes").orThrow().decode(RecoveryCodes.serializer()).codes
