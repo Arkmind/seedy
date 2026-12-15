@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -40,16 +41,20 @@ import io.github.arkmind.seedy.core.settings.SetupFlow
 import io.github.arkmind.seedy.core.settings.TwoStepActions
 import io.github.arkmind.seedy.core.settings.TwoStepPageState
 import io.github.arkmind.seedy.core.settings.appAddedLabel
+import io.github.arkmind.seedy.core.settings.appLine
+import io.github.arkmind.seedy.core.settings.appName
 import io.github.arkmind.seedy.core.settings.fromLabel
 import io.github.arkmind.seedy.core.settings.outcomeLine
 import io.github.arkmind.seedy.core.settings.passwordWarning
 import io.github.arkmind.seedy.core.settings.phoneLine
 import io.github.arkmind.seedy.core.settings.recentWhen
 import io.github.arkmind.seedy.core.settings.sinceLabel
+import io.github.arkmind.seedy.core.twostep.AuthApp
 import io.github.arkmind.seedy.core.twostep.RecoveryCode
 import io.github.arkmind.seedy.core.twostep.TwoStepPhone
 import io.github.arkmind.seedy.core.twostep.TwoStepState
 import io.github.arkmind.seedy.mobile.parts.Toast
+import io.github.arkmind.seedy.mobile.parts.SeedyField
 import io.github.arkmind.seedy.mobile.parts.tap
 import io.github.arkmind.seedy.mobile.twostep.Body
 import io.github.arkmind.seedy.mobile.twostep.CodeBoxes
@@ -87,7 +92,8 @@ fun TwoStepPage(page: TwoStepPageState, actions: TwoStepActions, nav: SettingsNa
         nav.back,
         overlay = {
             page.codes?.let { CodesSheet(it, page.codesNew, s, actions) }
-            page.confirm?.let { ConfirmSheet(it, actions) }
+            page.confirm?.let { ConfirmSheet(it, s, actions) }
+            page.renaming?.let { RenameSheet(it, actions) }
             if (adding && s != null) AddPhoneSheet(s, actions) { adding = false }
             Toast(page.message, actions::messageShown, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
         },
@@ -193,6 +199,8 @@ private fun Way(icon: io.github.arkmind.seedy.ui.icons.IconDef, name: String, he
 
 @Composable
 private fun AppRow(s: TwoStepState, actions: TwoStepActions, clock: Clock) {
+    if (s.severalApps) return AppsRow(s, actions, clock)
+    // A server before Seedy 1.2: one app, replaced rather than added.
     if (!s.hasApp) {
         Way(TwoStepIcons.App, t("Authenticator app"), t("Not set up. Codes from any app: Aegis, 2FAS, Google Authenticator, a password manager…")) {
             PillButton(t("Add"), { actions.startSetup(true) })
@@ -202,7 +210,56 @@ private fun AppRow(s: TwoStepState, actions: TwoStepActions, clock: Clock) {
     val added = appAddedLabel(s, clock)
     Way(TwoStepIcons.App, t("Authenticator app"), listOfNotNull(added, t("Codes from any app: Aegis, 2FAS, Google Authenticator, a password manager…")).joinToString(" ")) {
         PillButton(t("Replace"), { actions.startSetup(true) })
-        PillButton(t("Remove"), { actions.ask("app") }, plain = true)
+        PillButton(t("Remove"), { actions.ask("app:") }, plain = true)
+    }
+}
+
+private const val MaxApps = 10
+
+/** "Authenticator apps", and each one (Bitwarden, Google Authenticator…) with Rename and Remove, as the phones. */
+@Composable
+private fun AppsRow(s: TwoStepState, actions: TwoStepActions, clock: Clock) {
+    val apps = s.authApps
+    Column(Modifier.fillMaxWidth().padding(bottom = if (apps.isEmpty()) 0.dp else 14.dp)) {
+        Way(
+            TwoStepIcons.App,
+            if (apps.size > 1) t("Authenticator apps") else t("Authenticator app"),
+            if (apps.isEmpty()) t("Not set up. Codes from any app: Aegis, 2FAS, Google Authenticator, a password manager…")
+            else t("Codes from any app: Aegis, 2FAS, Google Authenticator, a password manager… Add one for each app you use."),
+        ) {
+            if (apps.size < MaxApps) PillButton(t("Add an app"), actions::addApp)
+        }
+        Column(Modifier.padding(start = 68.dp, end = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (a in apps) AppCard(a, actions, clock)
+        }
+    }
+}
+
+@Composable
+private fun AppCard(a: AuthApp, actions: TwoStepActions, clock: Clock) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(SeedyColors.Row).padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SIcon(TwoStepIcons.App, size = 16.dp, color = SeedyColors.Text2)
+            SText(appName(a), Modifier.weight(1f, fill = false), size = 14.sp, weight = 700, color = SeedyColors.White, maxLines = 1)
+        }
+        SText(appLine(a, clock), size = 12.sp, color = SeedyColors.Text3)
+        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            PillButton(t("Rename"), { actions.rename(a) })
+            PillButton(t("Remove"), { actions.ask("app:" + a.id) }, plain = true)
+        }
+    }
+}
+
+/** Renaming an app: what it is, so the list tells them apart. */
+@Composable
+private fun RenameSheet(a: AuthApp, actions: TwoStepActions) {
+    var name by remember(a.id) { mutableStateOf(a.name) }
+    FormSheet(t("Rename this app"), t("So you can tell your apps apart: the one you scanned the code with."), { actions.rename(null) }) {
+        SeedyField(name, { name = it.take(40) }, placeholder = t("Authenticator app"), onDone = { actions.renameApp(name) })
+        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StepButton(t("Cancel"), { actions.rename(null) }, Modifier.weight(1f), primary = false)
+            StepButton(t("Save"), { actions.renameApp(name) }, Modifier.weight(1f))
+        }
     }
 }
 
@@ -251,17 +308,25 @@ private fun AddPhoneSheet(s: TwoStepState, actions: TwoStepActions, onClose: () 
 
 /** Before something that can't be undone. */
 @Composable
-private fun ConfirmSheet(what: String, actions: TwoStepActions) {
-    val (title, text, label) = when (what) {
-        "off" -> Triple(t("Turn off two-step?"), t("Anyone with your password will be able to sign in as you again."), t("Turn off"))
-        "app" -> Triple(t("Remove the authenticator app?"), t("Its codes stop working. Sign-ins then ask your phone."), t("Remove"))
-        "codes" -> Triple(t("Make new recovery codes?"), t("The ones you saved stop working."), t("Make new ones"))
+private fun ConfirmSheet(what: String, s: TwoStepState?, actions: TwoStepActions) {
+    val appId = what.removePrefix("app:").takeIf { what.startsWith("app:") }
+    val app = appId?.let { id -> s?.authApps?.firstOrNull { it.id == id } }
+    val others = (s?.authApps?.size ?: 1) > 1
+    val (title, text, label) = when {
+        what == "off" -> Triple(t("Turn off two-step?"), t("Anyone with your password will be able to sign in as you again."), t("Turn off"))
+        appId != null && (app == null || appId.isEmpty()) -> Triple(t("Remove the authenticator app?"), t("Its codes stop working. Sign-ins then ask your phone."), t("Remove"))
+        appId != null && app != null -> Triple(
+            t("Remove {name}?", "name" to appName(app)),
+            if (others) t("Its codes stop working. Your other apps keep working.") else t("Its codes stop working. Sign-ins then ask your phone."),
+            t("Remove"),
+        )
+        what == "codes" -> Triple(t("Make new recovery codes?"), t("The ones you saved stop working."), t("Make new ones"))
         else -> Triple(t("Forget every trusted device?"), t("Each one asks for the second step at its next sign-in."), t("Forget all"))
     }
-    val go = when (what) {
-        "off" -> actions::turnOff
-        "app" -> actions::removeApp
-        "codes" -> actions::newCodes
+    val go: () -> Unit = when {
+        what == "off" -> actions::turnOff
+        appId != null -> { { actions.removeApp(appId) } }
+        what == "codes" -> actions::newCodes
         else -> actions::forgetTrusted
     }
     FormSheet(title, text, { actions.ask(null) }) {
@@ -342,8 +407,16 @@ private fun SetupPage(f: SetupFlow, s: TwoStepState?, actions: TwoStepActions) {
     val context = LocalContext.current
     var note by remember { mutableStateOf<String?>(null) }
     SettingsPage(
-        if (f.appOnly) t("Replace the authenticator app") else t("Turn on two-step"),
-        if (f.appOnly) t("The old app’s codes stop working once the new one’s first code is in.") else t("Three short steps; leaving at any point keeps two-step off."),
+        when {
+            f.add -> t("Add an authenticator app")
+            f.appOnly -> t("Replace the authenticator app")
+            else -> t("Turn on two-step")
+        },
+        when {
+            f.add -> t("It gets its own key: your other apps keep working.")
+            f.appOnly -> t("The old app’s codes stop working once the new one’s first code is in.")
+            else -> t("Three short steps; leaving at any point keeps two-step off.")
+        },
         { if (f.step > 1) actions.setupBack() else actions.closeSetup() },
         overlay = { Toast(note, { note = null }, Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) },
     ) {
@@ -396,6 +469,10 @@ private fun KeyStep(f: SetupFlow, actions: TwoStepActions, onNote: (String) -> U
                 onNote(t("Key copied"))
             }
         })
+    }
+    if (f.add) {
+        SText(t("Name it"), Modifier.padding(top = 4.dp), size = 13.sp, weight = 700, color = SeedyColors.TextHero)
+        SeedyField(f.name, actions::setSetupName, placeholder = t("Bitwarden, Google Authenticator…"), imeAction = ImeAction.Next)
     }
     SText(t("Then type the code it shows"), Modifier.padding(top = 4.dp), size = 13.sp, weight = 700, color = SeedyColors.TextHero)
     CodeBoxes(f.code, actions::setSetupCode, wrong = f.wrong, enabled = key != null && !f.confirmed)

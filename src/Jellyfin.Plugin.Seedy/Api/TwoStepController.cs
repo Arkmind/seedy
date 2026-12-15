@@ -74,7 +74,7 @@ public class TwoStepController : ControllerBase
             UserId = user.Id.ToString("N"),
             UserName = user.Username,
             ImageTag = user.ProfileImage is null ? null : user.ProfileImage.LastModified.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            App = row?.Secret is not null,
+            App = twoStep.Apps(user.Id).Count > 0,
             Phones = twoStep.Phones(user.Id).Select(p => p.Name).ToList(),
             RecoveryLeft = twoStep.RecoveryLeft(user.Id),
             CanTrust = row?.Mode != "always",
@@ -183,6 +183,7 @@ public class TwoStepController : ControllerBase
         var approving = approvers.ToDictionary(a => a.DeviceId, StringComparer.Ordinal);
         var devices = _devices.GetDevices(new DeviceQuery { UserId = user.Id }).Items.GroupBy(d => d.DeviceId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Max(d => d.DateLastActivity), StringComparer.Ordinal);
         var codes = row is null ? [] : _twoStep.RecoveryCodes(user.Id);
+        var apps = _twoStep.Apps(user.Id);
         var log = await _activity.GetPagedResultAsync(new ActivityLogQuery { Type = "UserPasswordChanged", Limit = 500 }).ConfigureAwait(false);
         var changed = log.Items.Where(e => e.UserId == user.Id).Select(e => (DateTime?)e.Date).Max();
 
@@ -192,8 +193,9 @@ public class TwoStepController : ControllerBase
             Since = row?.OnSince,
             Mode = row?.Mode ?? "new",
             Required = TwoStep.RequiredFor(user),
-            HasApp = row?.Secret is not null,
-            AppAddedAt = row?.AppAddedAt,
+            HasApp = apps.Count > 0,
+            AppAddedAt = apps.FirstOrDefault()?.AddedAt,
+            Apps = apps.Select(a => new TwoStepAppDto { Id = a.Id, Name = a.Name, AddedAt = a.AddedAt, LastUsedAt = a.LastUsedAt }).ToList(),
             Phones = approvers.Select(a => new TwoStepPhoneDto
             {
                 Id = a.DeviceId,
@@ -236,9 +238,9 @@ public class TwoStepController : ControllerBase
         };
     }
 
-    /// <summary>A new authenticator secret to scan: turning two-step on, or replacing the app.</summary>
-    /// <param name="body">appOnly to replace the app.</param>
-    /// <returns>The secret and its QR address.</returns>
+    /// <summary>A new authenticator secret to scan: turning two-step on, or adding an app.</summary>
+    /// <param name="body">appOnly with add to add an app (appOnly alone replaces them all), and its name.</param>
+    /// <returns>The secret and its QR address; 409 when two-step isn't in the state asked for, or there are as many apps as allowed.</returns>
     [HttpPost("Seedy/Me/TwoStep/Setup")]
     [Authorize]
     public ActionResult<TwoStepSetupDto> BeginSetup([FromBody] TwoStepSetupBody body)
@@ -248,18 +250,18 @@ public class TwoStepController : ControllerBase
             return Unauthorized();
         }
 
-        if (body.AppOnly != _twoStep.IsOn(user.Id))
+        if (body.AppOnly != _twoStep.IsOn(user.Id) || (body.AppOnly && body.Add && !_twoStep.CanAddApp(user.Id)))
         {
             return Conflict();
         }
 
-        var s = _twoStep.BeginSetup(user, body.AppOnly);
+        var s = _twoStep.BeginSetup(user, body.AppOnly, replaceAll: !body.Add, name: body.Name);
         return new TwoStepSetupDto { Id = s.Id, Secret = s.Secret, Uri = _twoStep.UriOf(user, s), Issuer = _twoStep.Issuer };
     }
 
-    /// <summary>Checks the first code from the new app. Turning two-step on, it answers with the recovery codes to save; replacing the app, the new app is in place.</summary>
+    /// <summary>Checks the first code from the new app. Turning two-step on, it answers with the recovery codes to save; adding an app, the app is in.</summary>
     /// <param name="body">Setup id and code.</param>
-    /// <returns>Recovery codes (none when replacing the app).</returns>
+    /// <returns>Recovery codes (none when adding an app); 409 when the app couldn't be added.</returns>
     [HttpPost("Seedy/Me/TwoStep/Setup/Confirm")]
     [Authorize]
     public ActionResult<TwoStepCodesDto> ConfirmSetup([FromBody] TwoStepSetupBody body)
@@ -269,7 +271,7 @@ public class TwoStepController : ControllerBase
             return Unauthorized();
         }
 
-        var s = _twoStep.ConfirmSetup(user, body.Id, body.Code);
+        var s = _twoStep.ConfirmSetup(user, body.Id, body.Code, body.Name);
         if (s is null)
         {
             return BadRequest(new TwoStepResultDto { State = "wrong" });
@@ -277,8 +279,7 @@ public class TwoStepController : ControllerBase
 
         if (s.AppOnly)
         {
-            _twoStep.ReplaceApp(user, s.Id);
-            return new TwoStepCodesDto();
+            return _twoStep.AddApp(user, s.Id) ? new TwoStepCodesDto() : Conflict();
         }
 
         return new TwoStepCodesDto { Codes = (s.Codes ?? []).Select(c => new TwoStepCodeDto { Code = c }).ToList() };
@@ -319,18 +320,48 @@ public class TwoStepController : ControllerBase
         return NoContent();
     }
 
-    /// <summary>Removes the authenticator app (a phone has to stay).</summary>
+    /// <summary>Removes every authenticator app (Seedy 1.1.0's Remove; a phone has to stay).</summary>
     /// <returns>No content; 409 when it's the last way in.</returns>
     [HttpDelete("Seedy/Me/TwoStep/App")]
     [Authorize]
-    public ActionResult RemoveApp()
+    public ActionResult RemoveApps() => Removed(null);
+
+    /// <summary>Removes one authenticator app (another app or a phone has to stay).</summary>
+    /// <param name="id">The app.</param>
+    /// <returns>No content; 404 when there's no such app, 409 when it's the last way in.</returns>
+    [HttpDelete("Seedy/Me/TwoStep/Apps/{id}")]
+    [Authorize]
+    public ActionResult RemoveApp([FromRoute] string id) => Removed(id);
+
+    /// <summary>Renames an authenticator app.</summary>
+    /// <param name="id">The app.</param>
+    /// <param name="body">New name; empty for "Authenticator app".</param>
+    /// <returns>No content; 404 when there's no such app.</returns>
+    [HttpPost("Seedy/Me/TwoStep/Apps/{id}")]
+    [Authorize]
+    public ActionResult RenameApp([FromRoute] string id, [FromBody] TwoStepNameBody body)
     {
         if (Me() is not { } user)
         {
             return Unauthorized();
         }
 
-        return _twoStep.RemoveApp(user) ? NoContent() : Conflict();
+        return _twoStep.RenameApp(user, id, body.Name) ? NoContent() : NotFound();
+    }
+
+    private ActionResult Removed(string? appId)
+    {
+        if (Me() is not { } user)
+        {
+            return Unauthorized();
+        }
+
+        return _twoStep.RemoveApp(user, appId) switch
+        {
+            AppRemoval.Removed => NoContent(),
+            AppRemoval.LastWayIn => Conflict(),
+            _ => NotFound()
+        };
     }
 
     /// <summary>Lets a phone approve sign-ins, or stops it.</summary>

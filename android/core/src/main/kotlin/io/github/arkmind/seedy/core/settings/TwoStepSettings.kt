@@ -10,6 +10,7 @@ import io.github.arkmind.seedy.core.i18n.t
 import io.github.arkmind.seedy.core.i18n.tn
 import io.github.arkmind.seedy.core.session.UserSession
 import io.github.arkmind.seedy.core.twostep.Approvals
+import io.github.arkmind.seedy.core.twostep.AuthApp
 import io.github.arkmind.seedy.core.twostep.RecentSignIn
 import io.github.arkmind.seedy.core.twostep.RecoveryCode
 import io.github.arkmind.seedy.core.twostep.SetupKey
@@ -39,19 +40,24 @@ data class TwoStepPageState(
     val codes: List<RecoveryCode>? = null,
     /** The codes in the sheet are new (the old ones stopped working). */
     val codesNew: Boolean = false,
-    /** Turning two-step on (or replacing the app), while it runs. */
+    /** Turning two-step on (or adding or replacing an app), while it runs. */
     val setup: SetupFlow? = null,
-    /** A question before something that can't be undone: "off", "app", "codes", "trusted". */
+    /** A question before something that can't be undone: "off", "app:<id>", "codes", "trusted". */
     val confirm: String? = null,
+    /** The app being renamed. */
+    val renaming: AuthApp? = null,
 )
 
 /**
  * Turning two-step on from the phone (board MeTwoStepSetup, adapted: no QR code to scan on the same phone): 1, the
  * key goes into the authenticator app (its button, or typed) and its first code comes back; 2, the recovery codes to
- * save; 3, which phones approve sign-ins (this one ticked). [appOnly] is "Replace" on the authenticator app: step 1 only.
+ * save; 3, which phones approve sign-ins (this one ticked). [appOnly] is another authenticator app: step 1 only, the app
+ * joining the others ([add], with its [name]) or, on a server before Seedy 1.2, taking the place of the one there is.
  */
 data class SetupFlow(
     val appOnly: Boolean,
+    val add: Boolean = false,
+    val name: String = "",
     val step: Int = 1,
     val key: SetupKey? = null,
     val code: String = "",
@@ -68,6 +74,9 @@ data class SetupFlow(
 interface TwoStepActions {
     fun reload() {}
     fun startSetup(appOnly: Boolean) {}
+    /** "Add an app": another one next to the ones there are. */
+    fun addApp() {}
+    fun setSetupName(name: String) {}
     fun setSetupCode(code: String) {}
     fun setupBack() {}
     fun setupNext() {}
@@ -77,7 +86,9 @@ interface TwoStepActions {
     fun closeSetup() {}
     fun ask(what: String?) {}
     fun turnOff() {}
-    fun removeApp() {}
+    fun removeApp(id: String) {}
+    fun rename(app: AuthApp?) {}
+    fun renameApp(name: String) {}
     fun setPhone(id: String, on: Boolean) {}
     fun test(id: String) {}
     fun showCodes() {}
@@ -142,17 +153,23 @@ class TwoStepViewModel(private val core: SeedyCore, private val session: UserSes
 
     /* ── Turning on ── */
 
-    override fun startSetup(appOnly: Boolean) {
+    override fun startSetup(appOnly: Boolean) = begin(SetupFlow(appOnly))
+
+    override fun addApp() = begin(SetupFlow(appOnly = true, add = true))
+
+    private fun begin(flow: SetupFlow) {
         val here = _state.value.state?.devices?.filter { it.current || it.approves }?.map { it.id }?.toSet().orEmpty()
-        _state.update { it.copy(setup = SetupFlow(appOnly, busy = true, phones = here)) }
+        _state.update { it.copy(setup = flow.copy(busy = true, phones = here)) }
         viewModelScope.launch {
-            io { api.setup(appOnly) }
+            io { api.setup(flow.appOnly, add = flow.add) }
                 .onSuccess { key -> setup { it.copy(key = key, busy = false) } }
                 .onFailure { setup { it.copy(busy = false, error = t("Couldn’t start. Check your connection and try again.")) } }
         }
     }
 
     private fun setup(f: (SetupFlow) -> SetupFlow) = _state.update { s -> s.copy(setup = s.setup?.let(f)) }
+
+    override fun setSetupName(name: String) = setup { it.copy(name = name.take(40)) }
 
     override fun setSetupCode(code: String) {
         val f = _state.value.setup ?: return
@@ -170,14 +187,14 @@ class TwoStepViewModel(private val core: SeedyCore, private val session: UserSes
         if (f.busy) return
         setup { it.copy(busy = true) }
         viewModelScope.launch {
-            val r = io { api.confirm(key.id, f.code) }
+            val r = io { api.confirm(key.id, f.code, if (f.add) f.name.trim() else null) }
             val codes = r.getOrNull()
             when {
                 r.isFailure -> setup { it.copy(busy = false, error = t("Couldn’t check the code. Check your connection and try again.")) }
                 codes == null -> setup { it.copy(busy = false, wrong = true) }
                 f.appOnly -> {
                     _state.update { it.copy(setup = null) }
-                    note(t("The new app is in place. The old one’s codes stopped working."))
+                    note(if (f.add) t("{name} added", "name" to f.name.trim().ifEmpty { t("Authenticator app") }) else t("The new app is in place. The old one’s codes stopped working."))
                     reload()
                 }
                 else -> setup { it.copy(busy = false, confirmed = true, codes = codes, step = 2) }
@@ -234,8 +251,16 @@ class TwoStepViewModel(private val core: SeedyCore, private val session: UserSes
         else note(t("Two-step is off"))
     }
 
-    override fun removeApp() = act {
-        if (!api.removeApp()) note(t("The app is your last way in. Let a phone approve sign-ins first."))
+    override fun removeApp(id: String) = act {
+        if (!api.removeApp(id)) note(t("The app is your last way in. Add another app or let a phone approve sign-ins first."))
+    }
+
+    override fun rename(app: AuthApp?) = _state.update { it.copy(renaming = app) }
+
+    override fun renameApp(name: String) {
+        val app = _state.value.renaming ?: return
+        _state.update { it.copy(renaming = null) }
+        act { api.renameApp(app.id, name.trim()) }
     }
 
     override fun setPhone(id: String, on: Boolean) = act {
@@ -303,7 +328,8 @@ fun fromLabel(network: String?, ip: String?): String = when {
 fun waysSummary(s: TwoStepState): String {
     if (!s.on) return t("Off · add a code or a tap on your phone after your password")
     val parts = buildList {
-        if (s.hasApp) add(t("Authenticator app"))
+        val apps = s.authApps.size
+        if (apps == 1) add(t("Authenticator app")) else if (apps > 1) add(tn(apps, "{n} authenticator app", "{n} authenticator apps"))
         if (s.phones.any { it.current }) add(t("this phone"))
         val others = s.phones.filter { !it.current }
         if (others.size == 1) add(others[0].name) else if (others.size > 1) add(tn(others.size, "{n} phone", "{n} phones"))
@@ -327,7 +353,7 @@ fun phoneLine(p: TwoStepPhone, clock: Clock = Clock.systemDefaultZone()): String
 /** A recent sign-in's second line, and whether it went through. */
 fun outcomeLine(r: RecentSignIn): Pair<String, Boolean> = when (r.outcome) {
     "phone" -> (if (r.via.isNullOrEmpty()) t("Approved on a phone") else t("Approved on {phone}", "phone" to r.via)) to true
-    "app" -> t("Code from the authenticator app") to true
+    "app" -> (if (r.via.isNullOrEmpty()) t("Code from the authenticator app") else t("Code from {app}", "app" to r.via)) to true
     "recovery" -> t("Recovery code") to true
     "denied" -> (if (r.via.isNullOrEmpty()) t("Turned down on a phone, password was right") else t("Turned down on {phone}, password was right", "phone" to r.via)) to false
     "wrong" -> t("Wrong codes, password was right") to false
@@ -363,3 +389,19 @@ fun sinceLabel(s: TwoStepState, clock: Clock = Clock.systemDefaultZone()): Strin
 
 /** "Added 2 Dec.". */
 fun appAddedLabel(s: TwoStepState, clock: Clock = Clock.systemDefaultZone()): String? = instantOf(s.appAddedAt)?.let { t("Added {date}.", "date" to shortDate(it, clock)) }
+
+/** What to call an app: its name, else "Authenticator app". */
+fun appName(a: AuthApp): String = a.name.ifEmpty { t("Authenticator app") }
+
+/** "Added 2 Dec · last used today, 15:37". */
+fun appLine(a: AuthApp, clock: Clock = Clock.systemDefaultZone()): String {
+    val added = instantOf(a.addedAt)?.let { t("Added {date}", "date" to shortDate(it, clock)) }
+    val used = instantOf(a.lastUsedAt)?.let { at ->
+        when (dayDiff(at, clock)) {
+            0L -> t("last used today, {time}", "time" to hhmm(at, clock))
+            1L -> t("last used yesterday, {time}", "time" to hhmm(at, clock))
+            else -> t("last used {date}", "date" to shortDate(at, clock))
+        }
+    }
+    return listOfNotNull(added, used).joinToString(" · ")
+}

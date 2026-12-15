@@ -152,7 +152,20 @@ public sealed class TwoStepRequest
     public string? AnsweredOn { get; set; }
 }
 
-/// <summary>Turning two-step on, or replacing the app: the new secret until a code from it comes back.</summary>
+/// <summary>What removing an authenticator app did.</summary>
+public enum AppRemoval
+{
+    /// <summary>It's gone.</summary>
+    Removed,
+
+    /// <summary>Kept: it was the last way to prove it's you (no other app, no phone).</summary>
+    LastWayIn,
+
+    /// <summary>The profile has no such app.</summary>
+    NotFound
+}
+
+/// <summary>Turning two-step on, or adding an app: the new secret until a code from it comes back.</summary>
 public sealed class TwoStepSetup
 {
     /// <summary>Gets the setup id.</summary>
@@ -164,8 +177,14 @@ public sealed class TwoStepSetup
     /// <summary>Gets the new secret (base32).</summary>
     public required string Secret { get; init; }
 
-    /// <summary>Gets a value indicating whether only the app changes (two-step is already on).</summary>
+    /// <summary>Gets a value indicating whether only the apps change (two-step is already on).</summary>
     public bool AppOnly { get; init; }
+
+    /// <summary>Gets a value indicating whether the new app takes the place of every other one (Seedy 1.1.0's Replace).</summary>
+    public bool ReplaceAll { get; init; }
+
+    /// <summary>Gets or sets what the profile calls the new app ("Bitwarden"), or empty.</summary>
+    public string Name { get; set; } = string.Empty;
 
     /// <summary>Gets when it's dropped.</summary>
     public required DateTime Expires { get; init; }
@@ -189,6 +208,8 @@ public sealed class TwoStep
     private const int Tries = 5;
     private const string CodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private const string ModeNew = "new";
+    private const int MaxApps = 10;
+    private const int NameMax = 40;
 
     private static readonly TimeSpan ChallengeFor = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan RequestFor = TimeSpan.FromSeconds(60);
@@ -420,22 +441,20 @@ public sealed class TwoStep
     {
         return Verify(challengeId, deviceId, trust, "app", c =>
         {
-            var row = Row(c.UserId);
-            if (row?.Secret is null)
-            {
-                return false;
-            }
-
             lock (_codeLock)
             {
-                row = Row(c.UserId);
-                if (row?.Secret is null || Totp.Match(row.Secret, code ?? string.Empty, DateTime.UtcNow, row.LastStep) is not { } step)
+                var user = c.UserId.ToString("N");
+                var now = DateTime.UtcNow;
+                foreach (var app in _db.AuthApps(user))
                 {
-                    return false;
+                    if (Totp.Match(app.Secret, code ?? string.Empty, now, app.LastStep) is { } step)
+                    {
+                        _db.UseAuthApp(user, app.Id, step, now);
+                        return (true, app.Name.Length > 0 ? app.Name : null);
+                    }
                 }
 
-                Save(row with { LastStep = step });
-                return true;
+                return (false, null);
             }
         });
     }
@@ -454,7 +473,7 @@ public sealed class TwoStep
             var user = c.UserId.ToString("N");
             var match = _db.RecoveryCodes(user).FirstOrDefault(r => r.UsedAt is null
                 && CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(CleanCode(r.Code)), Encoding.ASCII.GetBytes(typed)));
-            return match is not null && _db.UseRecoveryCode(user, match.Index);
+            return (match is not null && _db.UseRecoveryCode(user, match.Index), null);
         });
     }
 
@@ -635,11 +654,13 @@ public sealed class TwoStep
         return r;
     }
 
-    /// <summary>Starts turning two-step on (or replacing the app): a new secret to scan.</summary>
+    /// <summary>Starts turning two-step on, or adding an app: a new secret to scan.</summary>
     /// <param name="user">Profile.</param>
-    /// <param name="appOnly">Only the app changes.</param>
+    /// <param name="appOnly">Two-step is on; only an app is added.</param>
+    /// <param name="replaceAll">The new app takes the place of the others (what Seedy 1.1.0 asks with appOnly alone).</param>
+    /// <param name="name">What to call the app ("Bitwarden"), or null.</param>
     /// <returns>The setup.</returns>
-    public TwoStepSetup BeginSetup(User user, bool appOnly)
+    public TwoStepSetup BeginSetup(User user, bool appOnly, bool replaceAll = false, string? name = null)
     {
         Prune();
         foreach (var old in _setups.Values.Where(s => s.UserId == user.Id).ToList())
@@ -647,7 +668,16 @@ public sealed class TwoStep
             _setups.TryRemove(old.Id, out _);
         }
 
-        var setup = new TwoStepSetup { Id = RandomId(), UserId = user.Id, Secret = Totp.NewSecret(), AppOnly = appOnly, Expires = DateTime.UtcNow + SetupFor };
+        var setup = new TwoStepSetup
+        {
+            Id = RandomId(),
+            UserId = user.Id,
+            Secret = Totp.NewSecret(),
+            AppOnly = appOnly,
+            ReplaceAll = appOnly && replaceAll,
+            Name = CleanName(name),
+            Expires = DateTime.UtcNow + SetupFor
+        };
         _setups[setup.Id] = setup;
         return setup;
     }
@@ -662,8 +692,9 @@ public sealed class TwoStep
     /// <param name="user">Profile.</param>
     /// <param name="setupId">Setup.</param>
     /// <param name="code">Typed code.</param>
+    /// <param name="name">The app's name, when it's given only now (typed while scanning).</param>
     /// <returns>The setup once confirmed, or null when the code (or the setup) is wrong.</returns>
-    public TwoStepSetup? ConfirmSetup(User user, string? setupId, string? code)
+    public TwoStepSetup? ConfirmSetup(User user, string? setupId, string? code, string? name = null)
     {
         if (FindSetup(user, setupId) is not { } s || Totp.Match(s.Secret, code ?? string.Empty, DateTime.UtcNow, -1) is not { } step)
         {
@@ -671,6 +702,11 @@ public sealed class TwoStep
         }
 
         s.Step = step;
+        if (name is not null)
+        {
+            s.Name = CleanName(name);
+        }
+
         if (!s.AppOnly)
         {
             s.Codes ??= NewCodes();
@@ -710,41 +746,67 @@ public sealed class TwoStep
             _db.RemoveApprover(id, old.DeviceId);
         }
 
-        Save(new TwoStepRow(id, s.Secret, now, now, ModeNew, step));
+        Save(new TwoStepRow(id, now, ModeNew));
+        _db.AddAuthApp(id, new AuthAppRow(RandomId(), s.Name, s.Secret, now, step, null), replaceAll: true);
         _setups.TryRemove(s.Id, out _);
         Log("{user} turned on two-step verification", "SeedyTwoStepOn", user.Id, LogLevel.Information, null, ("user", user.Username));
         return true;
     }
 
-    /// <summary>Puts a confirmed new app in place of the old one (or adds one).</summary>
+    /// <summary>A profile's authenticator apps, oldest first.</summary>
+    /// <param name="userId">Profile.</param>
+    /// <returns>Apps.</returns>
+    public List<AuthAppRow> Apps(Guid userId) => _db.AuthApps(userId.ToString("N"));
+
+    /// <summary>Gets whether the profile can add another authenticator app.</summary>
+    /// <param name="userId">Profile.</param>
+    /// <returns>False at the limit.</returns>
+    public bool CanAddApp(Guid userId) => Apps(userId).Count < MaxApps;
+
+    /// <summary>Adds a confirmed new app (or, from Seedy 1.1.0's Replace, puts it in place of the others).</summary>
     /// <param name="user">Profile.</param>
     /// <param name="setupId">Setup.</param>
-    /// <returns>False when the setup isn't confirmed or two-step is off.</returns>
-    public bool ReplaceApp(User user, string? setupId)
+    /// <returns>False when the setup isn't confirmed, two-step is off, or there are as many apps as allowed.</returns>
+    public bool AddApp(User user, string? setupId)
     {
-        if (FindSetup(user, setupId) is not { AppOnly: true, Step: { } step } s || Row(user.Id) is not { } row)
+        if (FindSetup(user, setupId) is not { AppOnly: true, Step: { } step } s || !IsOn(user.Id) || (!s.ReplaceAll && !CanAddApp(user.Id)))
         {
             return false;
         }
 
-        Save(row with { Secret = s.Secret, AppAddedAt = DateTime.UtcNow, LastStep = step });
+        _db.AddAuthApp(user.Id.ToString("N"), new AuthAppRow(RandomId(), s.Name, s.Secret, DateTime.UtcNow, step, null), s.ReplaceAll);
         _setups.TryRemove(s.Id, out _);
         return true;
     }
 
-    /// <summary>Removes the authenticator app; a phone has to stay.</summary>
+    /// <summary>Removes one authenticator app, or all of them when <paramref name="appId"/> is null (Seedy 1.1.0's Remove).</summary>
     /// <param name="user">Profile.</param>
-    /// <returns>False when no phone would be left.</returns>
-    public bool RemoveApp(User user)
+    /// <param name="appId">The app, or null.</param>
+    /// <returns>What happened.</returns>
+    public AppRemoval RemoveApp(User user, string? appId)
     {
-        if (Row(user.Id) is not { } row || Phones(user.Id).Count == 0)
+        var apps = Apps(user.Id);
+        var left = appId is null ? [] : apps.Where(a => a.Id != appId).ToList();
+        if (appId is not null && left.Count == apps.Count)
         {
-            return false;
+            return AppRemoval.NotFound;
         }
 
-        Save(row with { Secret = null, AppAddedAt = null });
-        return true;
+        if (IsOn(user.Id) && left.Count == 0 && Phones(user.Id).Count == 0)
+        {
+            return AppRemoval.LastWayIn;
+        }
+
+        _db.RemoveAuthApp(user.Id.ToString("N"), appId);
+        return AppRemoval.Removed;
     }
+
+    /// <summary>Renames one of the profile's authenticator apps.</summary>
+    /// <param name="user">Profile.</param>
+    /// <param name="appId">The app.</param>
+    /// <param name="name">New name; empty for "Authenticator app".</param>
+    /// <returns>False when there's no such app.</returns>
+    public bool RenameApp(User user, string appId, string? name) => _db.RenameAuthApp(user.Id.ToString("N"), appId, CleanName(name));
 
     /// <summary>Lets one of the profile's Seedy phones approve sign-ins.</summary>
     /// <param name="user">Profile.</param>
@@ -768,7 +830,7 @@ public sealed class TwoStep
     /// <returns>False when it was the last way in.</returns>
     public bool RemovePhone(User user, string deviceId)
     {
-        if (Row(user.Id) is { } row && row.Secret is null && Phones(user.Id).All(p => p.DeviceId == deviceId))
+        if (IsOn(user.Id) && Apps(user.Id).Count == 0 && Phones(user.Id).All(p => p.DeviceId == deviceId))
         {
             return false;
         }
@@ -915,7 +977,7 @@ public sealed class TwoStep
         return request;
     }
 
-    private async Task<TwoStepResult> Verify(string? challengeId, string? deviceId, bool trust, string outcome, Func<TwoStepChallenge, bool> check)
+    private async Task<TwoStepResult> Verify(string? challengeId, string? deviceId, bool trust, string outcome, Func<TwoStepChallenge, (bool Ok, string? Via)> check)
     {
         var c = Find(challengeId, deviceId);
         if (c is null)
@@ -933,13 +995,21 @@ public sealed class TwoStep
             return new TwoStepResult(TwoStepVerdict.Wait, RetryAfter: wait);
         }
 
-        if (!check(c))
+        var (ok, via) = check(c);
+        if (!ok)
         {
             return Fail(c);
         }
 
-        var result = await Finish(c, outcome, null, trust).ConfigureAwait(false);
+        var result = await Finish(c, outcome, via, trust).ConfigureAwait(false);
         return outcome == "recovery" ? result with { RecoveryLeft = RecoveryLeft(c.UserId) } : result;
+    }
+
+    // "Bitwarden": trimmed, one line, at most NameMax characters.
+    private static string CleanName(string? name)
+    {
+        var clean = string.Join(' ', (name ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return clean.Length > NameMax ? clean[..NameMax].TrimEnd() : clean;
     }
 
     // Signs the challenge's device in: the session Jellyfin would have made from the password.

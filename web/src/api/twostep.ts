@@ -39,6 +39,8 @@ export interface TwoStepState {
   required: boolean;
   hasApp: boolean;
   appAddedAt?: string | null;
+  /* Oldest first; a server before 1.2 doesn't send it (one app at most, from hasApp). */
+  apps?: TwoStepApp[];
   phones: TwoStepPhone[];
   devices: TwoStepPhone[];
   recoveryLeft: number;
@@ -50,6 +52,8 @@ export interface TwoStepState {
 }
 
 export interface TwoStepSetup { id: string; secret: string; uri: string; issuer: string }
+/* An authenticator app; an empty name shows as "Authenticator app". */
+export interface TwoStepApp { id: string; name: string; addedAt: string; lastUsedAt?: string | null }
 export interface RecoveryCode { code: string; used: boolean }
 
 /* The password was right; the profile has two-step on. */
@@ -125,11 +129,13 @@ export async function askPhone(challenge: string): Promise<{ number: number; pho
 /* ── Settings ── */
 
 export const getTwoStep = () => get<TwoStepState>('/Seedy/Me/TwoStep');
-export const beginSetup = (appOnly: boolean) => post<TwoStepSetup>('/Seedy/Me/TwoStep/Setup', { appOnly });
-export const confirmSetup = (id: string, code: string) => post<{ codes: RecoveryCode[] }>('/Seedy/Me/TwoStep/Setup/Confirm', { id, code });
+/* Turning two-step on (false), or adding an app to the ones there are (true). */
+export const beginSetup = (addApp: boolean) => post<TwoStepSetup>('/Seedy/Me/TwoStep/Setup', addApp ? { appOnly: true, add: true } : { appOnly: false });
+export const confirmSetup = (id: string, code: string, name?: string) => post<{ codes: RecoveryCode[] }>('/Seedy/Me/TwoStep/Setup/Confirm', { id, code, name });
 export const turnOn = (id: string, phones: string[]) => post<TwoStepState>('/Seedy/Me/TwoStep/On', { id, phones });
 export const turnOff = () => post<void>('/Seedy/Me/TwoStep/Off');
-export const removeApp = () => del<void>('/Seedy/Me/TwoStep/App');
+export const removeApp = (id: string) => del<void>(`/Seedy/Me/TwoStep/Apps/${encodeURIComponent(id)}`);
+export const renameApp = (id: string, name: string) => post<void>(`/Seedy/Me/TwoStep/Apps/${encodeURIComponent(id)}`, { name });
 export const setPhone = (id: string | null, on: boolean) => post<void>('/Seedy/Me/TwoStep/Phones', { id, on });
 export const testPhone = (id: string) => post<{ number: number; phones: string[] }>('/Seedy/Me/TwoStep/Phones/Test', { id });
 export const recoveryCodes = () => get<{ codes: RecoveryCode[] }>('/Seedy/Me/TwoStep/Codes');
