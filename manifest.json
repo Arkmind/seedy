@@ -2,6 +2,14 @@
   {
     "versions": [
       {
+        "version": "1.1.0.0",
+        "changelog": "# What's Changed\n- Two-step verification\n  After your password, a code from an app or a tap on your phone\n- Approve sign-ins on your phone\n  Tap the number the browser shows, or say it wasn’t you\n- See recent sign-ins\n  Where someone tried your password, and what stopped them\n- Privacy policy in About\n  What Seedy sends, and where\n\n## Good to know\n- Two-step is off until you turn it on: Settings › Profile and sign-in on the web, or Settings › Profile on the phone.\n- With two-step on, other Jellyfin apps (Jellyfin Web, Findroid, Swiftfin, Infuse…) can't sign you in with your password. Use Quick Connect for them.\n- A phone sees sign-in requests while Seedy is open or running in the background.\n\n**Full changelog**: https://github.com/Arkmind/seedy/compare/v1.0.0...v1.1.0",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/Arkmind/seedy/releases/download/v1.1.0/seedy_1.1.0.0.zip",
+        "checksum": "c1472324c29329b296268c2ef6c97285",
+        "timestamp": "2026-12-15T17:41:53Z"
+      },
+      {
         "version": "1.0.0.0",
         "changelog": "# What's Changed\n- Seedy 1.0 is here\n  The first stable release. Thanks for trying every version before it\n- Anime subtitles in downloads\n  Saved shows keep their karaoke, signs and fonts, even with no connection\n- Watch in VLC or another player\n  From the ⋯ menu, copy the link to a film, an episode, a season or a show\n- Your own API keys\n  On the web, make one in Settings › API keys to connect your own tools\n\n## Fixes\n- Downloaded films and episodes start with the title's default subtitles, as they do when streaming.\n\n## Build on Seedy\nPersonal API keys come with documentation for Seedy's API and the Jellyfin calls it uses, with examples:\nhttps://arkmind.github.io/seedy/docs/\n\n## Updating\n- Update the Seedy plugin from Jellyfin's plugin catalogue, then restart Jellyfin.\n- Phones and TVs: Seedy offers this version itself (or update from Google Play).\n\n**Full changelog**: https://github.com/Arkmind/seedy/compare/v0.6.4...v1.0.0",
         "targetAbi": "12.0.0.0",
