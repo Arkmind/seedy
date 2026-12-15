@@ -39,6 +39,11 @@ data class SavedServer(
     val seedy: SeedyClient? = null,
     val accounts: List<SavedAccount> = emptyList(),
     val lastUserId: String? = null,
+    /**
+     * Two-step verification's "Don't ask again on this device for 30 days": the token the server gave each profile
+     * (by lower-case user name), sent back with its next password sign-in. It only works with the same device id.
+     */
+    val trust: Map<String, String> = emptyMap(),
 ) {
     fun account(userId: String?): SavedAccount? = accounts.firstOrNull { it.userId == userId }
 }

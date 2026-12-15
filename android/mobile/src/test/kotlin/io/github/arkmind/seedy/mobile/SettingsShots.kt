@@ -82,7 +82,7 @@ class SettingsShots {
     }
 
     @Test
-    @Config(qualifiers = "w390dp-h1570dp-mdpi")
+    @Config(qualifiers = "w390dp-h1745dp-mdpi")
     fun profile() = shot("AndroidSettingsProfile") { ProfilePage(SettingsSamples.state, actions, nav) }
 
     @Test
@@ -160,6 +160,7 @@ object SettingsSamples {
         openRequests = 3,
         serverSummary = "seedy-server · 3 playing · 2 plugin updates",
         code = CodeState("4F7Q2K"),
+        twoStep = TwoStepSamples.state,
     )
 
     /** Board day: 15 Nov 2026, noon. */

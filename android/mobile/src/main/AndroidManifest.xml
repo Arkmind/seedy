@@ -14,6 +14,8 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/wrapped_paths" />
         </provider>
+        <!-- Two-step's "Not me" on a sign-in request notification (SignInNotes). -->
+        <receiver android:name="io.github.arkmind.seedy.mobile.twostep.SignInDenyReceiver" android:exported="false" />
         <!-- The APK updater's new version telling it's installed (UpdatedNotice). -->
         <receiver android:name="io.github.arkmind.seedy.mobile.update.UpdatedReceiver" android:exported="false">
             <intent-filter>
