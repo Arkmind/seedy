@@ -30,6 +30,7 @@ import io.github.arkmind.seedy.ui.theme.LocalAccent
 import io.github.arkmind.seedy.ui.theme.SText
 import io.github.arkmind.seedy.ui.theme.SeedyColors
 import io.github.arkmind.seedy.ui.theme.parseHexColor
+import io.github.arkmind.seedy.ui.update.UpdateRow
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -115,10 +116,13 @@ fun GesturesPage(state: SettingsState, actions: SettingsActions, nav: SettingsNa
 
 /** About Seedy (no board): this app, the server and their versions. */
 @Composable
-fun AboutPage(state: SettingsState, appVersion: String, nav: SettingsNav) {
+fun AboutPage(state: SettingsState, appVersion: String, nav: SettingsNav, updates: UpdateRow? = null) {
     SettingsPage(t("About Seedy"), t("Seedy is a home for your Jellyfin server, with requests when your admin connects Seerr."), nav.back) {
         Section(null) {
             for ((k, v) in SettingsViewModel.aboutRows(state, appVersion)) row { InfoRow(k, v) }
+        }
+        if (updates != null) Section(null) {
+            row { PickRow(t("Check for updates"), t("Seedy also checks by itself each time it starts"), updates.check.label, onClick = updates.onCheck) }
         }
         val context = LocalContext.current
         Section(null) {

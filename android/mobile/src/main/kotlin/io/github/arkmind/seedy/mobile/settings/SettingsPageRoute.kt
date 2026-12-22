@@ -14,6 +14,7 @@ import io.github.arkmind.seedy.mobile.nav.Route
 import io.github.arkmind.seedy.ui.components.NotYet
 import io.github.arkmind.seedy.ui.theme.LocalCore
 import io.github.arkmind.seedy.ui.theme.currentSession
+import io.github.arkmind.seedy.ui.update.rememberUpdateRow
 
 /**
  * One settings page (boards "Android · Settings · …"): [page] is "profile", "home", "playback", "advanced",
@@ -44,7 +45,7 @@ fun SettingsPageRoute(page: String, appVersion: String) {
         "subtitles" -> SubtitlesPage(state, vm, to)
         "display" -> DisplayPage(state, vm, to)
         "gestures" -> GesturesPage(state, vm, to)
-        "about" -> AboutPage(state, appVersion, to)
+        "about" -> AboutPage(state, appVersion, to, rememberUpdateRow())
         "devices" -> {
             val devices = viewModel { MyDevicesViewModel(session) }
             val list by devices.state.collectAsStateWithLifecycle()

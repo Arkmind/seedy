@@ -146,9 +146,12 @@ fun MobileApp(core: SeedyCore, appVersion: String = "") {
     val finderQuickConnect = { quickConnectNext = true }
     val context = LocalContext.current
     LaunchedEffect(Unit) { UpdatedNotice.clear(context) }
-    // Each time Seedy comes to the front: Android may keep it running in the background for days.
+    // Each time Seedy comes to the front: Android may keep it running in the background for days. Opened anew (not back
+    // from there, nor turned or reloaded), it always looks for an update.
+    var launched by rememberSaveable { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
-        AppUpdates.start(context)
+        AppUpdates.start(context, launch = !launched)
+        launched = true
         // Two-step: requests for this phone show here while Seedy is in front, as notifications behind.
         SignInNotes.foreground = true
         Approvals.refresh(core)
@@ -457,9 +460,11 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
                 shellOverlay.content?.invoke()
                 // Board "Android · Back online": what the server got of what was watched offline.
                 BackOnlineNote(Modifier.align(Alignment.BottomCenter).padding(bottom = barHeight() + 12.dp))
-                // Board "Android · Update ready": a newer Seedy, offered from the top of the tabs (not on a return to a player).
+                // Board "Android · Update ready": a newer Seedy, offered from the top of the tabs (not on a return
+                // to a player), or over Settings when asked from there.
                 val playing = stack.lastOrNull().let { it is Route.Player || it is Route.NowPlaying || it is Route.AudiobookPlayer }
-                UpdatePrompt(visible = rememberUpdateAllowed(atTop = stack.size == 1, inPlayer = playing))
+                val allowed = rememberUpdateAllowed(atTop = stack.size == 1, inPlayer = playing)
+                UpdatePrompt(visible = AppUpdates.asked || allowed)
             }
         }
     }

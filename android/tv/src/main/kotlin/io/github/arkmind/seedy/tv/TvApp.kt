@@ -116,7 +116,12 @@ fun TvApp(core: SeedyCore, appVersion: String = "") {
     val finderQuickConnect = { quickConnectNext = true }
     val context = LocalContext.current
     // Each time Seedy comes to the front: TVs keep it running in the background instead of closing it.
-    LifecycleEventEffect(Lifecycle.Event.ON_START) { AppUpdates.start(context) }
+    // Opened anew (not back from there, nor reloaded into another language), it always looks for an update.
+    var launched by rememberSaveable { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        AppUpdates.start(context, launch = !launched)
+        launched = true
+    }
     LaunchedEffect(Unit) { openWatchNextProfiles(core) }
     SessionTheme(state) {
         when (val s = state) {
@@ -370,10 +375,10 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
                 },
             )
             // Board "Android TV · Update ready": a newer Seedy, offered over the places (never over a page, nor on a return
-            // to the player, nor while a Continue watching card is about to play).
+            // to the player, nor while a Continue watching card is about to play; over Settings when asked from there).
             val card by WatchNextLinks.pending.collectAsState()
             val allowed = rememberUpdateAllowed(atTop = stack.size == 1, inPlayer = stack.lastOrNull() is TvRoute.Player)
-            TvUpdatePrompt(visible = allowed && card == null, brand = session.server.seedy?.name ?: "Seedy")
+            TvUpdatePrompt(visible = AppUpdates.asked || (allowed && card == null), brand = session.server.seedy?.name ?: "Seedy")
             // Back from offline: what the server got from this TV.
             TvBackOnlineNote(Modifier.align(Alignment.BottomCenter).padding(bottom = 56.bp))
         }
