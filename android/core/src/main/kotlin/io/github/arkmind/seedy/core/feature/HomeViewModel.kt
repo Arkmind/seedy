@@ -14,13 +14,17 @@ import io.github.arkmind.seedy.core.session.UserSession
 import io.github.arkmind.seedy.core.wrapped.WrappedTeaser
 import io.github.arkmind.seedy.core.wrapped.wrappedStatus
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jellyfin.sdk.model.api.BaseItemDto
@@ -61,8 +65,15 @@ class HomeViewModel(private val session: UserSession) : ViewModel() {
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
 
+    /** The load or reload under way: a newer one takes its place. */
+    private var loading: Job? = null
+
     init {
         load()
+        // A setting that decides the rows was saved: Home follows (the TV has no pull to refresh).
+        viewModelScope.launch {
+            session.homeSettings.drop(1).collect { reload() }
+        }
         // A title's menu set a mark: the cards follow; a saved watched mark moves Continue watching and Next up on.
         viewModelScope.launch {
             session.marks.changes.collect { c ->
@@ -76,14 +87,17 @@ class HomeViewModel(private val session: UserSession) : ViewModel() {
     }
 
     fun load() {
-        viewModelScope.launch {
+        loading?.cancel()
+        loading = viewModelScope.launch {
             val libraries = runCatching { home.libraries() }.getOrDefault(emptyList())
             val rows = runCatching { home.rows(libraries) }.getOrDefault(emptyList())
+            ensureActive()
             val hasHero = rows.any { it.kind == "featured" }
             val list = rows.filter { it.kind != "featured" }
             _state.update { State(loading = false, hasHero = hasHero, libraries = libraries, rows = list.map { Row(it, Home.title(it)) }) }
             if (hasHero) launch {
                 val featured = runCatching { home.featured() }.getOrDefault(emptyList())
+                ensureActive()
                 _state.update { it.copy(featured = featured) }
             }
             for (row in list) launch { fill(row, libraries) }
@@ -100,11 +114,18 @@ class HomeViewModel(private val session: UserSession) : ViewModel() {
     fun refresh() {
         if (_state.value.refreshing) return
         _state.update { it.copy(refreshing = true) }
-        viewModelScope.launch {
+        reload()
+    }
+
+    /** Everything again, swapped in all at once; what's on screen stays until then. */
+    private fun reload() {
+        loading?.cancel()
+        loading = viewModelScope.launch {
             val libraries = runCatching { home.libraries() }.getOrDefault(_state.value.libraries)
             val rows = runCatching { home.rows(libraries) }.getOrNull()
+            ensureActive()
             if (rows == null) {
-                _state.update { it.copy(refreshing = false) }
+                _state.update { it.copy(loading = false, refreshing = false) }
                 return@launch
             }
             val hasHero = rows.any { it.kind == "featured" }
@@ -114,6 +135,7 @@ class HomeViewModel(private val session: UserSession) : ViewModel() {
                 val filled = list.map { r -> async { rowFor(r, libraries) } }
                 featured.await() to filled.awaitAll()
             }
+            ensureActive()
             _state.update { State(loading = false, hasHero = hasHero, featured = featured, rows = filled, libraries = libraries, wrapped = it.wrapped) }
             loadWrapped()
         }
@@ -140,6 +162,7 @@ class HomeViewModel(private val session: UserSession) : ViewModel() {
 
     private suspend fun fill(row: HomeRow, libraries: List<BaseItemDto>) {
         val filled = rowFor(row, libraries)
+        currentCoroutineContext().ensureActive()
         _state.update { s -> s.copy(rows = s.rows.map { if (it.row.id == row.id) filled else it }) }
     }
 

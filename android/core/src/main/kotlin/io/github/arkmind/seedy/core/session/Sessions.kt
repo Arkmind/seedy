@@ -4,6 +4,7 @@ import android.content.Context
 import io.github.arkmind.seedy.core.data.AppStore
 import io.github.arkmind.seedy.core.data.SavedAccount
 import io.github.arkmind.seedy.core.data.SavedServer
+import io.github.arkmind.seedy.core.home.HomeSettings
 import io.github.arkmind.seedy.core.offline.Connectivity
 import io.github.arkmind.seedy.core.offline.OfflineIndex
 import io.github.arkmind.seedy.core.offline.OfflineSync
@@ -16,6 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import org.jellyfin.sdk.Jellyfin
 import org.jellyfin.sdk.android.androidDevice
@@ -26,6 +28,7 @@ import org.jellyfin.sdk.api.client.extensions.sessionApi
 import org.jellyfin.sdk.api.client.extensions.userApi
 import org.jellyfin.sdk.model.DeviceInfo
 import org.jellyfin.sdk.model.api.AuthenticationResult
+import org.jellyfin.sdk.model.api.UserConfiguration
 import org.jellyfin.sdk.model.api.UserDto
 import java.security.MessageDigest
 import java.util.UUID
@@ -89,6 +92,17 @@ class UserSession internal constructor(
     fun updatePrefs(prefs: io.github.arkmind.seedy.core.seedy.UserPrefs) {
         _seedy.value = _seedy.value?.copy(prefs = prefs)
     }
+
+    private val _homeSettings = MutableStateFlow(HomeSettings().with(me?.prefs).with(user.configuration))
+
+    /** The settings that decide Home's rows, as the server has them (a change counts once it's saved): Home follows. */
+    val homeSettings: StateFlow<HomeSettings> = _homeSettings.asStateFlow()
+
+    /** The server took a change to Seedy's settings: [prefs] as it has them now. */
+    fun prefsSaved(prefs: io.github.arkmind.seedy.core.seedy.UserPrefs) = _homeSettings.update { it.with(prefs) }
+
+    /** The server took a change to Jellyfin's settings: [config] as it has them now. */
+    fun configSaved(config: UserConfiguration?) = _homeSettings.update { it.with(config) }
 
     /** Reads Seedy's view of this person again (an admin changed the branding or defaults): the app follows at once. */
     suspend fun refreshSeedy() {

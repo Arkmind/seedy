@@ -30,6 +30,7 @@ import io.github.arkmind.seedy.core.settings.StillWatchingRules
 import io.github.arkmind.seedy.core.settings.SystemCaptions
 import io.github.arkmind.seedy.core.settings.CodeState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -232,7 +233,10 @@ class SettingsViewModel(
         val version = ++prefsVersion
         extras.update { it.copy(saving = true, error = null) }
         viewModelScope.launch {
-            val saved = prefsLock.withLock { withContext(Dispatchers.IO) { runCatching { api.savePrefs(patch) } } }
+            // Leaving Settings right after a change doesn't lose it.
+            val saved = withContext(NonCancellable + Dispatchers.IO) {
+                prefsLock.withLock { runCatching { api.savePrefs(patch) }.onSuccess { session.prefsSaved(it) } }
+            }
             saved.onSuccess { if (version == prefsVersion) session.updatePrefs(it) }
             extras.update {
                 it.copy(
@@ -252,14 +256,14 @@ class SettingsViewModel(
         extras.update { it.copy(saving = true, error = null) }
         viewModelScope.launch {
             // Applied to a fresh copy: another app may have changed something since.
-            val result = configLock.withLock {
-                withContext(Dispatchers.IO) {
+            val result = withContext(NonCancellable + Dispatchers.IO) {
+                configLock.withLock {
                     runCatching {
                         val fresh = session.api.userApi.getCurrentUser().content
                         val next = transform(fresh.configuration ?: cfg)
                         session.api.userApi.updateUserConfiguration(session.userId, next)
                         fresh.copy(configuration = next)
-                    }
+                    }.onSuccess { session.configSaved(it.configuration) }
                 }
             }
             result.onSuccess { u -> session.updateUser(u) }
