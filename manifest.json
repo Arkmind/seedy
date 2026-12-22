@@ -2,6 +2,14 @@
   {
     "versions": [
       {
+        "version": "1.3.0.0",
+        "changelog": "# What's Changed\n- Check for updates from Settings\n  In About Seedy, and by itself every time the app starts\n- Leave filters with Left on TV\n  Filters, Sort and a title’s short menu close with Left, not only Back\n- The TV menu goes back to its page\n  Right or OK returns to Requests and to empty pages\n\n**Full changelog**: https://github.com/Arkmind/seedy/compare/v1.2.1...v1.3.0",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/Arkmind/seedy/releases/download/v1.3.0/seedy_1.3.0.0.zip",
+        "checksum": "b4b1a1158ba75285416215db09006219",
+        "timestamp": "2026-12-22T23:44:14Z"
+      },
+      {
         "version": "1.2.1.0",
         "changelog": "# What's Changed\n- Each profile’s own Home on TV\n  Switching profiles now shows that person’s titles and Continue watching\n- Home follows your settings\n  Next up in Continue watching, row order and more show without a restart\n- Request from Search on TV\n  Asking Seerr now goes straight to its titles instead of opening the menu\n\n**Full changelog**: https://github.com/Arkmind/seedy/compare/v1.2.0...v1.2.1",
         "targetAbi": "12.0.0.0",
