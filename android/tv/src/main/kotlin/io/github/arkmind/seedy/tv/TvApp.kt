@@ -22,6 +22,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.entryProvider
@@ -123,7 +124,8 @@ fun TvApp(core: SeedyCore, appVersion: String = "") {
             SessionState.NoServer -> AddServerEntry(core, finderQuickConnect)
             is SessionState.SignedOut -> SignInFlow(core, s.server, quickConnectNext, finderQuickConnect) { quickConnectNext = false }
             is SessionState.Unreachable -> Unreachable(core, s.server, finderQuickConnect)
-            is SessionState.SignedIn -> SignedIn(core, s.session, appVersion)
+            // Nothing carries over between profiles, also when a Continue watching card goes straight from one to another.
+            is SessionState.SignedIn -> key(s.session.server.id, s.session.account.userId) { SignedIn(core, s.session, appVersion) }
             is SessionState.Offline -> io.github.arkmind.seedy.tv.offline.TvOfflineApp(core, s.session)
         }
     }
@@ -258,7 +260,8 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
     var place by rememberSaveable { mutableStateOf(TvPlace.Home) }
     val stack = remember(session) { mutableStateListOf<Any>(PlacesKey) }
     val nav = remember(stack) { TvNav(stack) }
-    val home = viewModel { HomeViewModel(session) }
+    // Kept while this profile is open, not by the activity: the next profile would get this one's Home.
+    val home = viewModel(rememberViewModelStoreOwner()) { HomeViewModel(session) }
     // Phones can control the TV while Seedy is in front (the phone's "Remote for a TV").
     val context = LocalContext.current
     val activity = LocalActivity.current
