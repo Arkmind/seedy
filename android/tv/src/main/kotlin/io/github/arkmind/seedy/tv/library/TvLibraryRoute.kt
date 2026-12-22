@@ -102,6 +102,7 @@ fun TvLibraryRoute(id: UUID) {
             ),
             jumpTo = jumpTo,
             onJumped = { jumpTo = null },
+            panel = panel,
         )
         when (panel) {
             "sort" -> TvSortPanel(state.sort, state.descending, onPick = { s, d -> vm.setSort(s, d); panel = null }, onDismiss = { panel = null })
@@ -127,7 +128,8 @@ fun andList(parts: List<String>): String =
 
 /**
  * The library's name and size, Sort, Filters and Shuffle; its views and what the filters keep; five cards a row with
- * the A–Z rail at the right (OK on a letter jumps there, in title order).
+ * the A–Z rail at the right (OK on a letter jumps there, in title order). When the open [panel] ("sort", "filters")
+ * closes, the remote comes back to its button.
  */
 @Composable
 fun TvLibraryScreen(
@@ -137,11 +139,23 @@ fun TvLibraryScreen(
     onJumped: () -> Unit = {},
     grid: LazyGridState = rememberLazyGridState(),
     initialFocus: Int = 0,
+    panel: String? = null,
 ) {
     // The card the remote was on comes back with it (from a title's page).
     var lastFocused by rememberSaveable { mutableIntStateOf(initialFocus) }
     val restore = remember { FocusRequester() }
     val jump = remember { FocusRequester() }
+    val sortButton = remember { FocusRequester() }
+    val filtersButton = remember { FocusRequester() }
+    var opened by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(panel) {
+        val closed = opened
+        opened = panel
+        if (panel == null) when (closed) {
+            "sort" -> sortButton.focusSoon()
+            "filters" -> filtersButton.focusSoon()
+        }
+    }
     val nearEnd by remember { derivedStateOf { (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) > grid.layoutInfo.totalItemsCount - 15 } }
     LaunchedEffect(nearEnd, state.items.size) { if (nearEnd && state.isGrid) actions.onMore() }
     LaunchedEffect(jumpTo) {
@@ -163,8 +177,8 @@ fun TvLibraryScreen(
             }
             if (state.isGrid && state.view != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.bp)) {
-                    TvToolButton(WebIcons.Sort, t(state.sort.label), actions.onSort)
-                    if (state.tab != LibraryTab.Collections) TvToolButton(WebIcons.Filters, t("Filters"), actions.onFilters, badge = state.filters.count)
+                    TvToolButton(WebIcons.Sort, t(state.sort.label), actions.onSort, Modifier.focusRequester(sortButton))
+                    if (state.tab != LibraryTab.Collections) TvToolButton(WebIcons.Filters, t("Filters"), actions.onFilters, Modifier.focusRequester(filtersButton), badge = state.filters.count)
                     TvToolButton(WebIcons.Shuffle, t("Shuffle"), actions.onShuffle)
                 }
             }

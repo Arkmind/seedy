@@ -31,6 +31,11 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
 import io.github.arkmind.seedy.core.format.inProgress
@@ -139,7 +144,7 @@ fun TvToolButton(icon: IconDef, label: String, onClick: () -> Unit, modifier: Mo
 
 /**
  * A panel at the right of the screen over a dimmed page (sort and filter choices): the remote lands on its first
- * choice, Back closes it.
+ * choice, Back or Left closes it (a choice that uses Left itself, such as a count, keeps it).
  */
 @Composable
 fun TvSidePanel(title: String, onDismiss: () -> Unit, width: Dp = 620.bp, content: @Composable ColumnScope.(first: FocusRequester) -> Unit) {
@@ -148,6 +153,11 @@ fun TvSidePanel(title: String, onDismiss: () -> Unit, width: Dp = 620.bp, conten
     Box(Modifier.fillMaxSize().background(Color(0xC7050505))) {
         Column(
             Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(width).shadow(30.bp).background(Color(0xFF141414))
+                .onKeyEvent { e ->
+                    if (e.key != Key.DirectionLeft || e.type != KeyEventType.KeyDown) return@onKeyEvent false
+                    onDismiss()
+                    true
+                }
                 .focusProperties { onExit = { cancelFocusChange() } }.focusGroup()
                 .verticalScroll(rememberScrollState()).padding(horizontal = 48.bp, vertical = 64.bp),
             verticalArrangement = Arrangement.spacedBy(10.bp),
