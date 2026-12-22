@@ -89,6 +89,8 @@ import io.github.arkmind.seedy.ui.theme.LocalAccent
 import io.github.arkmind.seedy.ui.theme.SText
 import io.github.arkmind.seedy.ui.theme.SeedyColors
 import io.github.arkmind.seedy.ui.theme.parseHexColor
+import io.github.arkmind.seedy.ui.update.UpdateCheck
+import io.github.arkmind.seedy.ui.update.UpdateRow
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -125,6 +127,8 @@ fun TvSettingsScreen(
     onWrapped: (() -> Unit)? = null,
     /** Settings · Downloads › Manage downloads. */
     onDownloads: () -> Unit = {},
+    /** About Seedy › Check for updates (null: this build doesn't check). */
+    updates: UpdateRow? = null,
 ) {
     var section by remember { mutableStateOf(start) }
     var inPane by remember { mutableStateOf(false) }
@@ -189,7 +193,7 @@ fun TvSettingsScreen(
                         TvSection.Subtitles -> SubtitlesSection(state, actions, f)
                         TvSection.Display -> DisplaySection(state, actions, f)
                         TvSection.Remote -> RemoteSection(state, actions, f)
-                        TvSection.About -> AboutSection(state, appVersion, f)
+                        TvSection.About -> AboutSection(state, appVersion, updates, f)
                     }
                 }
             }
@@ -622,11 +626,33 @@ private fun RemoteSection(state: SettingsState, actions: SettingsActions, f: (St
 }
 
 @Composable
-private fun AboutSection(state: SettingsState, appVersion: String, f: (String) -> FocusRequester?) {
+private fun AboutSection(state: SettingsState, appVersion: String, updates: UpdateRow?, f: (String) -> FocusRequester?) {
     TvSectionTitle(t("This app and your server"))
-    SettingsViewModel.aboutRows(state, appVersion).forEachIndexed { i, (k, v) -> TvInfoRow(k, null, v, focus = if (i == 0) f("about") else null) }
+    SettingsViewModel.aboutRows(state, appVersion).forEachIndexed { i, (k, v) ->
+        TvInfoRow(k, null, v, focus = if (i == 0) f("about") else null)
+        // Under the app's own version.
+        if (i == 0 && updates != null) TvUpdateRow(updates)
+    }
     TvInfoRow(t("Address"), null, state.serverAddress)
     TvInfoRow(t("Privacy policy"), PrivacyPolicyUrl.removePrefix("https://"), "")
+}
+
+/** "Check for updates": OK asks now; the update screen it opens gives the remote back to it. */
+@Composable
+internal fun TvUpdateRow(updates: UpdateRow) {
+    val row = remember { FocusRequester() }
+    var offered by remember { mutableStateOf(false) }
+    TvInfoRow(
+        t("Check for updates"), t("Seedy also checks by itself each time it starts"), updates.check.label,
+        onClick = updates.onCheck, chevron = updates.check == UpdateCheck.Idle, focus = row,
+    )
+    LaunchedEffect(updates.offering) {
+        if (updates.offering) offered = true
+        else if (offered) {
+            offered = false
+            row.focusSoon()
+        }
+    }
 }
 
 internal val Quiet = Color(0xFF6A6A6A)

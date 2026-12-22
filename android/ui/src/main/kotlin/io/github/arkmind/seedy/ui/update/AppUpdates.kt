@@ -11,6 +11,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -41,18 +42,28 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
- * The apps' "is there a newer Seedy?" check (phone and TV), each time the app comes to the front (at most every 6 hours:
- * TVs keep apps running in the background for days instead of closing them). Installed from Google Play, Play says
- * whether there's an update (and its size); anywhere else, GitHub's releases do. Either way the update screen's list
- * comes from the release's description on GitHub. Debug builds never check.
+ * The apps' "is there a newer Seedy?" check (phone and TV): at each launch, when the app comes back to the front after
+ * 6 hours (TVs keep apps running in the background for days instead of closing them), and from Settings › About Seedy
+ * ([checkNow]). Installed from Google Play, Play says whether there's an update (and its size); anywhere else, GitHub's
+ * releases do. Either way the update screen's list comes from the release's description on GitHub. Debug builds never
+ * check.
  */
 object AppUpdates {
     /** The update to offer, until it's answered (Update or Later). */
     var offer by mutableStateOf<UpdateOffer?>(null)
+        private set
+
+    /** Settings' "Check for updates": what its last press found (a newer version is [offer]). */
+    var manual by mutableStateOf(UpdateCheck.Idle)
+        private set
+
+    /** Settings asked for the check and is still open: the offer shows over it, not only at the top of the app. */
+    var asked by mutableStateOf(false)
         private set
 
     /** The installed version's name ("0.4.6"). */
@@ -68,15 +79,16 @@ object AppUpdates {
     private val tries = listOf(0L, 15_000L, 60_000L)
 
     /**
-     * Checks again when the app comes to the front (ON_START), unless an offer is on screen or this run got an answer
-     * less than [UpdateStore.RecheckMs] ago. A failed check tries again a little later (a TV back from standby is
-     * often still joining its Wi-Fi), then at the next ON_START.
+     * Checks when the app comes to the front (ON_START): always on a [launch], and otherwise unless this run got an
+     * answer less than [UpdateStore.RecheckMs] ago. Nothing to do while there's an offer. A failed check tries again a
+     * little later (a TV back from standby is often still joining its Wi-Fi), then at the next ON_START.
      */
-    fun start(context: Context) {
+    fun start(context: Context, launch: Boolean) {
         val app = context.applicationContext
-        if (app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) return
+        if (!available(app)) return
         if (offer != null || checking?.isActive == true || download?.isActive == true) return
-        checkedAt?.let { if (SystemClock.elapsedRealtime() - it < UpdateStore.RecheckMs) return }
+        if (!launch) checkedAt?.let { if (SystemClock.elapsedRealtime() - it < UpdateStore.RecheckMs) return }
+        manual = UpdateCheck.Idle
         checking = scope.launch {
             for (wait in tries) {
                 delay(wait)
@@ -90,29 +102,57 @@ object AppUpdates {
         }
     }
 
-    private suspend fun check(context: Context): UpdateOffer? {
+    /** Whether this build checks for updates (debug builds don't). */
+    fun available(context: Context): Boolean = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0
+
+    /** Settings' "Check for updates": asks now, and offers a version answered "Later" to as well. */
+    fun checkNow(context: Context) {
+        val app = context.applicationContext
+        if (!available(app) || manual == UpdateCheck.Checking) return
+        asked = true
+        if (offer != null) return
+        checking?.cancel()
+        manual = UpdateCheck.Checking
+        checking = scope.launch {
+            val answer = runCatching { check(app, snoozedToo = true) }
+            ensureActive()
+            if (answer.isSuccess) checkedAt = SystemClock.elapsedRealtime()
+            offer = answer.getOrNull()
+            manual = when {
+                answer.isFailure -> UpdateCheck.Failed
+                offer == null -> UpdateCheck.UpToDate
+                else -> UpdateCheck.Idle
+            }
+        }
+    }
+
+    /** Settings closed: an offer waits for the top of the app, as usual. */
+    fun leftSettings() {
+        asked = false
+    }
+
+    private suspend fun check(context: Context, snoozedToo: Boolean = false): UpdateOffer? {
         val info = context.packageManager.getPackageInfo(context.packageName, 0)
         installed = info.versionName.orEmpty()
         val code = info.code()
         val store = UpdateStore(context)
         val now = System.currentTimeMillis()
-        val offer = if (fromPlay(context)) playOffer(context, store, now) else gitHubOffer(store, code, now)
-        return offer?.takeIf { it.code > code && !store.snoozed(it.code, now) }
+        val offer = if (fromPlay(context)) playOffer(context, store) else gitHubOffer(code)
+        return offer?.takeIf { it.code > code && (snoozedToo || !store.snoozed(it.code, now)) }
     }
 
-    private suspend fun gitHubOffer(store: UpdateStore, installed: Long, now: Long): UpdateOffer? {
-        store.cached(now)?.let { return it.takeIf { it.code > 0 } }
+    private suspend fun gitHubOffer(installed: Long): UpdateOffer? {
         val releases = io { Releases.fetch() } ?: error("GitHub can't be reached")
-        return Releases.newest(releases, installed)?.offer().also { store.save(it, now) }
+        return Releases.newest(releases, installed)?.offer()
     }
 
-    private suspend fun playOffer(context: Context, store: UpdateStore, now: Long): UpdateOffer? {
+    private suspend fun playOffer(context: Context, store: UpdateStore): UpdateOffer? {
         val info = AppUpdateManagerFactory.create(context).requestAppUpdateInfo()
         val availability = info.updateAvailability()
         if (availability != UpdateAvailability.UPDATE_AVAILABLE && availability != UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS) return null
         val code = info.availableVersionCode().toLong()
         val notes = store.notesFor(code)
-            ?: io { Releases.fetch() }?.firstOrNull { it.code == code }?.offer()?.also { store.save(it, now) }
+            ?: io { Releases.fetch() }?.firstOrNull { it.code == code }?.offer()?.also(store::save)
         return (notes ?: UpdateOffer(versionNameOf(code), code))
             .copy(bytes = info.totalBytesToDownload().takeIf { it > 0 }, fromPlay = true, apkUrl = null)
     }
@@ -148,6 +188,32 @@ object AppUpdates {
 
     private fun PackageInfo.code(): Long =
         if (Build.VERSION.SDK_INT >= 28) longVersionCode else @Suppress("DEPRECATION") versionCode.toLong()
+}
+
+/** Where Settings' "Check for updates" is at. */
+enum class UpdateCheck {
+    Idle, Checking, UpToDate, Failed;
+
+    /** Next to the button (empty: nothing to say yet). */
+    val label: String
+        get() = when (this) {
+            Idle -> ""
+            Checking -> t("Checking…")
+            UpToDate -> t("Up to date")
+            Failed -> t("Couldn’t check")
+        }
+}
+
+/** Settings' "Check for updates" row: [offering] while the update screen it opened is up. */
+class UpdateRow(val check: UpdateCheck, val offering: Boolean = false, val onCheck: () -> Unit)
+
+/** The row for a settings page (null on builds that don't check); what it finds shows while the page is open. */
+@Composable
+fun rememberUpdateRow(): UpdateRow? {
+    val context = LocalContext.current
+    DisposableEffect(Unit) { onDispose { AppUpdates.leftSettings() } }
+    if (!AppUpdates.available(context)) return null
+    return UpdateRow(AppUpdates.manual, AppUpdates.asked && AppUpdates.offer != null) { AppUpdates.checkNow(context) }
 }
 
 /**

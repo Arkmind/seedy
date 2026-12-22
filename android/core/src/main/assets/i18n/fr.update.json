@@ -1,10 +1,13 @@
 {
  "A fresh Seedy is here": "Un Seedy tout neuf est là",
  "Android couldn’t install the update.": "Android n’a pas pu installer la mise à jour.",
+ "Check for updates": "Rechercher des mises à jour",
+ "Couldn’t check": "Échec de la vérification",
  "Couldn’t download the update. Check your connection, then try again.": "Impossible de télécharger la mise à jour. Vérifiez votre connexion, puis réessayez.",
  "Downloading…": "Téléchargement…",
  "Downloading… {n}%": "Téléchargement… {n} %",
  "See everything that changed": "Voir tout ce qui a changé",
+ "Seedy also checks by itself each time it starts": "Seedy vérifie aussi de lui-même à chaque démarrage",
  "Seedy is up to date": "Seedy est à jour",
  "Seedy reopens right where you were.": "Seedy se rouvre là où vous en étiez.",
  "Update ready": "Mise à jour prête",

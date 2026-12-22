@@ -4,26 +4,18 @@ import android.content.Context
 import kotlinx.serialization.json.Json
 
 /**
- * What the update check keeps on this device: the last offer it found (so GitHub is asked at most every
- * [RecheckMs]), and the version someone answered "Later" to (not offered again for [LaterMs]).
+ * What the update check keeps on this device: the last offer it found (its notes, for Google Play's update), and the
+ * version someone answered "Later" to (not offered again for [LaterMs]).
  */
 class UpdateStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("seedy.update", Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
 
-    /** The last check's offer, while it's recent (null: check again). An empty offer means "nothing newer". */
-    fun cached(now: Long): UpdateOffer? {
-        val at = prefs.getLong("checkedAt", 0L)
-        if (now - at !in 0 until RecheckMs) return null
-        return prefs.getString("offer", null)?.let { runCatching { json.decodeFromString(UpdateOffer.serializer(), it) }.getOrNull() }
-    }
-
     /** The notes kept for [code], however old (Google Play's update). */
     fun notesFor(code: Long): UpdateOffer? =
         prefs.getString("offer", null)?.let { runCatching { json.decodeFromString(UpdateOffer.serializer(), it) }.getOrNull() }?.takeIf { it.code == code }
 
-    fun save(offer: UpdateOffer?, now: Long) =
-        prefs.edit().putLong("checkedAt", now).putString("offer", json.encodeToString(UpdateOffer.serializer(), offer ?: UpdateOffer("", 0))).apply()
+    fun save(offer: UpdateOffer) = prefs.edit().putString("offer", json.encodeToString(UpdateOffer.serializer(), offer)).apply()
 
     fun later(code: Long, now: Long) = prefs.edit().putLong("laterCode", code).putLong("laterAt", now).apply()
 
@@ -42,6 +34,7 @@ class UpdateStore(context: Context) {
     }
 
     companion object {
+        /** How long an app kept running goes without checking again (a launch always checks). */
         const val RecheckMs = 6 * 3_600_000L
         const val LaterMs = 7 * 24 * 3_600_000L
     }

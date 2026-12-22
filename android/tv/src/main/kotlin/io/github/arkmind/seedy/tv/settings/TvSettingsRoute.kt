@@ -22,6 +22,7 @@ import io.github.arkmind.seedy.ui.components.OverlayHost
 import io.github.arkmind.seedy.ui.theme.LocalCore
 import io.github.arkmind.seedy.ui.theme.LocalViewer
 import io.github.arkmind.seedy.ui.theme.currentSession
+import io.github.arkmind.seedy.ui.update.rememberUpdateRow
 
 /** Settings on the TV (boards "Android TV · Settings · …"), with the rail lit on Settings. */
 @Composable
@@ -42,7 +43,7 @@ fun TvSettingsRoute(appVersion: String, onPlace: (TvPlace) -> Unit = {}) {
         CompositionLocalProvider(LocalOverlayHost provides overlay) {
             TvSettingsScreen(
                 state, vm, appVersion, onLeave = nav::back, onWrapped = { state.wrappedYears.firstOrNull()?.let { nav.go(TvRoute.Wrapped(it)) } },
-                onDownloads = { nav.go(TvRoute.Downloads) },
+                onDownloads = { nav.go(TvRoute.Downloads) }, updates = rememberUpdateRow(),
             )
         }
         // The rail's places are the shell's: picking one leaves Settings for it.
