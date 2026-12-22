@@ -20,6 +20,7 @@ import io.github.arkmind.seedy.tv.parts.TvBigButton
 import io.github.arkmind.seedy.tv.requests.openSeerr
 import io.github.arkmind.seedy.ui.components.Medu
 import io.github.arkmind.seedy.ui.components.MeduMood
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -174,10 +176,24 @@ fun TvSearchScreen(state: SearchViewModel.State, actions: TvSearchActions, first
     val nothing = r != null && r.isEmpty && !seerrList
     // Medu's buttons sit level with the keyboard's lower rows: Right from the keyboard's edge goes straight to them.
     val firstButton = remember { FocusRequester() }
+    // Seerr is asked: the button pressed leaves the page, so the remote waits on an unseen spot until the posters are
+    // there (with nothing to hold it, it would land on the rail and open it).
+    var asking by remember { mutableStateOf(false) }
+    var waiting by remember { mutableStateOf(false) }
+    val waitingSpot = remember { FocusRequester() }
+    val askSeerr: () -> Unit = {
+        asking = true
+        waitingSpot.requestFocus()
+        if (state.seerr == null) actions.onSeerr()
+    }
     Box(Modifier.fillMaxSize().background(SeedyColors.Bg)) {
+        Box(
+            Modifier.padding(start = 780.bp, top = 96.bp).size(1.bp).focusRequester(waitingSpot).onFocusChanged { waiting = it.isFocused }
+                .focusProperties { canFocus = asking }.focusable(),
+        )
         Keyboard(state.text, actions, firstKey, focusKey, Modifier.padding(start = RailInset, top = 96.bp).width(520.bp), rightOut = firstButton.takeIf { nothing })
         if (nothing) {
-            NothingFound(state, actions, onSeerr = { seerrList = true }, first = firstButton)
+            NothingFound(state, actions, onSeerr = { askSeerr(); seerrList = true }, first = firstButton)
         } else {
             Column(
                 Modifier.padding(start = 780.bp, end = 96.bp, top = 96.bp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 96.bp),
@@ -187,13 +203,18 @@ fun TvSearchScreen(state: SearchViewModel.State, actions: TvSearchActions, first
                     state.idle -> Idle(state, actions)
                     state.error -> SText(t("Search didn't work"), size = 22.bsp, weight = 700, color = SeedyColors.Text2)
                     r == null -> SText(t("Searching…"), size = 22.bsp, weight = 700, color = SeedyColors.Text2)
-                    r.isEmpty -> Seerr(state, actions, firstPoster)
-                    else -> Results(state, actions)
+                    r.isEmpty -> Seerr(state, actions, askSeerr, firstPoster)
+                    else -> Results(state, actions, askSeerr, firstPoster)
                 }
             }
         }
     }
-    LaunchedEffect(seerrList, state.seerr?.items?.size) { if (seerrList) firstPoster.focusSoon() }
+    LaunchedEffect(asking, state.seerr) {
+        if (!asking || state.seerr?.loading == true) return@LaunchedEffect
+        // Moved away meanwhile: the remote stays where it is. No titles: back to the keyboard.
+        if (waiting && (state.seerr?.items.isNullOrEmpty() || !firstPoster.focusSoon())) firstKey.focusSoon()
+        asking = false
+    }
     LaunchedEffect(Unit) { firstKey.focusSoon() }
 }
 
@@ -272,7 +293,7 @@ private fun Idle(state: SearchViewModel.State, actions: TvSearchActions) {
 }
 
 @Composable
-private fun Results(state: SearchViewModel.State, actions: TvSearchActions) {
+private fun Results(state: SearchViewModel.State, actions: TvSearchActions, onSeerr: () -> Unit, firstPoster: FocusRequester) {
     val r = state.results ?: return
     SText(t("Results for “{q}”", "q" to state.query), size = 22.bsp, weight = 700, color = SeedyColors.Text2)
     val best = r.best
@@ -293,7 +314,7 @@ private fun Results(state: SearchViewModel.State, actions: TvSearchActions) {
             items(more, key = { it.item.id }) { h -> SmallCard(h, actions) }
         }
     }
-    Seerr(state, actions)
+    Seerr(state, actions, onSeerr, firstPoster)
 }
 
 /** The best match: its backdrop, "TOP HIT", the name with the match in the accent, and what Play would do. */
@@ -417,7 +438,7 @@ private fun NothingFound(state: SearchViewModel.State, actions: TvSearchActions,
                 size = 26.bsp, lineHeight = 1.55f, color = Color(0xFFB4B4B4), align = TextAlign.Center,
             )
             Row(Modifier.padding(top = 36.bp), horizontalArrangement = Arrangement.spacedBy(20.bp)) {
-                if (state.seerrOn) TvBigButton(t("Request it on Seerr"), { if (state.seerr == null) actions.onSeerr(); onSeerr() }, Modifier.focusRequester(first), icon = AppIcons.Requests, iconSize = 28.bp, primary = true)
+                if (state.seerrOn) TvBigButton(t("Request it on Seerr"), onSeerr, Modifier.focusRequester(first), icon = AppIcons.Requests, iconSize = 28.bp, primary = true)
                 TvBigButton(t("Clear search"), { actions.onText("") }, if (state.seerrOn) Modifier else Modifier.focusRequester(first))
             }
         }
@@ -426,11 +447,11 @@ private fun NothingFound(state: SearchViewModel.State, actions: TvSearchActions,
 
 /** "Not here? Find it on Seerr", then Seerr's titles once asked (straight away when the library has nothing). */
 @Composable
-private fun Seerr(state: SearchViewModel.State, actions: TvSearchActions, firstPoster: FocusRequester? = null) {
+private fun Seerr(state: SearchViewModel.State, actions: TvSearchActions, onAsk: () -> Unit, firstPoster: FocusRequester) {
     if (!state.seerrOn) return
     val s = state.seerr
     if (s == null) {
-        TvPressable(actions.onSeerr, Modifier.padding(top = 16.bp)) { focused ->
+        TvPressable(onAsk, Modifier.padding(top = 16.bp)) { focused ->
             Row(
                 Modifier.fillMaxWidth().focusRing(focused, radius = 22.bp, gap = 4.bp, ring = 5.bp).clip(RoundedCornerShape(22.bp))
                     .background(if (focused) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.07f)).padding(horizontal = 28.bp, vertical = 22.bp),
@@ -457,7 +478,7 @@ private fun Seerr(state: SearchViewModel.State, actions: TvSearchActions, firstP
             horizontalArrangement = Arrangement.spacedBy(24.bp),
         ) {
             items(s.items, key = { "${it.mediaType}:${it.tmdbId}" }) { item ->
-                val first = firstPoster != null && item == s.items.first()
+                val first = item == s.items.first()
                 Poster(item, if (first) Modifier.focusRequester(firstPoster) else Modifier) { actions.onSeerrTitle(item) }
             }
         }
