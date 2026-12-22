@@ -85,7 +85,8 @@ fun TvDownloadsPlace(session: UserSession, onOpen: (BaseItemDto) -> Unit, onSett
     var removing by remember { mutableStateOf<Pair<String, Set<String>>?>(null) }
     val first = remember { FocusRequester() }
     Box(Modifier.fillMaxSize().background(SeedyColors.Bg)) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = start, end = 96.bp, top = 64.bp, bottom = 120.bp), verticalArrangement = Arrangement.spacedBy(10.bp)) {
+        // The list itself starts past the rail, so Right from the rail finds it.
+        LazyColumn(Modifier.fillMaxSize().padding(start = start), contentPadding = PaddingValues(end = 96.bp, top = 64.bp, bottom = 120.bp), verticalArrangement = Arrangement.spacedBy(10.bp)) {
             item(key = "head") {
                 Row(Modifier.fillMaxWidth().padding(bottom = 12.bp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.bp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.bp)) {

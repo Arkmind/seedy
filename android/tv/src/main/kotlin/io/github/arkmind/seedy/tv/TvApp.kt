@@ -67,6 +67,7 @@ import io.github.arkmind.seedy.tv.parts.bp
 import io.github.arkmind.seedy.tv.parts.bsp
 import io.github.arkmind.seedy.tv.shell.RailInset
 import io.github.arkmind.seedy.tv.parts.bp
+import io.github.arkmind.seedy.tv.parts.holdsRemote
 import io.github.arkmind.seedy.tv.shell.TvPlace
 import io.github.arkmind.seedy.tv.shell.TvRail
 import io.github.arkmind.seedy.tv.browse.LocalTvQuickMenu
@@ -398,7 +399,7 @@ private fun LibraryPlace(home: HomeViewModel, type: CollectionType) {
     if (library != null) {
         key(library.id) { TvLibraryRoute(library.id) }
     } else {
-        Box(Modifier.fillMaxSize().padding(start = RailInset).background(SeedyColors.Bg), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().padding(start = RailInset).background(SeedyColors.Bg).then(if (state.loading) Modifier else Modifier.holdsRemote()), contentAlignment = Alignment.Center) {
             SText(if (state.loading) "" else t("No library of this kind on this server"), size = 24.bsp, color = SeedyColors.Text2)
         }
     }

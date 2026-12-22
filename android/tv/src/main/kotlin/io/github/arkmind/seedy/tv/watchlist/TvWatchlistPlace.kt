@@ -44,6 +44,7 @@ import io.github.arkmind.seedy.tv.nav.LocalTvNav
 import io.github.arkmind.seedy.tv.parts.FocusWhen
 import io.github.arkmind.seedy.tv.parts.bp
 import io.github.arkmind.seedy.tv.parts.bsp
+import io.github.arkmind.seedy.tv.parts.holdsRemote
 import io.github.arkmind.seedy.tv.parts.maybeFocus
 import io.github.arkmind.seedy.tv.requests.TitleCard
 import io.github.arkmind.seedy.tv.requests.openSeerr
@@ -94,9 +95,9 @@ fun TvWatchlistScreen(
             }
         }
         when {
-            state.failed -> return@Column TvMessage(t("Couldn't load your watchlist"), t("Try again in a moment."))
+            state.failed -> return@Column TvMessage(t("Couldn't load your watchlist"), t("Try again in a moment."), Modifier.fillMaxWidth().holdsRemote())
             !state.loading && state.present.isEmpty() -> {
-                return@Column TvMessage(t("Your watchlist is empty"), t("Tap the bookmark on any movie or show to save it for later. It leaves once you’ve watched it."))
+                return@Column TvMessage(t("Your watchlist is empty"), t("Tap the bookmark on any movie or show to save it for later. It leaves once you’ve watched it."), Modifier.fillMaxWidth().holdsRemote())
             }
         }
         LazyVerticalGrid(

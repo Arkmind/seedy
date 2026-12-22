@@ -143,9 +143,10 @@ fun TvRequestsScreen(
     Box(Modifier.fillMaxSize().background(SeedyColors.Bg)) {
         CompositionLocalProvider(LocalBringIntoViewSpec provides NoFocusScroll) {
             LazyColumn(
-                Modifier.fillMaxSize(),
+                // The list itself starts past the rail, not just its content: Right from the rail only finds what starts to its right.
+                Modifier.fillMaxSize().padding(start = RailInset),
                 state = list,
-                contentPadding = PaddingValues(start = RailInset, top = 72.bp, bottom = 300.bp),
+                contentPadding = PaddingValues(top = 72.bp, bottom = 300.bp),
                 verticalArrangement = Arrangement.spacedBy(40.bp - CardRowRingRoom * 2),
             ) {
                 item(key = "head") {

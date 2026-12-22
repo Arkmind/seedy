@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -129,6 +130,17 @@ suspend fun FocusRequester.focusSoon(): Boolean {
 @Composable
 fun FocusWhen(ready: Boolean, requester: FocusRequester) {
     LaunchedEffect(ready) { if (ready) requester.focusSoon() }
+}
+
+/**
+ * Takes the remote, unseen, on a page with nothing to press (an empty or failed one): without it the remote stays on
+ * the rail, which stays open, and neither OK nor Right gets back to the page. Goes after any padding for the rail.
+ */
+@Composable
+fun Modifier.holdsRemote(): Modifier {
+    val spot = remember { FocusRequester() }
+    FocusWhen(true, spot)
+    return focusRequester(spot).focusable()
 }
 
 /** Attaches [requester] when there is one. */
