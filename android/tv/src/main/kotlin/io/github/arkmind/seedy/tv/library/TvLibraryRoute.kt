@@ -66,6 +66,7 @@ import io.github.arkmind.seedy.tv.parts.bp
 import io.github.arkmind.seedy.tv.parts.bsp
 import io.github.arkmind.seedy.tv.parts.focusRing
 import io.github.arkmind.seedy.tv.parts.focusSoon
+import io.github.arkmind.seedy.tv.parts.holdsRemote
 import io.github.arkmind.seedy.tv.shell.RailInset
 import io.github.arkmind.seedy.ui.components.Artwork
 import io.github.arkmind.seedy.ui.icons.WebIcons
@@ -177,7 +178,11 @@ fun TvLibraryScreen(
             }
         }
         when {
-            state.error -> TvMessage(t("Couldn't open this library"), t("The server didn’t answer. Check your connection and try again."))
+            state.error -> TvMessage(
+                t("Couldn't open this library"), t("The server didn’t answer. Check your connection and try again."),
+                // Without the library there are no tabs either.
+                if (state.view == null) Modifier.fillMaxWidth().holdsRemote() else Modifier,
+            )
             state.tab == LibraryTab.Suggestions -> Suggestions(state, actions)
             state.tab == LibraryTab.Genres -> Genres(state, actions)
             state.items.isEmpty() && !state.loading -> TvMessage(

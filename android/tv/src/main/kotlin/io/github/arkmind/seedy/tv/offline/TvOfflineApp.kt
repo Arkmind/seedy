@@ -197,7 +197,8 @@ private fun TvOfflineHome(session: UserSession, nav: TvNav, trying: Boolean, onT
             .sortedByDescending { it.userData?.lastPlayedDate }
     }
     val first = remember { FocusRequester() }
-    LazyColumn(Modifier.fillMaxSize().background(SeedyColors.Bg), contentPadding = PaddingValues(start = RailInset, top = 64.bp, bottom = 96.bp), verticalArrangement = Arrangement.spacedBy(36.bp)) {
+    // The list itself starts past the rail, so Right from the rail finds it.
+    LazyColumn(Modifier.fillMaxSize().background(SeedyColors.Bg).padding(start = RailInset), contentPadding = PaddingValues(top = 64.bp, bottom = 96.bp), verticalArrangement = Arrangement.spacedBy(36.bp)) {
         item(key = "medu") {
             Row(Modifier.padding(end = 96.bp).fillMaxWidth().clip(RoundedCornerShape(28.bp)).background(SeedyColors.Panel).padding(36.bp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(36.bp)) {
                 Medu(MeduMood.Sleepy, 150.bp, glow = false)

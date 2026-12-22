@@ -51,6 +51,7 @@ import io.github.arkmind.seedy.tv.parts.bp
 import io.github.arkmind.seedy.tv.parts.bsp
 import io.github.arkmind.seedy.tv.parts.focusRing
 import io.github.arkmind.seedy.tv.parts.focusScale
+import io.github.arkmind.seedy.tv.parts.holdsRemote
 import io.github.arkmind.seedy.tv.shell.RailInset
 import io.github.arkmind.seedy.ui.components.Artwork
 import io.github.arkmind.seedy.ui.theme.LocalViewer
@@ -91,7 +92,7 @@ fun TvFavoritesScreen(state: FavoritesViewModel.State, onShow: (FavoritesViewMod
             }
         }
         if (!state.loading && state.present.isEmpty()) {
-            TvMessage(t("No favorites yet"), t("Tap the heart on any title, episode or person and it will be kept here."))
+            TvMessage(t("No favorites yet"), t("Tap the heart on any title, episode or person and it will be kept here."), Modifier.fillMaxWidth().holdsRemote())
             return@Column
         }
         LazyVerticalGrid(
