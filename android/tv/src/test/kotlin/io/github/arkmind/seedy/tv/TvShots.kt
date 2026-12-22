@@ -9,7 +9,11 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.arkmind.seedy.core.feature.HomeViewModel
 import io.github.arkmind.seedy.core.feature.ProfilesViewModel
@@ -33,6 +37,8 @@ import io.github.arkmind.seedy.core.feature.AddServerViewModel
 import io.github.arkmind.seedy.ui.theme.LocalViewer
 import io.github.arkmind.seedy.ui.theme.SeedyTheme
 import io.github.arkmind.seedy.ui.theme.Viewer
+import org.jellyfin.sdk.model.api.BaseItemDto
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -49,6 +55,11 @@ class TvShots {
     @get:Rule val compose = createComposeRule()
 
     private fun shot(name: String, content: @Composable () -> Unit) {
+        show(content)
+        compose.onRoot().captureRoboImage("src/test/screenshots/$name.png")
+    }
+
+    private fun show(content: @Composable () -> Unit) {
         compose.setContent {
             // A television is in key (remote) input mode, where clickable things can take focus.
             val inputMode = LocalInputModeManager.current
@@ -56,7 +67,6 @@ class TvShots {
             SeedyTheme { CompositionLocalProvider(LocalViewer provides Viewer(name = "Arky"), content = content) }
         }
         compose.waitForIdle()
-        compose.onRoot().captureRoboImage("src/test/screenshots/$name.png")
     }
 
     private fun profile(id: String, name: String, colour: Int, session: Boolean) =
@@ -145,6 +155,42 @@ class TvShots {
             TvHomeScreen(state, onOpen = {})
             TvRail(tvPlaces(watchlist = false, requests = true), TvPlace.Home, onPlace = {}, onProfile = {}, onSettings = {})
         }
+    }
+
+    private val overview = "A night train is stopped by snow high in the mountains, and the only road down is watched by the people " +
+        "they were running from. With the radio dead and the lamps going out, the crew has until morning to choose who walks."
+
+    private fun homeOn(item: BaseItemDto) = HomeViewModel.State(
+        loading = false,
+        hasHero = false,
+        rows = listOf(HomeViewModel.Row(HomeRow("continue", "continue"), "Continue watching", listOf(item, Samples.paperLanterns))),
+    )
+
+    /** The hero's time left keeps its whole height under a title on one line. */
+    @Test
+    fun homeShortTitle() {
+        show { TvHomeScreen(homeOn(Samples.thePass.copy(overview = overview)), onOpen = {}) }
+        assertTimeLeftWhole()
+    }
+
+    /** …and under one that takes two lines: the hero runs into the gap above the rows instead. */
+    @Test
+    fun homeLongTitle() {
+        val long = Samples.thePass.copy(seriesName = "The Long Way Down from Northbound Mountain", overview = overview)
+        show { TvHomeScreen(homeOn(long), onOpen = {}) }
+        assertTimeLeftWhole()
+    }
+
+    /** The hero's own line (the card's starts with the episode), as tall as its text needs. */
+    private fun assertTimeLeftWhole() {
+        val line = compose.onNodeWithText("34 min left")
+        val layouts = mutableListOf<TextLayoutResult>()
+        line.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val needed = layouts.single().multiParagraph.height
+        val bounds = line.fetchSemanticsNode().boundsInRoot
+        assertTrue("time left is cropped: ${bounds.height} of $needed px", bounds.height >= needed - 1f)
+        // The rows' list starts 304 px under the hero's top (104 px).
+        assertTrue("time left runs into the rows: ends at ${bounds.bottom} px", bounds.bottom <= 408f)
     }
 
     /** Board WatchlistAdd, "On TV, hold OK": a poster's short menu over the home, the bookmark first. */
