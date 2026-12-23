@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,7 +42,6 @@ import io.github.arkmind.seedy.ui.icons.AppIcons
 import io.github.arkmind.seedy.ui.icons.IconDef
 import io.github.arkmind.seedy.ui.icons.SIcon
 import io.github.arkmind.seedy.ui.icons.WebIcons
-import io.github.arkmind.seedy.ui.theme.LocalAccent
 import io.github.arkmind.seedy.ui.theme.LocalViewer
 import io.github.arkmind.seedy.ui.theme.SText
 import io.github.arkmind.seedy.ui.theme.SeedyColors
@@ -186,7 +184,8 @@ private fun RailItem(
         val bg = when {
             focused && open -> SeedyColors.Inverse
             focused -> Color.White.copy(alpha = 0.24f)
-            current && !open -> Color.White.copy(alpha = 0.12f)
+            // As in Settings' list of sections.
+            current -> Color.White.copy(alpha = 0.12f)
             else -> Color.Transparent
         }
         if (open) {
@@ -199,7 +198,6 @@ private fun RailItem(
             ) {
                 SIcon(icon, size = 28.bp, color = ink)
                 SText(label, Modifier.weight(1f), size = 21.bsp, weight = if (focused || current) 800 else 600, color = ink, maxLines = 1)
-                if (current) Box(Modifier.size(8.bp).background(LocalAccent.current, CircleShape))
             }
         } else {
             Box(Modifier.size(60.bp).clip(RoundedCornerShape(18.bp)).background(bg), contentAlignment = Alignment.Center) {
