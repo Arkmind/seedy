@@ -17,10 +17,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -229,9 +231,13 @@ private fun Backdrop(item: BaseItemDto?) {
     )
 }
 
+/**
+ * The hero always takes 272 px, so the rows under it stay put. A title on two lines runs on into the gap above the
+ * rows (up to 304 px), and past that the overview gives up lines: the time left is never the one cut.
+ */
 @Composable
 private fun Hero(pick: HeroPick?) {
-    Column(Modifier.width(900.bp).height(272.bp), verticalArrangement = Arrangement.spacedBy(14.bp)) {
+    Column(Modifier.width(900.bp).height(272.bp).wrapContentHeight(Alignment.Top, unbounded = true).heightIn(max = 304.bp), verticalArrangement = Arrangement.spacedBy(14.bp)) {
         if (pick == null) return@Column
         val item = pick.item
         val accent = LocalAccent.current
@@ -254,7 +260,7 @@ private fun Hero(pick: HeroPick?) {
             maxLines = 1,
         )
         item.overview?.takeIf { it.isNotBlank() }?.let {
-            SText(it, Modifier.width(820.bp), size = 22.bsp, lineHeight = 1.5f, color = SeedyColors.TextHero, maxLines = 2)
+            SText(it, Modifier.width(820.bp).weight(1f, fill = false), size = 22.bsp, lineHeight = 1.5f, color = SeedyColors.TextHero, maxLines = 2)
         }
         val progress = item.progress
         if (progress > 0f && item.userData?.played != true) {
@@ -269,8 +275,8 @@ private fun Hero(pick: HeroPick?) {
 }
 
 /**
- * 80 px, or smaller (down to 52 px) so the title fits the hero's 900 px on one line: two lines would push the
- * overview out of the hero. Noto Sans Black capitals run about 0.72 em.
+ * 80 px, or smaller (down to 52 px) so the title fits the hero's 900 px on one line where it can: two lines
+ * cost the hero its spare room. Noto Sans Black capitals run about 0.72 em.
  */
 private fun heroSize(title: String): TextUnit {
     val fit = 900f / (title.length.coerceAtLeast(4) * 0.72f)
