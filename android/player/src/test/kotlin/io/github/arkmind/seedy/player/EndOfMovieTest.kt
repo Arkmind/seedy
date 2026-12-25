@@ -22,6 +22,14 @@ class EndOfMovieTest {
     }
 
     @Test
+    fun upNextComesUpAtTheCredits() {
+        // A credits segment wins; else the last 25 s, less for a very short episode.
+        assertEquals(44 * minute, upNextAt(47 * minute, 44 * minute))
+        assertEquals(47 * minute - 25_000, upNextAt(47 * minute, null))
+        assertEquals(minute - 9_000, upNextAt(minute, null))
+    }
+
+    @Test
     fun flowFollowsThePosition() {
         assertEquals(EndFlow.Idle, endFlowAt(EndFlow.Idle, 99_000, 100_000))
         assertEquals(EndFlow.Shown, endFlowAt(EndFlow.Idle, 100_000, 100_000))

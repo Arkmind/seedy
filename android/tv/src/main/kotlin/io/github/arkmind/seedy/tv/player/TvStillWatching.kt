@@ -225,8 +225,9 @@ private fun NextBackdrop(next: BaseItemDto) {
     Artwork(viewer.images?.backdrop(next, 1920), Modifier.fillMaxSize(), placeholder = Color.Transparent)
 }
 
+/** The next episode's picture (Up next draws it too). */
 @Composable
-private fun BoxScope.NextThumb(next: BaseItemDto) {
+internal fun BoxScope.NextThumb(next: BaseItemDto) {
     val viewer = LocalViewer.current
     Artwork(viewer.images?.landscape(next, 640, viewer.episodeImages), Modifier.matchParentSize(), placeholder = Color.Transparent)
 }
