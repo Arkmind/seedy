@@ -246,6 +246,11 @@ fun TvPlayerRoute(id: UUID, startTicks: Long? = null) {
                 onNext = player::playNext,
                 onTool = { t ->
                     page = if (t == TvTool.Chapters) SettingsPage.Chapters else SettingsPage.Main
+                    // The episodes open on the playing one's season, whichever was looked at last time.
+                    if (t == TvTool.Episodes) {
+                        seasonId = state.item?.seasonId
+                        seasonEpisodes = null
+                    }
                     opener = t
                     tool = t
                 },
@@ -272,7 +277,11 @@ fun TvPlayerRoute(id: UUID, startTicks: Long? = null) {
                         episodes = seasonEpisodes ?: state.episodes,
                         onSeason = { s ->
                             seasonId = s.id
-                            scope.launch { seasonEpisodes = player.season(s.id) }
+                            scope.launch {
+                                val list = player.season(s.id)
+                                // Unless another season was picked, or the panel reopened, while it loaded.
+                                if (seasonId == s.id) seasonEpisodes = list
+                            }
                         },
                         onEpisode = { e -> tool = null; player.play(e) },
                     )
