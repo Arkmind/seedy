@@ -1,7 +1,6 @@
 package io.github.arkmind.seedy.tv.watchnext
 
 import android.content.ContentResolver
-import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.media.tv.TvContract
@@ -21,6 +20,8 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import io.github.arkmind.seedy.core.SeedyCore
+import io.github.arkmind.seedy.core.data.SavedAccount
+import io.github.arkmind.seedy.core.data.SavedServer
 import io.github.arkmind.seedy.core.format.Images
 import io.github.arkmind.seedy.core.home.WatchNextEntry
 import io.github.arkmind.seedy.core.home.watchNext
@@ -29,6 +30,9 @@ import io.github.arkmind.seedy.core.session.SessionState
 import io.github.arkmind.seedy.core.session.UserSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -46,8 +50,9 @@ import java.util.concurrent.TimeUnit
  * Settings · Home screen › "Continue watching on the Google TV home" (this TV). The profile signed in last on this TV
  * gets its titles in progress, then its next episodes, in the home screen's Continue watching row (Android TV's "Play
  * next"), through Android's Watch Next programs. The row is refreshed when the app goes to the background, when the
- * profile or the setting changes, and every hour (to catch what was watched elsewhere). A card plays its title as
- * that profile ([WatchNextLinks]).
+ * profile or the setting changes, and every hour (to catch what was watched elsewhere). It only ever holds one
+ * profile's cards: anyone else's go as soon as another profile opens. A card plays its title as that profile
+ * ([WatchNextLinks]).
  */
 object WatchNext {
     private const val Now = "watch-next"
@@ -66,7 +71,15 @@ object WatchNext {
             combine(core.device.flow.map { it.googleTvContinue }, core.sessions.state.map(::who)) { on, who -> who?.let { on to it } }
                 .filterNotNull()
                 .distinctUntilChanged()
-                .collect { (on, _) -> if (on) start(context) else stop(context) }
+                .collectLatest { (on, _) ->
+                    if (on) {
+                        start(context)
+                        // Another profile opened: the cards of the one before go now, not once the new ones are ready.
+                        withContext(Dispatchers.IO) { lock.withLock { lastProfile(context, core) } }
+                    } else {
+                        stop(context)
+                    }
+                }
         }
         activity.lifecycle.addObserver(LifecycleEventObserver { _, event ->
             // A few seconds later: the player reports where it stopped as it closes.
@@ -108,14 +121,32 @@ object WatchNext {
     }
 
     /**
+     * The profile signed in last on this TV, which the row is for, once anyone else's cards are gone. Null when there's
+     * none: the row is then empty. Called with the [lock].
+     */
+    private suspend fun lastProfile(context: Context, core: SeedyCore): Pair<SavedServer, SavedAccount>? {
+        val server = core.store.current().currentServer
+        val account = server?.account(server.lastUserId)
+        if (account == null) {
+            clear(context)
+            return null
+        }
+        val own = keyOf(server.id, account.userId)
+        runCatching {
+            val resolver = context.contentResolver
+            for (row in rows(resolver)) if (row.key?.startsWith(own) != true) delete(resolver, row)
+        }.onFailure { Log.w("WatchNext", "Another profile's cards couldn't be removed", it) }
+        return server to account
+    }
+
+    /**
      * Puts the row in step: the last profile's titles while it can be reached; none once it's signed out (or the
-     * setting is off). A server that doesn't answer leaves the row as it was.
+     * setting is off). A server that doesn't answer leaves that profile's cards as they were.
      */
     suspend fun sync(context: Context, core: SeedyCore): Unit = withContext(Dispatchers.IO) {
         lock.withLock<Unit> {
             if (!core.device.current.googleTvContinue) return@withLock clear(context)
-            val server = core.store.current().currentServer
-            val account = server?.account(server.lastUserId) ?: return@withLock clear(context)
+            val (server, account) = lastProfile(context, core) ?: return@withLock
             val session = try {
                 core.sessions.background(server, account)
             } catch (e: CancellationException) {
@@ -132,7 +163,13 @@ object WatchNext {
             } catch (_: Exception) {
                 return@withLock
             }
-            runCatching { publish(context, session, entries) }.onFailure { Log.w("WatchNext", "The home screen's row couldn't be updated", it) }
+            try {
+                publish(context, session, entries)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("WatchNext", "The home screen's row couldn't be updated", e)
+            }
         }
     }
 
@@ -151,35 +188,52 @@ object WatchNext {
         }.orEmpty()
     }
 
-    private fun publish(context: Context, session: UserSession, entries: List<WatchNextEntry>) {
-        val resolver = context.contentResolver
-        val existing = rows(resolver).filter { it.key != null }.associateBy { it.key }
-        val images = Images(session.api)
-        val episodeImages = (session.seedy?.prefs?.custom?.get("home.episodeImages") as? JsonPrimitive)?.content != "false"
-        val keep = mutableSetOf<Long>()
-        val art = mutableSetOf<String>()
-        for (entry in entries) {
-            val key = "${session.server.id}:${session.account.userId}:${entry.item.id}"
-            val row = existing[key]
+    private fun delete(resolver: ContentResolver, row: Row) {
+        resolver.delete(TvContract.buildWatchNextProgramUri(row.id), null, null)
+    }
+
+    /** A card's name in the row starts with whose it is: [server]'s profile [user]. */
+    private fun keyOf(server: String, user: String, item: String = "") = "$server:$user:$item"
+
+    /** A card for the row. [values] also saves its picture, which can take a while: only asked for when it's written. */
+    internal class Card(val key: String, val engaged: Long, val values: () -> ContentValues)
+
+    /** Makes the row these [cards]. The ones to remove go first: writing the new ones takes time, and may fail midway. */
+    internal suspend fun show(resolver: ContentResolver, cards: List<Card>) {
+        val wanted = cards.mapTo(mutableSetOf()) { it.key }
+        val existing = mutableMapOf<String, Row>()
+        for (row in rows(resolver)) {
+            if (row.key != null && row.key in wanted && row.key !in existing) existing[row.key] = row else delete(resolver, row)
+        }
+        for (card in cards) {
+            // Another profile opened meanwhile: the rest of these cards would only be in its way.
+            currentCoroutineContext().ensureActive()
+            val row = existing[card.key]
             // Removed from the row by the person: it comes back only once they play it again.
-            if (row != null && !row.browsable && entry.lastEngaged <= row.engaged) {
-                keep += row.id
-                continue
-            }
-            val picture = images.landscape(entry.item, ArtWidth, episodeImages)?.let { WatchNextArt.save(context, it) }
-            picture?.let(art::add)
-            val values = values(context, session, entry, key, picture)
+            if (row != null && !row.browsable && card.engaged <= row.engaged) continue
+            val values = card.values()
             if (row != null && row.browsable) {
                 resolver.update(TvContract.buildWatchNextProgramUri(row.id), values, null, null)
-                keep += row.id
             } else {
-                if (row != null) resolver.delete(TvContract.buildWatchNextProgramUri(row.id), null, null)
-                resolver.insert(WatchNextPrograms.CONTENT_URI, values)?.let { keep += ContentUris.parseId(it) }
+                if (row != null) delete(resolver, row)
+                resolver.insert(WatchNextPrograms.CONTENT_URI, values)
             }
         }
-        for (row in existing.values + rows(resolver).filter { it.key == null }) {
-            if (row.id !in keep) resolver.delete(TvContract.buildWatchNextProgramUri(row.id), null, null)
+    }
+
+    private suspend fun publish(context: Context, session: UserSession, entries: List<WatchNextEntry>) {
+        val images = Images(session.api)
+        val episodeImages = (session.seedy?.prefs?.custom?.get("home.episodeImages") as? JsonPrimitive)?.content != "false"
+        val art = mutableSetOf<String>()
+        val cards = entries.map { entry ->
+            val key = keyOf(session.server.id, session.account.userId, entry.item.id.toString())
+            Card(key, entry.lastEngaged) {
+                val picture = images.landscape(entry.item, ArtWidth, episodeImages)?.let { WatchNextArt.save(context, it) }
+                picture?.let(art::add)
+                values(context, session, entry, key, picture)
+            }
         }
+        show(context.contentResolver, cards)
         WatchNextArt.keepOnly(context, art)
     }
 
