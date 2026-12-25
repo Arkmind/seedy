@@ -22,6 +22,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.google.android.play.core.appupdate.AppUpdateInfo
+import com.google.android.play.core.appupdate.AppUpdateManager
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.google.android.play.core.appupdate.AppUpdateOptions
 import com.google.android.play.core.install.model.AppUpdateType
@@ -29,12 +31,15 @@ import com.google.android.play.core.install.model.UpdateAvailability
 import com.google.android.play.core.ktx.requestAppUpdateInfo
 import io.github.arkmind.seedy.core.data.io
 import io.github.arkmind.seedy.core.i18n.t
+import io.github.arkmind.seedy.core.isTelevision
 import io.github.arkmind.seedy.core.photos.bytesLabel
 import io.github.arkmind.seedy.core.update.InstallState
 import io.github.arkmind.seedy.core.update.ApkInstaller
+import io.github.arkmind.seedy.core.update.Release
 import io.github.arkmind.seedy.core.update.Releases
 import io.github.arkmind.seedy.core.update.UpdateOffer
 import io.github.arkmind.seedy.core.update.UpdateStore
+import io.github.arkmind.seedy.core.update.playFirst
 import io.github.arkmind.seedy.core.update.versionNameOf
 import io.github.arkmind.seedy.ui.components.openUrl
 import kotlinx.coroutines.CoroutineScope
@@ -44,14 +49,15 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 
 /**
  * The apps' "is there a newer Seedy?" check (phone and TV): at each launch, when the app comes back to the front after
  * 6 hours (TVs keep apps running in the background for days instead of closing them), and from Settings › About Seedy
- * ([checkNow]). Installed from Google Play, Play says whether there's an update (and its size); anywhere else, GitHub's
- * releases do. Either way the update screen's list comes from the release's description on GitHub. Debug builds never
- * check.
+ * ([checkNow]). The app from Google Play asks Play (which also gives the size), then GitHub's releases when Play can't
+ * tell, as on every TV ([playFirst]); the APK asks GitHub's releases. Either way the update screen's list comes from the
+ * release's description on GitHub. Debug builds never check.
  */
 object AppUpdates {
     /** The update to offer, until it's answered (Update or Later). */
@@ -79,6 +85,8 @@ object AppUpdates {
     private val tries = listOf(0L, 15_000L, 60_000L)
     /** And at launch, the first one more: Home's rows and pictures come before an update. */
     private const val AtLaunch = 10_000L
+    /** How long Google Play gets to answer. */
+    private const val PlayAnswer = 15_000L
 
     /**
      * Checks when the app comes to the front (ON_START): always on a [launch], and otherwise unless this run got an
@@ -140,17 +148,23 @@ object AppUpdates {
         val code = info.code()
         val store = UpdateStore(context)
         val now = System.currentTimeMillis()
-        val offer = if (fromPlay(context)) playOffer(context, store) else gitHubOffer(code)
+        val offer = if (fromPlay(context)) {
+            playFirst(context.isTelevision(), play = { playOffer(context, store) }, gitHub = { newest(code)?.playPageOffer() })
+        } else {
+            newest(code)?.offer()
+        }
         return offer?.takeIf { it.code > code && (snoozedToo || !store.snoozed(it.code, now)) }
     }
 
-    private suspend fun gitHubOffer(installed: Long): UpdateOffer? {
-        val releases = io { Releases.fetch() } ?: error("GitHub can't be reached")
-        return Releases.newest(releases, installed)?.offer()
-    }
+    private suspend fun newest(installed: Long): Release? =
+        Releases.newest(io { Releases.fetch() } ?: error("GitHub can't be reached"), installed)
+
+    /** What Google Play says about Seedy's update; fails when it can't say, or takes too long. */
+    internal suspend fun playInfo(manager: AppUpdateManager): AppUpdateInfo =
+        withTimeoutOrNull(PlayAnswer) { manager.requestAppUpdateInfo() } ?: error("Google Play doesn't answer")
 
     private suspend fun playOffer(context: Context, store: UpdateStore): UpdateOffer? {
-        val info = AppUpdateManagerFactory.create(context).requestAppUpdateInfo()
+        val info = playInfo(AppUpdateManagerFactory.create(context))
         val availability = info.updateAvailability()
         if (availability != UpdateAvailability.UPDATE_AVAILABLE && availability != UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS) return null
         val code = info.availableVersionCode().toLong()
@@ -175,19 +189,11 @@ object AppUpdates {
         offer = null
     }
 
-    /** Gone for this run (the update started). */
-    fun done() {
-        offer = null
-    }
-
-    private fun fromPlay(context: Context): Boolean {
-        val pm = context.packageManager
-        val installer = runCatching {
-            if (Build.VERSION.SDK_INT >= 30) pm.getInstallSourceInfo(context.packageName).installingPackageName
-            else @Suppress("DEPRECATION") pm.getInstallerPackageName(context.packageName)
-        }.getOrNull()
-        return installer == "com.android.vending"
-    }
+    /**
+     * Whether this is Google Play's build: the only one without the APK updater. Not who installed it: that can be Play
+     * for the APK too, and Play may know nothing of its updates.
+     */
+    private fun fromPlay(context: Context): Boolean = !ApkInstaller.available(context)
 
     private fun PackageInfo.code(): Long =
         if (Build.VERSION.SDK_INT >= 28) longVersionCode else @Suppress("DEPRECATION") versionCode.toLong()
@@ -237,9 +243,9 @@ fun rememberUpdateAllowed(atTop: Boolean, inPlayer: Boolean): Boolean {
 class UpdateActions(val install: InstallState, val onUpdate: () -> Unit, val onLater: () -> Unit, val onChanges: () -> Unit)
 
 /**
- * The update screens' buttons (phone and TV). Update starts Google Play's own update screen; outside Play, the APK
- * downloads and installs from the app (after Android's "Install unknown apps", asked once), or the browser takes it on
- * a build without the updater. Later stops a download and waits a week. "See everything that changed" opens the
+ * The update screens' buttons (phone and TV). Update starts Google Play's own update screen, or opens Seedy's page in
+ * the Play Store when that can't start (TVs); outside Play, the APK downloads and installs from the app (after Android's
+ * "Install unknown apps", asked once). Later stops a download and waits a week. "See everything that changed" opens the
  * release.
  */
 @Composable
@@ -263,14 +269,14 @@ fun rememberUpdateActions(offer: UpdateOffer): UpdateActions {
             if (offer.fromPlay) {
                 scope.launch {
                     val manager = AppUpdateManagerFactory.create(context)
-                    val started = runCatching {
-                        val info = manager.requestAppUpdateInfo()
+                    val started = !offer.playPage && runCatching {
+                        val info = AppUpdates.playInfo(manager)
                         info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE) &&
                             manager.startUpdateFlowForResult(info, play, AppUpdateOptions.defaultOptions(AppUpdateType.IMMEDIATE))
                     }.getOrDefault(false)
                     if (!started) context.openUrl("market://details?id=${context.packageName}")
                 }
-            } else if (offer.apkUrl != null && ApkInstaller.available(context)) {
+            } else {
                 // Android's "Install unknown apps" first: going there in the middle of an install cancels it.
                 val settings = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
                 if (context.packageManager.canRequestPackageInstalls()) {
@@ -281,9 +287,6 @@ fun rememberUpdateActions(offer: UpdateOffer): UpdateActions {
                     // No such page on this device: Android's install dialog asks instead.
                     AppUpdates.install(context, offer)
                 }
-            } else {
-                context.openUrl(offer.apkUrl ?: offer.url)
-                AppUpdates.done()
             }
         },
         onLater = { AppUpdates.later(context) },

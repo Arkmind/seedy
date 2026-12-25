@@ -53,8 +53,9 @@ class SeedyCore(context: Context, appVersion: String) {
 }
 
 /** The app's name on the server (Devices, Statistics): the TV and phone apps are told apart there. */
-private fun clientName(context: Context): String {
-    val tv = context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
-        context.getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
-    return if (tv) "Seedy for Android TV" else "Seedy for Android"
-}
+private fun clientName(context: Context): String = if (context.isTelevision()) "Seedy for Android TV" else "Seedy for Android"
+
+/** A TV, or a box plugged into one. */
+fun Context.isTelevision(): Boolean =
+    packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
+        getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION

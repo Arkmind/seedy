@@ -5397,7 +5397,7 @@ SPLio/github/arkmind/seedy/MainActivity$watchRequests$2;->**(**)**
 Lio/github/arkmind/seedy/MainActivity;
 SPLio/github/arkmind/seedy/MainActivity;->**(**)**
 Lio/github/arkmind/seedy/MainActivityKt;
-SPLio/github/arkmind/seedy/MainActivityKt;->isTelevision(Landroid/content/Context;)Z
+SPLio/github/arkmind/seedy/core/SeedyCoreKt;->isTelevision(Landroid/content/Context;)Z
 PLio/github/arkmind/seedy/SeedyApp$$ExternalSyntheticLambda0;-><init>(Lio/github/arkmind/seedy/SeedyApp;)V
 PLio/github/arkmind/seedy/SeedyApp$$ExternalSyntheticLambda0;->invoke()Ljava/lang/Object;
 Lio/github/arkmind/seedy/SeedyApp;
