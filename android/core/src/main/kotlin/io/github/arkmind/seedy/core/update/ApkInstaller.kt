@@ -42,6 +42,12 @@ object ApkInstaller {
     private val _state = MutableStateFlow<InstallState>(InstallState.Idle)
     val state: StateFlow<InstallState> = _state
 
+    /** The version being installed with its compile profile, and the last one Android refused so: it's tried without. */
+    @Volatile
+    private var profiled: Long? = null
+    @Volatile
+    private var refused: Long? = null
+
     fun available(context: Context): Boolean = runCatching {
         context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
             .requestedPermissions.orEmpty().contains(Manifest.permission.REQUEST_INSTALL_PACKAGES)
@@ -62,16 +68,16 @@ object ApkInstaller {
             // Always Android's own dialog (it ends on "App installed · Open"), never a silent swap of the running app.
             if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
         }
-        val id = runCatching { installer.createSession(params) }.getOrElse {
+        val dm = profile?.takeIf { refused != code }?.let { io { fetch(it) } }
+        currentCoroutineContext().ensureActive()
+        profiled = code.takeIf { dm != null }
+        val id = runCatching { io { createSession(installer, params, dm) } }.getOrElse {
             _state.value = InstallState.Failed(download = true)
             return
         }
         try {
             installer.openSession(id).use { session ->
-                io {
-                    download(session, url, bytes, sha256)
-                    if (profile != null) addProfile(session, profile)
-                }
+                io { download(session, url, bytes, sha256) }
                 _state.value = InstallState.Installing
                 UpdateStore(app).installing(code)
                 session.commit(statusIntent(app, id).intentSender)
@@ -128,28 +134,40 @@ object ApkInstaller {
     }
 
     /**
-     * Adds the profile next to the APK (same name, .dm). Read whole and checked before anything is written: the update
-     * goes on without it when it can't be had, and Android refuses the install over a broken one.
+     * A new install session, [dm] (the profile) already in it, next to where the APK goes (same name, .dm). It goes in
+     * before the APK is downloaded: when it can't be written, a new session starts without it and nothing is lost.
      */
-    private suspend fun addProfile(session: PackageInstaller.Session, profile: ProfileFile) {
-        val file = runCatching {
-            val c = URL(profile.url).openConnection() as HttpURLConnection
-            c.setRequestProperty("User-Agent", "Seedy-Android")
-            c.connectTimeout = 10_000
-            c.readTimeout = 10_000
+    private fun createSession(installer: PackageInstaller, params: PackageInstaller.SessionParams, dm: ByteArray?): Int {
+        if (dm != null) {
+            val id = installer.createSession(params)
             try {
-                if (c.responseCode == 200) c.inputStream.use { it.readBytes() } else null
-            } finally {
-                c.disconnect()
+                installer.openSession(id).use { session ->
+                    session.openWrite("seedy.dm", 0, dm.size.toLong()).use { out ->
+                        out.write(dm)
+                        session.fsync(out)
+                    }
+                }
+                return id
+            } catch (_: Exception) {
+                runCatching { installer.abandonSession(id) }
+                profiled = null
             }
-        }.getOrNull() ?: return
-        currentCoroutineContext().ensureActive()
-        if (!hex(MessageDigest.getInstance("SHA-256").digest(file)).equals(profile.sha256, ignoreCase = true)) return
-        session.openWrite("seedy.dm", 0, file.size.toLong()).use { out ->
-            out.write(file)
-            session.fsync(out)
         }
+        return installer.createSession(params)
     }
+
+    /** The profile, whole and checked; null when it can't be had: the update goes on without it. */
+    private fun fetch(profile: ProfileFile): ByteArray? = runCatching {
+        val c = URL(profile.url).openConnection() as HttpURLConnection
+        c.setRequestProperty("User-Agent", "Seedy-Android")
+        c.connectTimeout = 10_000
+        c.readTimeout = 10_000
+        try {
+            if (c.responseCode == 200) c.inputStream.use { it.readBytes() } else null
+        } finally {
+            c.disconnect()
+        }
+    }.getOrNull()?.takeIf { hex(MessageDigest.getInstance("SHA-256").digest(it)).equals(profile.sha256, ignoreCase = true) }
 
     private fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
 
@@ -181,7 +199,10 @@ object ApkInstaller {
             PackageInstaller.STATUS_SUCCESS -> _state.value = InstallState.Idle
             // "Cancel" in Android's dialog.
             PackageInstaller.STATUS_FAILURE_ABORTED -> _state.value = InstallState.Idle
-            else -> _state.value = InstallState.Failed(download = false)
+            else -> {
+                refused = profiled
+                _state.value = InstallState.Failed(download = false)
+            }
         }
     }
 }
