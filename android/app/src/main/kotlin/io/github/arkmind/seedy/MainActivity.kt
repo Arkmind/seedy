@@ -2,10 +2,6 @@ package io.github.arkmind.seedy
 
 import android.view.KeyEvent
 import io.github.arkmind.seedy.core.remote.VolumeKeys
-import android.app.UiModeManager
-import android.content.pm.PackageManager
-import android.content.res.Configuration
-import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -16,6 +12,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.arkmind.seedy.core.i18n.I18n
+import io.github.arkmind.seedy.core.isTelevision
 import io.github.arkmind.seedy.core.session.SessionState
 import io.github.arkmind.seedy.mobile.MobileApp
 import io.github.arkmind.seedy.mobile.notify.RequestAlerts
@@ -142,8 +139,3 @@ class MainActivity : ComponentActivity() {
     }
 
 }
-
-/** A TV, or a box plugged into one. */
-internal fun Context.isTelevision(): Boolean =
-    packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
-        getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION

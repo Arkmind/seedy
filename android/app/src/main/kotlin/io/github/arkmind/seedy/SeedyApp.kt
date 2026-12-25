@@ -12,6 +12,7 @@ import coil3.bitmapFactoryMaxParallelism
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import io.github.arkmind.seedy.core.SeedyCore
+import io.github.arkmind.seedy.core.isTelevision
 import io.github.arkmind.seedy.core.notify.CoreOwner
 import okhttp3.Dispatcher
 

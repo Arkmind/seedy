@@ -6069,7 +6069,6 @@ HSPLio/github/arkmind/seedy/MainActivity$watchRequests$2;->**(**)**
 Lio/github/arkmind/seedy/MainActivity;
 HSPLio/github/arkmind/seedy/MainActivity;->**(**)**
 Lio/github/arkmind/seedy/MainActivityKt;
-HSPLio/github/arkmind/seedy/MainActivityKt;->isTelevision(Landroid/content/Context;)Z
 HPLio/github/arkmind/seedy/SeedyApp$$ExternalSyntheticLambda0;-><init>(Lio/github/arkmind/seedy/SeedyApp;)V
 HPLio/github/arkmind/seedy/SeedyApp$$ExternalSyntheticLambda0;->invoke()Ljava/lang/Object;
 HPLio/github/arkmind/seedy/SeedyApp$$ExternalSyntheticLambda1;-><init>(Lio/github/arkmind/seedy/SeedyApp;)V
@@ -6081,6 +6080,7 @@ HSPLio/github/arkmind/seedy/core/SeedyCore;->**(**)**
 Lio/github/arkmind/seedy/core/SeedyCoreKt;
 HSPLio/github/arkmind/seedy/core/SeedyCoreKt;->access$clientName(Landroid/content/Context;)Ljava/lang/String;
 HSPLio/github/arkmind/seedy/core/SeedyCoreKt;->clientName(Landroid/content/Context;)Ljava/lang/String;
+HSPLio/github/arkmind/seedy/core/SeedyCoreKt;->isTelevision(Landroid/content/Context;)Z
 Lio/github/arkmind/seedy/core/audio/AudioApi$Companion;
 HSPLio/github/arkmind/seedy/core/audio/AudioApi$Companion;-><init>()V
 HSPLio/github/arkmind/seedy/core/audio/AudioApi$Companion;-><init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V
