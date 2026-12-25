@@ -1,5 +1,6 @@
 package io.github.arkmind.seedy.tv.favorites
 
+import io.github.arkmind.seedy.core.session.UserSession
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,12 +62,16 @@ import io.github.arkmind.seedy.ui.theme.currentSession
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
 
+/** The page's, or the one the rail made as it rested here (TvApp's WarmPlace). */
+@Composable
+internal fun favoritesViewModel(session: UserSession): FavoritesViewModel = viewModel { FavoritesViewModel(session) }
+
 /** The rail's Favorites (no board: built from the library grid). */
 @Composable
 fun TvFavoritesPlace() {
     val session = currentSession()
     val nav = LocalTvNav.current
-    val vm = viewModel { FavoritesViewModel(session) }
+    val vm = favoritesViewModel(session)
     val state by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.refresh() }
     TvFavoritesScreen(state, onShow = vm::show, onOpen = nav::open)

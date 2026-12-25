@@ -1,5 +1,9 @@
 package io.github.arkmind.seedy.tv.shell
 
+import androidx.compose.foundation.focusable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import kotlinx.coroutines.delay
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -79,6 +83,32 @@ fun tvQuietPlaces(watchlist: Boolean, downloads: Boolean = false): List<TvPlace>
     listOfNotNull(TvPlace.Favorites.takeIf { watchlist }, TvPlace.Downloads.takeIf { downloads })
 
 
+/**
+ * Where the remote waits while a place opens, its titles still on their way: off the rail, which closes at once. Nothing
+ * else finds it; the page takes the remote from here as soon as it has something to focus.
+ */
+@Stable
+class TvLanding {
+    internal val spot = FocusRequester()
+    internal var open by mutableStateOf(false)
+
+    /** Moves the remote here; false when it couldn't. */
+    internal fun take(): Boolean {
+        open = true
+        return runCatching { spot.requestFocus() }.getOrDefault(false).also { if (!it) open = false }
+    }
+}
+
+/** [landing]'s place on the page: beside the rail, so Left still opens it. */
+@Composable
+fun TvLandingSpot(landing: TvLanding) {
+    Box(
+        Modifier.padding(start = RailInset, top = 400.bp).size(1.bp)
+            .onFocusChanged { if (!it.isFocused) landing.open = false }
+            .focusRequester(landing.spot).focusProperties { canFocus = landing.open }.focusable(),
+    )
+}
+
 /** How far the page starts from the left edge, past the collapsed rail (boards: 176 px). */
 val RailInset = 176.bp
 
@@ -99,10 +129,19 @@ fun TvRail(
     settingsCurrent: Boolean = false,
     /** Places drawn quietly above Settings ([tvQuietPlaces]). */
     quiet: List<TvPlace> = emptyList(),
+    /** Where the remote goes when another place is chosen (null: straight into the page beside the rail). */
+    landing: TvLanding? = null,
+    /** The remote stays on a place a moment: it may be the next one opened. */
+    onRest: (TvPlace) -> Unit = {},
 ) {
     var open by remember { mutableStateOf(false) }
     val currentRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
+    // Choosing a place moves the remote into it.
+    val choose = { place: TvPlace ->
+        onPlace(place)
+        if (place == current || landing?.take() != true) focusManager.moveFocus(FocusDirection.Right)
+    }
     val width = animateDpAsState(if (open) 380.bp else 112.bp, label = "rail")
     Box(modifier.fillMaxSize()) {
         if (open) Box(Modifier.fillMaxSize().background(Color(0x9E050505)))
@@ -122,8 +161,7 @@ fun TvRail(
                     RailItem(
                         icon = place.icon, label = t(place.label), open = open, current = place == current,
                         modifier = if (place == current) Modifier.focusRequester(currentRequester) else Modifier,
-                        // Choosing a place moves the remote into it.
-                        onClick = { onPlace(place); focusManager.moveFocus(FocusDirection.Right) },
+                        onClick = { choose(place) }, onRest = { onRest(place) },
                     )
                 }
             }
@@ -131,7 +169,7 @@ fun TvRail(
                 RailItem(
                     icon = place.icon, label = t(place.label), open = open, current = place == current, quiet = true,
                     modifier = if (place == current) Modifier.focusRequester(currentRequester) else Modifier,
-                    onClick = { onPlace(place); focusManager.moveFocus(FocusDirection.Right) },
+                    onClick = { choose(place) }, onRest = { onRest(place) },
                 )
             }
             RailItem(
@@ -141,6 +179,9 @@ fun TvRail(
         }
     }
 }
+
+/** Passing over a place takes less. */
+private const val RestMs = 150L
 
 @Composable
 private fun ProfileButton(open: Boolean, onClick: () -> Unit) {
@@ -172,8 +213,14 @@ private fun RailItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     quiet: Boolean = false,
+    onRest: () -> Unit = {},
 ) {
     TvPressable(onClick, modifier) { focused ->
+        LaunchedEffect(focused) {
+            if (!focused) return@LaunchedEffect
+            delay(RestMs)
+            onRest()
+        }
         val ink = when {
             focused && open -> SeedyColors.InkInverse
             current -> SeedyColors.White

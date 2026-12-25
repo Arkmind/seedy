@@ -1,5 +1,6 @@
 package io.github.arkmind.seedy.tv.details
 
+import org.jellyfin.sdk.model.api.BaseItemDto
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -29,12 +30,12 @@ import java.util.UUID
 
 /** Boards "Android TV · Series details" and "· Request seasons". */
 @Composable
-fun TvDetailsRoute(id: UUID) {
+fun TvDetailsRoute(id: UUID, known: BaseItemDto? = null) {
     val session = currentSession()
     val nav = LocalTvNav.current
     val context = LocalContext.current
     val images = LocalViewer.current.images
-    val vm = viewModel(key = "details:$id") { DetailsViewModel(session, id) }
+    val vm = viewModel(key = "details:$id") { DetailsViewModel(session, id, known) }
     val state by vm.state.collectAsStateWithLifecycle()
     val watchlist = session.watchlist
     val keys = watchlist?.keys?.collectAsStateWithLifecycle()

@@ -75,11 +75,11 @@ class RequestsViewModel(session: UserSession) : ViewModel() {
         load()
     }
 
-    private var shown = false
+    private val visits = PageVisits()
 
     /** The page is back on screen: requests may have moved on. The first call (the page opening) does nothing; [load] runs then. */
     fun refresh() {
-        if (shown) load() else shown = true
+        if (visits.loadAgain()) load()
     }
 
     private fun load() {

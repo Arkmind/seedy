@@ -71,11 +71,11 @@ import java.util.UUID
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun TvPlayerRoute(id: UUID, startTicks: Long? = null) {
+fun TvPlayerRoute(id: UUID, startTicks: Long? = null, known: BaseItemDto? = null) {
     val session = currentSession()
     val context = LocalContext.current
     val nav = LocalTvNav.current
-    val vm = viewModel { PlayerViewModel(context, session, id, startTicks) }
+    val vm = viewModel { PlayerViewModel(context, session, id, startTicks, known = known) }
     val player = vm.controller
     val state by player.state.collectAsStateWithLifecycle()
     // Only read by what shows it (the scrubber, the times…): read here, every tick would draw the whole player again.

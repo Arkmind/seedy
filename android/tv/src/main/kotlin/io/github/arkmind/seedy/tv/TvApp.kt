@@ -1,5 +1,13 @@
 package io.github.arkmind.seedy.tv
 
+import io.github.arkmind.seedy.tv.shell.TvLanding
+import io.github.arkmind.seedy.tv.shell.TvLandingSpot
+import io.github.arkmind.seedy.ui.theme.currentSession
+import io.github.arkmind.seedy.tv.favorites.favoritesViewModel
+import io.github.arkmind.seedy.tv.watchlist.watchlistViewModel
+import io.github.arkmind.seedy.tv.requests.requestsViewModel
+import io.github.arkmind.seedy.tv.livetv.liveTvViewModel
+import io.github.arkmind.seedy.tv.library.libraryViewModel
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -338,7 +346,11 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
                         // A place's dialogs are drawn over the rail too.
                         val overlay = remember { OverlayHost() }
                         val quick = remember { TvQuickMenu() }
+                        val landing = remember { TvLanding() }
+                        var rested by remember { mutableStateOf<TvPlace?>(null) }
+                        rested?.let { WarmPlace(it, home) }
                         Box(Modifier.fillMaxSize()) {
+                            TvLandingSpot(landing)
                             CompositionLocalProvider(LocalOverlayHost provides overlay, LocalTvQuickMenu provides quick) {
                                 when (place) {
                                     TvPlace.Home -> {
@@ -366,15 +378,17 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
                                 onPlace = { place = it },
                                 onProfile = { scope.launch { core.sessions.switchProfile() } },
                                 onSettings = { nav.go(TvRoute.Settings) },
+                                landing = landing,
+                                onRest = { rested = it },
                             )
                             // A poster's short menu (hold OK) goes over the rail too.
                             CompositionLocalProvider(LocalOverlayHost provides overlay) { TvQuickMenuHost(quick, start = RailInset) }
                             overlay.content?.invoke()
                         }
                     }
-                    entry<TvRoute.Details> { WithQuickMenu { TvDetailsRoute(it.id) } }
+                    entry<TvRoute.Details> { WithQuickMenu { TvDetailsRoute(it.id, it.known) } }
                     entry<TvRoute.Library> { WithQuickMenu { TvLibraryRoute(it.id) } }
-                    entry<TvRoute.Player> { TvPlayerRoute(it.id, it.startTicks) }
+                    entry<TvRoute.Player> { TvPlayerRoute(it.id, it.startTicks, it.known) }
                     entry<TvRoute.Settings> { TvSettingsRoute(appVersion, onPlace = { place = it; nav.back() }) }
                     entry<TvRoute.SeerrTitle> { TvSeerrTitleRoute(it.mediaType, it.tmdbId) }
                     entry<TvRoute.Wrapped> { io.github.arkmind.seedy.tv.wrapped.TvWrappedRoute(it.year) }
@@ -407,6 +421,27 @@ private fun WithQuickMenu(content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalTvQuickMenu provides quick, content = content)
         TvQuickMenuHost(quick, start = 96.bp)
+    }
+}
+
+/**
+ * [place], where the rail rests, starts loading before OK opens it: its page finds this same view model, its titles
+ * there or on their way.
+ */
+@Composable
+private fun WarmPlace(place: TvPlace, home: HomeViewModel) {
+    val session = currentSession()
+    when (place) {
+        TvPlace.Movies, TvPlace.Shows -> {
+            val state by home.state.collectAsStateWithLifecycle()
+            val type = if (place == TvPlace.Movies) CollectionType.MOVIES else CollectionType.TVSHOWS
+            state.libraries.firstOrNull { it.collectionType == type }?.let { libraryViewModel(session, it.id) }
+        }
+        TvPlace.Watchlist -> watchlistViewModel(session)
+        TvPlace.Favorites -> favoritesViewModel(session)
+        TvPlace.Requests -> requestsViewModel(session)
+        TvPlace.LiveTv -> LocalCore.current?.let { liveTvViewModel(session, it) }
+        TvPlace.Home, TvPlace.Search, TvPlace.Downloads -> Unit
     }
 }
 

@@ -14,10 +14,16 @@ import java.util.UUID
 
 /** The pages the TV app opens over its rail places. */
 sealed interface TvRoute {
-    data class Details(val id: UUID) : TvRoute
+    data class Details(val id: UUID) : TvRoute {
+        /** The title as the card that opened it has it: on screen while the server's answer is on its way. */
+        var known: BaseItemDto? = null
+    }
     data class Library(val id: UUID) : TvRoute
     /** [startTicks] starts there instead of where the person left off (a phone handed it over). */
-    data class Player(val id: UUID, val startTicks: Long? = null) : TvRoute
+    data class Player(val id: UUID, val startTicks: Long? = null) : TvRoute {
+        /** The title as the page that opened it has it. */
+        var known: BaseItemDto? = null
+    }
     data object Settings : TvRoute
     /** A title that's on Seerr but not on the server. */
     data class SeerrTitle(val mediaType: String, val tmdbId: Int) : TvRoute
@@ -52,16 +58,16 @@ class TvNav(private val stack: SnapshotStateList<Any>) {
 
     /** Opens a title where it belongs: an episode opens its show, a library or folder its grid, a channel plays. */
     fun open(item: BaseItemDto) = when (item.type) {
-        BaseItemKind.EPISODE, BaseItemKind.SEASON -> go(TvRoute.Details(item.seriesId ?: item.id))
+        BaseItemKind.EPISODE, BaseItemKind.SEASON -> go(TvRoute.Details(item.seriesId ?: item.id).apply { known = item.takeIf { it.id == id } })
         BaseItemKind.COLLECTION_FOLDER, BaseItemKind.USER_VIEW, BaseItemKind.FOLDER -> go(TvRoute.Library(item.id))
-        BaseItemKind.TV_CHANNEL -> go(TvRoute.Player(item.id))
-        else -> go(TvRoute.Details(item.id))
+        BaseItemKind.TV_CHANNEL -> play(item)
+        else -> go(TvRoute.Details(item.id).apply { known = item })
     }
 
-    fun play(item: BaseItemDto) = go(TvRoute.Player(item.id))
+    fun play(item: BaseItemDto) = go(TvRoute.Player(item.id).apply { known = item })
 
     /** Play from the beginning, not where the person left off ("Play again", "Start over"). */
-    fun playFromStart(item: BaseItemDto) = go(TvRoute.Player(item.id, startTicks = 0))
+    fun playFromStart(item: BaseItemDto) = go(TvRoute.Player(item.id, startTicks = 0).apply { known = item })
 }
 
 val LocalTvNav = staticCompositionLocalOf<TvNav> { error("No TV navigation here") }

@@ -80,12 +80,12 @@ class WatchlistViewModel(private val session: UserSession) : ViewModel() {
 
     fun show(group: Group?) = _state.update { it.copy(only = group) }
 
-    private var shown = false
+    private val visits = PageVisits()
 
     /** The tab or place is back on screen: titles may have been added, watched or removed elsewhere. The first call
      *  (opening) does nothing. */
     fun refresh() {
-        if (shown) load() else shown = true
+        if (visits.loadAgain()) load()
     }
 
     companion object {

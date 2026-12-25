@@ -1,5 +1,7 @@
 package io.github.arkmind.seedy.tv.livetv
 
+import io.github.arkmind.seedy.core.SeedyCore
+import io.github.arkmind.seedy.core.session.UserSession
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -101,6 +103,10 @@ private val RecRed = Color(0xFFFF5C5C)
 private const val SpanMinutes = 120
 
 
+/** The page's, or the one the rail made as it rested here (TvApp's WarmPlace). */
+@Composable
+internal fun liveTvViewModel(session: UserSession, core: SeedyCore): LiveTvViewModel = viewModel { LiveTvViewModel(session, core.store) }
+
 /** The rail's Live TV: board "Android TV · Live TV guide". */
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
@@ -109,7 +115,7 @@ fun TvLiveTvPlace() {
     val core = checkNotNull(LocalCore.current)
     val nav = LocalTvNav.current
     val context = LocalContext.current
-    val vm = viewModel { LiveTvViewModel(session, core.store) }
+    val vm = liveTvViewModel(session, core)
     val state by vm.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var preview by remember { mutableStateOf(LivePreview(context, session, scope)) }
@@ -126,7 +132,7 @@ fun TvLiveTvPlace() {
         previewPlayer = { ContentFrame(player = preview.exo, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) },
         previewPlaying = preview.state.collectAsStateWithLifecycle().value == LivePreview.State.Playing,
         onFocus = { c, p -> focused = c to p },
-        onWatch = { c -> vm.watched(c.id); nav.go(TvRoute.Player(c.id)) },
+        onWatch = { c -> vm.watched(c.id); nav.play(c.item) },
         onRecord = vm::toggleRecord,
         onFavoritesOnly = vm::setFavoritesOnly,
         onDay = vm::setDay,

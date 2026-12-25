@@ -5,6 +5,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
@@ -23,6 +27,8 @@ import io.github.arkmind.seedy.core.feature.WatchlistViewModel
 import io.github.arkmind.seedy.tv.favorites.TvFavoritesScreen
 import io.github.arkmind.seedy.tv.requests.TvRequestsActions
 import io.github.arkmind.seedy.tv.requests.TvRequestsScreen
+import io.github.arkmind.seedy.tv.shell.TvLanding
+import io.github.arkmind.seedy.tv.shell.TvLandingSpot
 import io.github.arkmind.seedy.tv.shell.TvPlace
 import io.github.arkmind.seedy.tv.shell.TvRail
 import io.github.arkmind.seedy.tv.shell.tvPlaces
@@ -30,6 +36,7 @@ import io.github.arkmind.seedy.tv.watchlist.TvWatchlistScreen
 import io.github.arkmind.seedy.ui.theme.LocalViewer
 import io.github.arkmind.seedy.ui.theme.SeedyTheme
 import io.github.arkmind.seedy.ui.theme.Viewer
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -115,5 +122,46 @@ class TvRailFocusTest {
     fun emptyWatchlist() {
         open(TvPlace.Watchlist, watchlist = true) { TvWatchlistScreen(WatchlistViewModel.State(loading = false), onShow = {}, onOpen = {}, onTitle = {}) }
         leavesAndComesBack(TvPlace.Watchlist)
+    }
+
+    /** Another place chosen: the menu closes with the page still loading, and its first title gets the remote once there. */
+    @Test
+    fun choosingAPlaceClosesTheMenuAtOnce() {
+        var place by mutableStateOf(TvPlace.Requests)
+        var favorites by mutableStateOf(FavoritesViewModel.State())
+        val rested = mutableListOf<TvPlace>()
+        compose.setContent {
+            val inputMode = LocalInputModeManager.current
+            SideEffect { inputMode.requestInputMode(InputMode.Keyboard) }
+            focus = LocalFocusManager.current
+            SeedyTheme {
+                CompositionLocalProvider(LocalViewer provides Viewer(name = "Arky", requests = true)) {
+                    val landing = remember { TvLanding() }
+                    Box(Modifier.fillMaxSize()) {
+                        TvLandingSpot(landing)
+                        if (place == TvPlace.Favorites) TvFavoritesScreen(favorites, onShow = {}, onOpen = {})
+                        else TvRequestsScreen(TvRequestsSamples.requests, TvRequestsActions(), today = TvRequestsSamples.today)
+                        TvRail(tvPlaces(watchlist = false, requests = true), place, onPlace = { place = it }, onProfile = {}, onSettings = {}, landing = landing, onRest = { rested += it })
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        move(FocusDirection.Left)
+        assertOnRail()
+        move(FocusDirection.Up)
+        compose.mainClock.advanceTimeBy(200)
+        assertEquals("it starts loading as the remote rests on it", TvPlace.Favorites, rested.last())
+        compose.onNode(hasText("Favorites") and hasClickAction() and isFocused()).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertInPage()
+        // Left still opens the menu meanwhile, and OK on the place goes back.
+        move(FocusDirection.Left)
+        assertOnRail()
+        move(FocusDirection.Right)
+        favorites = TvBrowseSamples.favorites
+        compose.waitForIdle()
+        assertInPage()
+        compose.onNode(hasClickAction() and isFocused()).assertExists()
     }
 }

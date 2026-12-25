@@ -46,7 +46,12 @@ import java.util.UUID
  * series with its seasons and episodes, what Play starts, the format badges, and the seasons Seerr knows that aren't
  * on the server (Request). Movies are the same page without seasons; collections and people list their titles.
  */
-class DetailsViewModel(private val session: UserSession, private val id: UUID) : ViewModel() {
+class DetailsViewModel(
+    private val session: UserSession,
+    private val id: UUID,
+    /** The title as the card that opened the page has it, shown until the server's is in. */
+    known: BaseItemDto? = null,
+) : ViewModel() {
     private val browse = Browse(session)
 
     /** A season Seerr knows that isn't on the server: a dashed tab that opens the request sheet. */
@@ -88,6 +93,8 @@ class DetailsViewModel(private val session: UserSession, private val id: UUID) :
 
     data class State(
         val item: BaseItemDto? = null,
+        /** [item] is the server's, with all its page shows; false while it's only what a card knew. */
+        val whole: Boolean = item != null,
         val loading: Boolean = true,
         /** 404/400: the title isn't there, or this profile can't see it. */
         val missing: Boolean = false,
@@ -100,6 +107,8 @@ class DetailsViewModel(private val session: UserSession, private val id: UUID) :
         val episodesFor: UUID? = null,
         val target: Browse.Target? = null,
         val badges: List<String> = emptyList(),
+        /** [badges] are in, if there are any. */
+        val badgesKnown: Boolean = item != null,
         val seerr: SeerrDetails? = null,
         val similar: List<BaseItemDto>? = null,
         /** A collection's titles, a person's filmography. */
@@ -149,7 +158,7 @@ class DetailsViewModel(private val session: UserSession, private val id: UUID) :
         }
     }
 
-    private val _state = MutableStateFlow(State())
+    private val _state = MutableStateFlow(State(item = known, whole = false, badgesKnown = false, loading = known == null))
     val state: StateFlow<State> = _state.asStateFlow()
     private var episodesJob: Job? = null
 
@@ -168,13 +177,13 @@ class DetailsViewModel(private val session: UserSession, private val id: UUID) :
             val item = try {
                 browse.item(id)
             } catch (e: InvalidStatusException) {
-                _state.update { it.copy(loading = false, missing = e.status == 404 || e.status == 400, error = true) }
+                _state.update { it.copy(item = null, loading = false, missing = e.status == 404 || e.status == 400, error = true) }
                 return@launch
             } catch (e: Exception) {
-                _state.update { it.copy(loading = false, error = true) }
+                _state.update { it.copy(item = null, loading = false, error = true) }
                 return@launch
             }
-            _state.update { it.copy(item = item, loading = false, error = false, hasTrailer = (item.localTrailerCount ?: 0) > 0 || !item.remoteTrailers.isNullOrEmpty()) }
+            _state.update { it.copy(item = item, whole = true, loading = false, error = false, hasTrailer = (item.localTrailerCount ?: 0) > 0 || !item.remoteTrailers.isNullOrEmpty()) }
             if (!_state.value.hasTrailer && (item.type == BaseItemKind.MOVIE || item.type == BaseItemKind.SERIES)) {
                 launch { if (browse.seedyTrailer(item.id) != null) _state.update { it.copy(hasTrailer = true) } }
             }
@@ -191,7 +200,7 @@ class DetailsViewModel(private val session: UserSession, private val id: UUID) :
                 else -> {
                     launch { val s = runCatching { browse.similar(item.id) }.getOrDefault(emptyList()); _state.update { it.copy(similar = s) } }
                     val streams = if (!item.mediaStreams.isNullOrEmpty() || !item.mediaSources.isNullOrEmpty()) item else runCatching { browse.withStreams(item.id) }.getOrNull()
-                    _state.update { it.copy(badges = techBadges(streams)) }
+                    _state.update { it.copy(badges = techBadges(streams), badgesKnown = true) }
                 }
             }
         }
@@ -238,7 +247,11 @@ class DetailsViewModel(private val session: UserSession, private val id: UUID) :
             place.join()
             launch { loadNextToAir() }
             val streams = _state.value.target?.let { runCatching { browse.withStreams(it.item.id) }.getOrNull() }
-            _state.update { it.copy(badges = techBadges(streams)) }
+            _state.update {
+                // Its files too: Play has them at hand.
+                val target = it.target?.let { p -> if (p.item.id == streams?.id) p.copy(item = p.item.copy(mediaSources = streams.mediaSources, mediaStreams = streams.mediaStreams)) else p }
+                it.copy(badges = techBadges(streams), badgesKnown = true, target = target)
+            }
         }
         viewModelScope.launch {
             val tmdb = _state.value.tmdbId

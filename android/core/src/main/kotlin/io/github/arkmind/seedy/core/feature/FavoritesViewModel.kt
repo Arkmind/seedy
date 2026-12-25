@@ -64,29 +64,30 @@ class FavoritesViewModel(private val session: UserSession) : ViewModel() {
 
     fun load() {
         viewModelScope.launch {
-            val lists = Group.entries.map { g ->
-                async {
-                    g to runCatching {
-                        if (g == Group.People) {
-                            withContext(Dispatchers.IO) {
-                                session.api.personApi.getPersons(userId = session.userId, isFavorite = true, limit = 200, enableImageTypes = listOf(ImageType.PRIMARY), imageTypeLimit = 1).content.items
-                            }
-                        } else {
-                            browse.items(ItemsQuery(includeTypes = g.types, isFavorite = true, recursive = true, sortBy = listOf(ItemSortBy.SORT_NAME), sortOrder = SortOrder.ASCENDING, limit = 200)).items
-                        }
-                    }.getOrDefault(emptyList())
-                }
-            }.awaitAll()
-            _state.update { it.copy(loading = false, groups = lists.toMap()) }
+            val people = async {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        session.api.personApi.getPersons(userId = session.userId, isFavorite = true, limit = 200, enableImageTypes = listOf(ImageType.PRIMARY), imageTypeLimit = 1).content.items
+                    }
+                }.getOrDefault(emptyList())
+            }
+            // Every kind of title in one request: one each made the server look through the libraries five times.
+            val titles = runCatching {
+                browse.items(
+                    ItemsQuery(includeTypes = Group.entries.flatMap { it.types }, isFavorite = true, recursive = true, sortBy = listOf(ItemSortBy.SORT_NAME), sortOrder = SortOrder.ASCENDING, limit = 1000),
+                ).items
+            }.getOrDefault(emptyList())
+            val lists = Group.entries.associateWith { g -> titles.filter { it.type in g.types } } + (Group.People to people.await())
+            _state.update { it.copy(loading = false, groups = lists) }
         }
     }
 
     fun show(group: Group?) = _state.update { it.copy(only = group) }
 
-    private var shown = false
+    private val visits = PageVisits()
 
     /** The tab or place is back on screen: hearts may have changed elsewhere. The first call (opening) does nothing. */
     fun refresh() {
-        if (shown) load() else shown = true
+        if (visits.loadAgain()) load()
     }
 }

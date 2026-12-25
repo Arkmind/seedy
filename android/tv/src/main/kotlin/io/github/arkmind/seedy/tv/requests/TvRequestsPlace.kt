@@ -1,5 +1,6 @@
 package io.github.arkmind.seedy.tv.requests
 
+import io.github.arkmind.seedy.core.session.UserSession
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -89,12 +90,16 @@ class TvRequestsActions(
     val onMessageShown: () -> Unit = {},
 )
 
+/** The page's, or the one the rail made as it rested here (TvApp's WarmPlace). */
+@Composable
+internal fun requestsViewModel(session: UserSession): RequestsViewModel = viewModel { RequestsViewModel(session) }
+
 /** Board "Android TV · Requests" (the rail's Requests place). */
 @Composable
 fun TvRequestsPlace(onSearch: () -> Unit) {
     val session = currentSession()
     val nav = LocalTvNav.current
-    val vm = viewModel { RequestsViewModel(session) }
+    val vm = requestsViewModel(session)
     val state by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.refresh() }
     TvRequestsScreen(

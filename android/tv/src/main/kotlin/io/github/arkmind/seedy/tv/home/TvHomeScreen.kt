@@ -284,6 +284,9 @@ fun TvHomeScreen(
 private fun spotOf(row: HomeViewModel.Row, item: BaseItemDto) = "${row.row.id}|${item.id}"
 private fun spotOf(row: HomeViewModel.Row, title: SeerrTitle) = "${row.row.id}|${title.mediaType}:${title.tmdbId}"
 
+/** How wide Home asks for a title's backdrop; its page shows that one until its own, larger, is in. */
+internal const val TvBackdropWidth = 1480
+
 /**
  * The focused title's backdrop at the top right, faded into the page on its left and bottom. It follows the remote once
  * it rests on a card: the pictures passed on the way aren't loaded (each is as heavy as a dozen cards).
@@ -293,7 +296,7 @@ private fun Backdrop(item: () -> BaseItemDto?) {
     val viewer = LocalViewer.current
     val context = LocalContext.current
     val shown by rememberSettled(quiet = 250, always = true, value = item)
-    val url = shown?.takeIf { viewer.backdrops }?.let { viewer.images?.backdrop(it, 1480) }
+    val url = shown?.takeIf { viewer.backdrops }?.let { viewer.images?.backdrop(it, TvBackdropWidth) }
     // From the oldest to the newest: a picture fades in over the others once it's loaded, and they go when it covers them.
     val pictures = remember { mutableStateListOf<Picture>() }
     LaunchedEffect(url) {
@@ -351,7 +354,8 @@ private fun Hero(hero: () -> HeroPick?, loading: Boolean) {
     val pick = rememberSettled(quiet = 150, value = hero).value
     Column(Modifier.width(900.bp).height(272.bp).wrapContentHeight(Alignment.Top, unbounded = true).heightIn(max = 304.bp), verticalArrangement = Arrangement.spacedBy(14.bp)) {
         if (pick == null) {
-            if (loading) {
+            // Also on the frame between the title's arrival and its place here.
+            if (loading || hero() != null) {
                 Block(200.bp, 18.bp)
                 Block(620.bp, 68.bp)
                 Block(280.bp, 22.bp)

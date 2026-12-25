@@ -1,5 +1,6 @@
 package io.github.arkmind.seedy.player
 
+import kotlinx.coroutines.Deferred
 import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
@@ -395,9 +396,14 @@ class PlayerController(
 
     /**
      * Starts [id] where the person left it (or from the start once watched), or at [startTicks] when given; [maxBitrate]
-     * is what Auto stands for this time (the mobile data prompt's pick).
+     * is what Auto stands for this time (the mobile data prompt's pick). [known], the title as the page before has it, is
+     * on screen at once; with its files, its stream is asked for alongside the title instead of after it.
      */
-    fun open(id: UUID, startTicks: Long? = null, maxBitrate: Int? = null) {
+    fun open(id: UUID, startTicks: Long? = null, maxBitrate: Int? = null, known: BaseItemDto? = null) {
+        if (known?.id == id) {
+            _state.update { it.copy(item = known, wantsPlay = true) }
+            _clock.value = openingClock(known, startTicks)
+        }
         scope.launch {
             if (session.offline) placed = true
             // Asked alongside the title: neither waits for the other.
@@ -408,6 +414,13 @@ class PlayerController(
             offline.load()
             // The same title again: it starts where its stop leaves it, so that has to be there first.
             if (id == item?.id) withTimeoutOrNull(5_000) { lastStop?.join() }
+            val early = known?.takeIf { it.id == id && !session.offline && it.type != BaseItemKind.TV_CHANNEL && !it.mediaSources.isNullOrEmpty() && offline.entry(offlineKey, id)?.done != true }
+                ?.let { k ->
+                    EarlyStream(k, async {
+                        place?.await()
+                        runCatching { streams.request(k, startOptions(k, startTicks, null)) }.getOrNull()
+                    })
+                }
             val fetched = if (session.offline) null else runCatching {
                 withIo {
                     session.api.libraryApi.getItems(
@@ -419,13 +432,40 @@ class PlayerController(
             place?.await()
             // Without the server (offline, or it just went): the saved title, where it was left on this device.
             val loaded = fetched ?: offline.entry(offlineKey, id)?.takeIf { it.done }?.let(::localItem)
-            if (loaded == null) return@launch _state.update { it.copy(loading = false, problem = if (session.offline) "offline" else "network") }
-            start(loaded, startTicks)
+            if (loaded == null) {
+                early?.stream?.cancel()
+                return@launch _state.update { it.copy(loading = false, problem = if (session.offline) "offline" else "network") }
+            }
+            start(loaded, startTicks, early)
             if (loaded.type == BaseItemKind.TV_CHANNEL) followProgram(loaded.id)
         }
     }
 
-    private suspend fun start(it: BaseItemDto, startTicks: Long? = null) {
+    /** The stream asked for with the title as the page before had it ([known]); null when the server refused. */
+    private class EarlyStream(val known: BaseItemDto, val stream: Deferred<ActiveStream?>)
+
+    /** Where [it] starts: where the person left it, from the start once watched, or at [startTicks]. */
+    private fun startAt(it: BaseItemDto, startTicks: Long?): Long =
+        startTicks ?: if (it.userData?.played == true) 0L else it.userData?.playbackPositionTicks ?: 0L
+
+    /** The scrubber and the times until the video is there: they don't start from nothing. */
+    private fun openingClock(it: BaseItemDto, startTicks: Long?) =
+        PlayerClock(startAt(it, startTicks) / 10_000, (it.runTimeTicks ?: 0L) / 10_000)
+
+    /** What to ask the server for to start [it] ([entry]: its saved copy). */
+    private fun startOptions(it: BaseItemDto, startTicks: Long?, entry: OfflineEntry?): StreamOptions {
+        val source = entry?.source ?: it.mediaSources?.firstOrNull()
+        val (audio, subtitle) = keptPicks(it, withDefaultSubtitle(it, entry, source))
+        return StreamOptions(
+            mediaSourceId = source?.id,
+            audioIndex = audio,
+            subtitleIndex = subtitle,
+            maxBitrate = bitrate(_state.value.quality),
+            startTicks = startAt(it, startTicks),
+        )
+    }
+
+    private suspend fun start(it: BaseItemDto, startTicks: Long? = null, early: EarlyStream? = null) {
         item = it
         started = false
         dropSkips()
@@ -447,27 +487,24 @@ class PlayerController(
         autoStart = false
         endFlow = EndFlow.Idle
         finishOnRelease = false
-        _state.update { s -> PlayerState(item = it, quality = s.quality, speed = s.speed, subtitleOffsetMs = s.subtitleOffsetMs) }
-        _clock.value = PlayerClock()
-        val resumeTicks = startTicks ?: if (it.userData?.played == true) 0L else it.userData?.playbackPositionTicks ?: 0L
+        _state.update { s -> PlayerState(item = it, wantsPlay = true, quality = s.quality, speed = s.speed, subtitleOffsetMs = s.subtitleOffsetMs) }
+        _clock.value = openingClock(it, startTicks)
         saved = offline.entry(offlineKey, it.id)?.takeIf { e -> e.done }
-        val source = saved?.source ?: it.mediaSources?.firstOrNull()
-        val (audio, subtitle) = keptPicks(it, withDefaultSubtitle(it, saved, source))
-        val opts = StreamOptions(
-            mediaSourceId = source?.id,
-            audioIndex = audio,
-            subtitleIndex = subtitle,
-            maxBitrate = bitrate(_state.value.quality),
-            startTicks = resumeTicks,
-        )
-        openStream(opts)
+        val opts = startOptions(it, startTicks, saved)
+        // Asked for already, unless the title moved on since (watched further elsewhere, another file).
+        val fits = early != null && opts == startOptions(early.known, startTicks, null) && early.known.mediaSources?.firstOrNull()?.eTag == it.mediaSources?.firstOrNull()?.eTag
+        if (!fits) early?.stream?.cancel()
+        openStream(opts, ready = if (fits) early?.stream?.await() else null)
         startTicking()
         // (What comes after it waits until it plays: the picture needs the connection and the processor first.)
         scope.launch { loadSegments(it) }
     }
 
-    /** Asks the server for a stream with [opts] and plays it; false when it couldn't (said so, unless [quiet]). */
-    private suspend fun openStream(opts: StreamOptions, keepPaused: Boolean = false, quiet: Boolean = false): Boolean {
+    /**
+     * Asks the server for a stream with [opts] (or takes [ready], just asked for with the same) and plays it; false when it
+     * couldn't (said so, unless [quiet]).
+     */
+    private suspend fun openStream(opts: StreamOptions, keepPaused: Boolean = false, quiet: Boolean = false, ready: ActiveStream? = null): Boolean {
         val it = item ?: return false
         val old = stream
         val local = saved?.let { e -> localStream(it, e, opts) }
@@ -475,7 +512,7 @@ class PlayerController(
             if (!quiet) _state.update { st -> st.copy(loading = false, problem = "offline") }
             return false
         }
-        val s = local?.first ?: try {
+        val s = local?.first ?: ready ?: try {
             streams.request(it, opts)
         } catch (e: PlaybackProblem) {
             if (!quiet) _state.update { st -> st.copy(loading = false, problem = e.code) }
