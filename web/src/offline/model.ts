@@ -52,6 +52,7 @@ export interface Entry {
   bg?: string;
   /* The conversion the server made for it, stopped once the last segment is in. */
   playSessionId?: string;
+  /* Why it failed: FULL, or the error as it came. */
   error?: string;
   /* Background fetches that ended with nothing new in a row (three: failed). */
   tries?: number;
@@ -119,6 +120,10 @@ export interface Snapshot { userId: string; user: unknown; me: unknown; watchlis
 
 export const entryId = (userId: string, itemId: string) => `${userId}:${itemId}`;
 export const GB = 1_000_000_000;
+
+/* `Entry.error` when the browser had no room left for a title: trying again by itself wouldn't help. */
+export const FULL = 'full';
+export const isFull = (err: unknown) => (err as Error | null)?.name === 'QuotaExceededError';
 
 /* Cache Storage names: the saved videos (and their art), and the app itself. */
 export const MEDIA_CACHE = 'seedy-offline';

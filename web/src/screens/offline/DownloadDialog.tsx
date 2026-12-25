@@ -7,6 +7,7 @@ import { Icon } from '../../ui/icons';
 import { Sheet, toast } from '../../ui/overlay';
 import { downloadTitles, entriesStore, refreshEntries, sizeText } from '../../offline/engine';
 import { estimateBytes } from '../../offline/plan';
+import { browserStorage } from '../../offline/storage';
 import { downloadSupport } from '../../offline/register';
 import { downloadDevice, profileSettings } from '../../offline/settings';
 import { pictureLabel, type Quality } from '../../offline/model';
@@ -80,10 +81,9 @@ function Dialog({ choice, onClose }: { choice: Choice; onClose: () => void }) {
   const [pick, setPick] = useState<Pick>(choice.next.length ? 'next' : 'choose');
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(choice.next.map((e) => e.Id)));
   const [quality, setQuality] = useState<Quality>(downloadDevice.get().quality);
+  // null: the browser won't say (Chrome, Edge), so nothing is too big until it refuses to write.
   const [free, setFree] = useState<number | null>(null);
-  useEffect(() => {
-    navigator.storage?.estimate?.().then((e) => setFree(Math.max(0, (e.quota ?? 0) - (e.usage ?? 0))), () => undefined);
-  }, []);
+  useEffect(() => { void browserStorage().then((s) => setFree(s?.free ?? null)); }, []);
   const items = !series ? choice.single! : pick === 'next' ? choice.next : pick === 'rest' ? choice.rest : choice.all.filter((e) => chosen.has(e.Id));
   const bytes = (q: Quality) => items.reduce((n, it) => n + estimateBytes(it, q), 0);
   const first = items[0] ?? choice.single?.[0] ?? choice.all[0];
@@ -158,9 +158,9 @@ function Dialog({ choice, onClose }: { choice: Choice; onClose: () => void }) {
             </button>
           ))}
         </div>
-        {free !== null && items.length > 0 && (
+        {items.length > 0 && (
           <span class={'dl-room' + (fits ? '' : ' is-short')}>
-            {fits
+            {free === null ? t('Uses {size} on this computer', { size: sizeText(adding) }) : fits
               ? t('Uses {size} · {free} left on this computer', { size: sizeText(adding), free: sizeText(free) })
               : t('Needs {size}, only {free} left on this computer', { size: sizeText(adding), free: sizeText(free) })}
           </span>
