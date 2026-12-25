@@ -21,15 +21,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -40,12 +39,18 @@ import io.github.arkmind.seedy.core.format.join
 import io.github.arkmind.seedy.core.format.libraryMetaLong
 import io.github.arkmind.seedy.core.i18n.t
 import io.github.arkmind.seedy.core.i18n.tn
-import io.github.arkmind.seedy.tv.parts.FocusWhen
+import io.github.arkmind.seedy.tv.browse.TvArrival
 import io.github.arkmind.seedy.tv.browse.TvCardSkeleton
 import io.github.arkmind.seedy.tv.browse.TvGridCard
 import io.github.arkmind.seedy.tv.browse.TvMessage
 import io.github.arkmind.seedy.tv.browse.TvTab
-import io.github.arkmind.seedy.tv.parts.maybeFocus
+import io.github.arkmind.seedy.tv.browse.bringsIn
+import io.github.arkmind.seedy.tv.browse.holdsRoom
+import io.github.arkmind.seedy.tv.browse.inTurn
+import io.github.arkmind.seedy.tv.browse.rememberTvArrivals
+import io.github.arkmind.seedy.tv.browse.rememberTvCardRoom
+import io.github.arkmind.seedy.tv.browse.rememberTvGridState
+import io.github.arkmind.seedy.tv.browse.rememberTvSpots
 import io.github.arkmind.seedy.tv.nav.LocalTvNav
 import io.github.arkmind.seedy.tv.parts.TvPressable
 import io.github.arkmind.seedy.tv.parts.bp
@@ -80,8 +85,12 @@ fun TvFavoritesPlace() {
 /** As the TV library page: the title and count, the kinds as tabs, five cards a row by kind; people as portraits. */
 @Composable
 fun TvFavoritesScreen(state: FavoritesViewModel.State, onShow: (FavoritesViewModel.Group?) -> Unit, onOpen: (BaseItemDto) -> Unit) {
-    var lastFocused by rememberSaveable { mutableStateOf<String?>(null) }
-    val restore = remember { FocusRequester() }
+    val spots = rememberTvSpots<String>()
+    val arrivals = rememberTvArrivals()
+    val room = rememberTvCardRoom()
+    val portrait = remember(room) { personRoom(room.title) }
+    val shown = remember(state) { state.shown }
+    val firstKey = shown.firstOrNull()?.second?.firstOrNull()?.id?.toString()
     Column(Modifier.fillMaxSize().background(SeedyColors.Bg).padding(start = RailInset, top = 64.bp), verticalArrangement = Arrangement.spacedBy(26.bp)) {
         // As tall as the library page's title row (its tool buttons), the title at the bottom.
         Box(Modifier.height(56.bp), contentAlignment = Alignment.BottomStart) {
@@ -100,42 +109,48 @@ fun TvFavoritesScreen(state: FavoritesViewModel.State, onShow: (FavoritesViewMod
             TvMessage(t("No favorites yet"), t("Tap the heart on any title, episode or person and it will be kept here."), Modifier.fillMaxWidth().holdsRemote())
             return@Column
         }
+        val loading = state.loading
         LazyVerticalGrid(
             GridCells.Fixed(5),
-            Modifier.fillMaxWidth().weight(1f).offset(x = (-10).bp, y = (-10).bp).padding(end = 110.bp),
+            Modifier.fillMaxWidth().weight(1f).offset(x = (-10).bp, y = (-10).bp).padding(end = 110.bp).bringsIn(arrivals),
+            state = rememberTvGridState(),
             contentPadding = PaddingValues(start = 10.bp, end = 10.bp, top = 16.bp, bottom = 120.bp),
             horizontalArrangement = Arrangement.spacedBy(28.bp),
             verticalArrangement = Arrangement.spacedBy(26.bp),
         ) {
-            if (state.loading) {
-                items(10) { TvCardSkeleton() }
+            if (loading) {
+                items(10) { TvCardSkeleton(room) }
                 return@LazyVerticalGrid
             }
-            val firstKey = state.shown.firstOrNull()?.second?.firstOrNull()?.id?.toString()
-            for ((group, list) in state.shown) {
-                if (state.shown.size > 1) {
-                    item(key = "h:$group", span = { GridItemSpan(maxLineSpan) }) {
+            for ((group, list) in shown) {
+                if (shown.size > 1) {
+                    item(key = "h:$group", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
                         SText(t(group.label), Modifier.padding(top = 8.bp), size = 24.bsp, weight = 800, color = SeedyColors.White)
                     }
                 }
-                items(list, key = { "${group.name}:${it.id}" }) { item ->
-                    val key = item.id.toString()
-                    val focus = Modifier.maybeFocus(if (key == (lastFocused ?: firstKey)) restore else null)
-                    if (group == FavoritesViewModel.Group.People) {
-                        TvPerson(item, { onOpen(item) }, focus, onFocus = { lastFocused = key })
-                    } else {
-                        TvGridCard(
-                            item, { onOpen(item) }, focus,
-                            meta = if (item.type == BaseItemKind.EPISODE) join(item.seriesName, item.episodeShort) else item.libraryMetaLong,
-                            onFocus = { lastFocused = key },
-                        )
+                val people = group == FavoritesViewModel.Group.People
+                items(list, key = { "${group.name}:${it.id}" }, contentType = { people }) { latest ->
+                    val item = arrivals.inTurn(latest)
+                    val key = remember(item.id) { item.id.toString() }
+                    val meta = if (people) "" else if (item.type == BaseItemKind.EPISODE) join(item.seriesName, item.episodeShort) else item.libraryMetaLong
+                    TvArrival(arrivals, if (people) portrait else room.of(meta), first = spots.lands(key, firstKey)) {
+                        val focus = Modifier.focusRequester(spots.at(key))
+                        if (people) TvPerson(item, { onOpen(item) }, focus, onFocus = { spots.last = key })
+                        else TvGridCard(item, { onOpen(item) }, focus, meta, onFocus = { spots.last = key })
                     }
                 }
             }
         }
     }
-    FocusWhen(!state.loading && state.present.isNotEmpty(), restore)
+    val ready = !state.loading && shown.isNotEmpty()
+    LaunchedEffect(ready) { if (ready) spots.focusSoon(firstKey) }
 }
+
+/** Holds a [TvPerson]'s place until it's made: the circle, and a [name] (px) under it. */
+private fun personRoom(name: Int): Modifier = Modifier.holdsRoom { 180.bp.roundToPx() + 14.bp.roundToPx() + name }
+    .drawBehind { drawCircle(PersonGround, 90.bp.toPx(), Offset(size.width / 2, 90.bp.toPx())) }
+
+private val PersonGround = Color(0xFF3D2436)
 
 /** A person: their portrait in a circle (initials while it loads) and their name under it. */
 @Composable
@@ -143,9 +158,9 @@ private fun TvPerson(person: BaseItemDto, onClick: () -> Unit, modifier: Modifie
     val images = LocalViewer.current.images
     TvPressable(onClick, modifier.then(Modifier.onFocused(onFocus))) { focused ->
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.bp)) {
-            Box(Modifier.focusScale(focused, 1.04f).focusRing(focused, radius = 90.bp).size(180.bp).clip(CircleShape).background(Color(0xFF3D2436)), contentAlignment = Alignment.Center) {
+            Box(Modifier.focusScale(focused, 1.04f).focusRing(focused, radius = 90.bp).size(180.bp).clip(CircleShape).background(PersonGround), contentAlignment = Alignment.Center) {
                 SText(person.name.orEmpty().split(' ').filter { it.isNotEmpty() }.take(2).joinToString("") { it.first().uppercase() }, size = 44.bsp, weight = 900, color = Color(0xFFFFB3E6))
-                Artwork(images?.primary(person, 360), Modifier.matchParentSize(), placeholder = Color.Transparent)
+                Artwork(images?.primary(person, 200), Modifier.matchParentSize(), placeholder = Color.Transparent)
             }
             SText(person.name.orEmpty(), size = 19.bsp, weight = if (focused) 800 else 700, color = SeedyColors.White, maxLines = 2, align = TextAlign.Center)
         }

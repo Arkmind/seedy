@@ -1,20 +1,25 @@
 package io.github.arkmind.seedy.ui.icons
 
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageBitmapConfig
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.PaintingStyle
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.arkmind.seedy.ui.theme.SeedyColors
+import kotlin.math.roundToInt
 
 /** One shape of an icon: SVG path data on a 24 px grid, outlined, and filled when [filled]. */
 data class IconPart(val d: String, val filled: Boolean = false)
@@ -23,31 +28,56 @@ data class IconPart(val d: String, val filled: Boolean = false)
 data class IconDef(val stroke: Float, val parts: List<IconPart>) {
     constructor(stroke: Float, vararg paths: String) : this(stroke, paths.map { IconPart(it) })
 
-    /** The icon's shapes by line width, read from its path data once for the whole app (only used while composing). */
-    private val vectors = HashMap<Float, ImageVector>(2)
+    /** The shapes, read from their path data once for the whole app. */
+    private val shapes by lazy { parts.map { PathParser().parsePathString(it.d).toPath() } }
 
-    internal fun vector(stroke: Float): ImageVector = synchronized(vectors) { vectors.getOrPut(stroke) { toVector(stroke) } }
+    /** The icon as last drawn, by size in pixels and line width: a menu that opens shows it again, without drawing it. */
+    private val drawn = HashMap<Pair<Int, Float>, ImageBitmap>(2)
+
+    /** The icon's shape [px] wide and high, for a tint to colour. */
+    internal fun image(px: Int, stroke: Float): ImageBitmap = synchronized(drawn) {
+        drawn[px to stroke] ?: draw(px, stroke).also {
+            // An icon has a size or two; more means its size is changing.
+            if (drawn.size >= 6) drawn.clear()
+            drawn[px to stroke] = it
+        }
+    }
+
+    private fun draw(px: Int, stroke: Float): ImageBitmap {
+        val image = ImageBitmap(px, px, ImageBitmapConfig.Alpha8)
+        val canvas = Canvas(image)
+        canvas.scale(px / 24f, px / 24f)
+        val fill = Paint()
+        val line = Paint().apply {
+            style = PaintingStyle.Stroke
+            strokeWidth = stroke
+            strokeCap = StrokeCap.Round
+            strokeJoin = StrokeJoin.Round
+        }
+        shapes.forEachIndexed { i, shape ->
+            if (parts[i].filled) canvas.drawPath(shape, fill)
+            if (stroke > 0f) canvas.drawPath(shape, line)
+        }
+        image.prepareToDraw()
+        return image
+    }
 }
 
 /** Draws [icon] at [size] in [color]. [stroke] overrides the line width where a board draws it thicker or thinner. */
 @Composable
 fun SIcon(icon: IconDef, modifier: Modifier = Modifier, size: Dp = 24.dp, color: Color = SeedyColors.Text, stroke: Float = icon.stroke) {
-    Image(rememberVectorPainter(icon.vector(stroke)), contentDescription = null, modifier = modifier.size(size), colorFilter = ColorFilter.tint(color))
+    Spacer(
+        modifier.size(size).drawWithCache {
+            val room = this.size
+            val px = room.minDimension.roundToInt()
+            if (px < 1) return@drawWithCache onDrawBehind {}
+            val image = icon.image(px, stroke)
+            val at = Offset(((room.width - px) / 2).roundToInt().toFloat(), ((room.height - px) / 2).roundToInt().toFloat())
+            val tint = ColorFilter.tint(color)
+            onDrawBehind { drawImage(image, at, colorFilter = tint) }
+        },
+    )
 }
-
-private fun IconDef.toVector(stroke: Float): ImageVector =
-    ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
-        for (part in parts) {
-            addPath(
-                pathData = PathParser().parsePathString(part.d).toNodes(),
-                fill = if (part.filled) SolidColor(Color.Black) else null,
-                stroke = if (stroke > 0f) SolidColor(Color.Black) else null,
-                strokeLineWidth = stroke,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round,
-            )
-        }
-    }.build()
 
 /** Icons only the Android boards draw (the web set is in [WebIcons]). */
 object AppIcons {

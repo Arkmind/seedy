@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,6 +50,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -188,6 +190,9 @@ fun TvSearchScreen(state: SearchViewModel.State, actions: TvSearchActions, keybo
     val nothing = r != null && r.isEmpty && !seerrList
     // Medu's buttons sit lower than the keyboard: Right from its edge goes straight to them.
     val firstButton = remember { FocusRequester() }
+    // Asked as the remote moves: results coming and going while typing don't compose the keyboard's 32 keys again.
+    val nothingNow by rememberUpdatedState(nothing)
+    val rightOut = remember { { firstButton.takeIf { nothingNow } } }
     // Seerr is asked: the button pressed leaves the page, so the remote waits on an unseen spot until the posters are
     // there (with nothing to hold it, it would land on the rail and open it).
     var asking by remember { mutableStateOf(false) }
@@ -213,7 +218,7 @@ fun TvSearchScreen(state: SearchViewModel.State, actions: TvSearchActions, keybo
         Column(Modifier.padding(start = RailInset, top = 96.bp).width(624.bp), verticalArrangement = Arrangement.spacedBy(18.bp)) {
             Typed(state.text, actions.onMic)
             SText(t("Or hold the mic button on the remote and say a title"), size = 18.bsp, color = SeedyColors.Text3)
-            TvKeyboard(keyboard, actions.onEdit, Modifier.padding(top = 8.bp), rightOut = firstButton.takeIf { nothing })
+            TvKeyboard(keyboard, actions.onEdit, Modifier.padding(top = 8.bp), rightOut = rightOut)
         }
         if (nothing) {
             NothingFound(state, onSeerr = { askSeerr(); seerrList = true }, onClear = { search("") }, first = firstButton, modifier = beside)
@@ -294,7 +299,7 @@ private fun Results(state: SearchViewModel.State, actions: TvSearchActions, onSe
     val r = state.results ?: return
     SText(t("Results for “{q}”", "q" to state.query), size = 22.bsp, weight = 700, color = SeedyColors.Text2)
     val best = r.best
-    val side = (r.titles + r.people).filter { it != best }.sortedByDescending { it.score }.take(3)
+    val side = remember(r) { (r.titles + r.people).filter { it != best }.sortedByDescending { it.score }.take(3) }
     Row(horizontalArrangement = Arrangement.spacedBy(32.bp)) {
         // 16:9, or as tall as the three results next to it.
         if (best != null) TopHit(best, state.top, actions, Modifier.size(500.bp, maxOf(281.25.bp, (108 * side.size - 18).bp)))
@@ -302,7 +307,7 @@ private fun Results(state: SearchViewModel.State, actions: TvSearchActions, onSe
             for (h in side) SideRow(h, state, actions)
         }
     }
-    val more = r.episodes.filter { it != best } + r.channels
+    val more = remember(r) { r.episodes.filter { it != best } + r.channels }
     if (more.isNotEmpty()) {
         SText(t("Episodes and channels"), Modifier.padding(top = 8.bp), size = 22.bsp, weight = 800, color = SeedyColors.White)
         LazyRow(
@@ -323,7 +328,9 @@ private fun TopHit(hit: Hit, top: SearchViewModel.TopPlay?, actions: TvSearchAct
     TvPressable({ actions.onOpen(item) }, modifier.tvQuickHold(item)) { focused ->
         LaunchedEffect(focused) { if (focused) actions.onFocus(item) }
         Box(Modifier.fillMaxSize().focusRing(focused, radius = 22.bp, gap = 4.bp, ring = 5.bp).clip(RoundedCornerShape(22.bp)).background(Color(0xFF1A232E))) {
-            viewer.images?.backdrop(item, 1280)?.let { AsyncImage(it, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
+            // Kept, so the ring coming and going doesn't look the picture up again (as in the rows below).
+            val picture = remember(item, viewer.images) { viewer.images?.backdrop(item, 640) }
+            if (picture != null) AsyncImage(picture, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to SeedyColors.Bg.copy(alpha = 0.92f))))
             SText(
                 t("Top hit"), Modifier.padding(20.bp).clip(RoundedCornerShape(10.bp)).background(SeedyColors.Bg.copy(alpha = 0.8f)).padding(horizontal = 12.bp, vertical = 5.bp),
@@ -378,8 +385,8 @@ private fun SideRow(hit: Hit, state: SearchViewModel.State, actions: TvSearchAct
                 contentAlignment = Alignment.Center,
             ) {
                 SText(nameInitials(item.name.orEmpty()), size = 26.bsp, weight = 900, color = if (person) Color(0xFFFFB3E6) else Color(0xFFE3C4FF))
-                val url = if (person) viewer.images?.primary(item, 200) else viewer.images?.landscape(item, 320, viewer.episodeImages)
-                url?.let { AsyncImage(it, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
+                val url = remember(item, viewer.images, viewer.episodeImages) { if (person) viewer.images?.primary(item, 200) else viewer.images?.landscape(item, 320, viewer.episodeImages) }
+                if (url != null) AsyncImage(url, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
             }
             Column(verticalArrangement = Arrangement.spacedBy(4.bp)) {
                 Marked(item.name.orEmpty(), hit.match, 21.bsp, 700, SeedyColors.White)
@@ -475,9 +482,8 @@ private fun Seerr(state: SearchViewModel.State, actions: TvSearchActions, onAsk:
             Modifier.fillMaxWidth().ringRoom(10.bp), contentPadding = PaddingValues(10.bp),
             horizontalArrangement = Arrangement.spacedBy(24.bp),
         ) {
-            items(s.items, key = { "${it.mediaType}:${it.tmdbId}" }) { item ->
-                val first = item == s.items.first()
-                Poster(item, if (first) Modifier.focusRequester(firstPoster) else Modifier) { actions.onSeerrTitle(item) }
+            itemsIndexed(s.items, key = { _, it -> "${it.mediaType}:${it.tmdbId}" }) { i, item ->
+                Poster(item, if (i == 0) Modifier.focusRequester(firstPoster) else Modifier) { actions.onSeerrTitle(item) }
             }
         }
     }
@@ -509,11 +515,13 @@ private fun Poster(item: SeerrItem, modifier: Modifier = Modifier, onClick: () -
 @Composable
 private fun Marked(text: String, query: String, size: TextUnit, weight: Int, color: Color, uppercase: Boolean = false, lineHeight: Float? = null, lead: String = "") {
     val accent = LocalAccent.current
-    val shown: AnnotatedString = buildAnnotatedString {
-        append(if (uppercase) lead.uppercase() else lead)
-        for ((part, hit) in marks(text, query)) {
-            val p = if (uppercase) part.uppercase() else part
-            if (hit) withStyle(SpanStyle(color = accent)) { append(p) } else append(p)
+    val shown: AnnotatedString = remember(text, query, uppercase, lead, accent) {
+        buildAnnotatedString {
+            append(if (uppercase) lead.uppercase() else lead)
+            for ((part, hit) in marks(text, query)) {
+                val p = if (uppercase) part.uppercase() else part
+                if (hit) withStyle(SpanStyle(color = accent)) { append(p) } else append(p)
+            }
         }
     }
     val trim = lineHeight?.takeIf { it < NotoLineRatio }

@@ -124,8 +124,8 @@ fun rememberTvSaved(session: UserSession, state: DetailsViewModel.State, onDownl
     val key = remember(session) { OfflineSync.keyOf(session) }
     val all by core.offline.entries.collectAsStateWithLifecycle()
     val device by core.device.flow.collectAsStateWithLifecycle()
-    val engine = remember { OfflineEngine.get(context) }
-    val live by engine.live.collectAsStateWithLifecycle()
+    // The downloads' engine (its cache, database and downloader) starts with the first download, not with the first page.
+    val live = if (all[key].isNullOrEmpty()) emptyMap() else OfflineEngine.get(context).live.collectAsStateWithLifecycle().value
     val item = state.item
     val kind = item?.type
     if (item == null || (kind != BaseItemKind.MOVIE && kind != BaseItemKind.EPISODE && kind != BaseItemKind.SERIES && kind != BaseItemKind.VIDEO) || session.offline) {
@@ -148,8 +148,8 @@ fun rememberTvSaved(session: UserSession, state: DetailsViewModel.State, onDownl
         when (e?.state) {
             null -> if (device.downloadAsk) holder.choice = TvDownloadChoice(OfflineText.name(it), null, single = listOf(it)) else add(listOf(it), DownloadQuality.of(device.downloadQuality))
             OfflineState.Done -> holder.removing = OfflineText.name(it) to setOf(e.itemId)
-            OfflineState.Downloading -> engine.pause(e.downloadId)
-            OfflineState.Paused -> engine.resume(e.downloadId)
+            OfflineState.Downloading -> OfflineEngine.get(context).pause(e.downloadId)
+            OfflineState.Paused -> OfflineEngine.get(context).resume(e.downloadId)
             OfflineState.Queued -> scope.launch { OfflineDownloads.remove(context, key, setOf(e.itemId)) }
             OfflineState.Failed -> scope.launch { OfflineDownloads.retry(context, session, e) }
         }

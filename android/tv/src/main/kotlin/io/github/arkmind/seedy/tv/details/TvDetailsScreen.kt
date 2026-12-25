@@ -32,7 +32,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import io.github.arkmind.seedy.core.format.seasonEpisodeMeta
-import io.github.arkmind.seedy.tv.parts.FocusWhen
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +88,7 @@ import io.github.arkmind.seedy.core.format.year
 import io.github.arkmind.seedy.core.format.yearRange
 import io.github.arkmind.seedy.core.i18n.t
 import io.github.arkmind.seedy.core.i18n.tn
+import io.github.arkmind.seedy.core.offline.OfflineState
 import io.github.arkmind.seedy.tv.browse.TvGridCard
 import io.github.arkmind.seedy.tv.parts.TvPressable
 import io.github.arkmind.seedy.tv.parts.bp
@@ -122,20 +137,61 @@ class TvDetailsActions(
  * and the open season's episodes. Movies show "More like this" there; collections and people their titles.
  */
 @Composable
-fun TvDetailsScreen(state: DetailsViewModel.State, actions: TvDetailsActions, canRequest: Boolean, playFocus: FocusRequester = remember { FocusRequester() }, today: LocalDate = LocalDate.now()) {
+fun TvDetailsScreen(state: DetailsViewModel.State, actions: TvDetailsActions, canRequest: Boolean, playFocus: FocusRequester = remember { FocusRequester() }, today: LocalDate = remember { LocalDate.now() }) {
+    TvDetailsPage(state, actions, canRequest, playFocus, today, remember { Turns() })
+}
+
+/**
+ * The page, made a piece a frame ([turns]): the title at once, then the backdrop, the facts, the buttons and the rows
+ * below, from the top down. What the server adds later comes the same way.
+ */
+@Composable
+internal fun TvDetailsPage(state: DetailsViewModel.State, actions: TvDetailsActions, canRequest: Boolean, playFocus: FocusRequester, today: LocalDate, turns: Turns) {
     val item = state.item
     val viewer = LocalViewer.current
     val episodesFocus = remember { FocusRequester() }
+    val episodesList = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val isSeries = item?.type == BaseItemKind.SERIES
+    val cards = when (item?.type) {
+        BaseItemKind.SERIES -> state.shownEpisodes
+        BaseItemKind.BOX_SET, BaseItemKind.PLAYLIST, BaseItemKind.FOLDER, BaseItemKind.COLLECTION_FOLDER, BaseItemKind.PERSON -> state.children
+        else -> state.similar
+    }.orEmpty()
+    // Another season's episodes are made as they come in, too.
+    val cardsOf: Any? = if (isSeries) state.episodesFor else item?.id
+    val seasonsMade = remember { Made() }
+    val cardsMade = remember { Made() }
+    val seasonsReady = { seasonsMade.whole(Unit) }
+    val cardsReady = { cards.isNotEmpty() && cardsMade.whole(cardsOf) }
+    // The remote is on the page from its first frame, before Play is there.
+    val landing = remember { FocusRequester() }
+    var landed by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(SeedyColors.Bg)) {
-        val art = item?.let { viewer.images?.backdrop(it, 1920) } ?: state.children?.firstNotNullOfOrNull { viewer.images?.backdrop(it, 1920) }
-        if (art != null && item?.type != BaseItemKind.PERSON && viewer.backdrops) {
-            // Home's smaller one of the same picture meanwhile, when the title was opened from there.
-            val context = LocalContext.current
-            val small = item?.let { viewer.images?.backdrop(it, TvBackdropWidth) }
-            val request = remember(art, small) { ImageRequest.Builder(context).data(art).placeholderMemoryCacheKey(small).build() }
-            AsyncImage(request, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        turns.Piece {
+            val art = item?.let { viewer.images?.backdrop(it, 1920) } ?: state.children?.firstNotNullOfOrNull { viewer.images?.backdrop(it, 1920) }
+            if (art != null && item?.type != BaseItemKind.PERSON && viewer.backdrops) {
+                // Home's smaller one of the same picture meanwhile, when the title was opened from there.
+                val context = LocalContext.current
+                val small = item?.let { viewer.images?.backdrop(it, TvBackdropWidth) }
+                val request = remember(art, small) { ImageRequest.Builder(context).data(art).placeholderMemoryCacheKey(small).build() }
+                AsyncImage(request, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
         }
         TvHeroShade()
+        val upNext = state.shownEpisodes.orEmpty().indexOfFirst { it.id == state.target?.item?.id }.coerceAtLeast(0)
+        Box(Modifier.downWaits(if (isSeries) seasonsReady else cardsReady)) {
+            if (!landed) LandingSpot(landing, onPlay = actions.onPlay, onLeft = { landed = true })
+            if (item != null) {
+                Hero(state, item, actions, canRequest, playFocus, today, turns, onEpisodes = {
+                    // Episodes: the remote goes to the episode to watch next.
+                    scope.launch {
+                        episodesList.scrollToItem((upNext - 1).coerceAtLeast(0))
+                        episodesFocus.focusSoon()
+                    }
+                })
+            }
+        }
         if (item == null) {
             if (!state.loading) {
                 SText(
@@ -145,26 +201,52 @@ fun TvDetailsScreen(state: DetailsViewModel.State, actions: TvDetailsActions, ca
             }
             return@Box
         }
-        val episodesList = rememberLazyListState()
-        val scope = rememberCoroutineScope()
-        val upNext = state.shownEpisodes.orEmpty().indexOfFirst { it.id == state.target?.item?.id }.coerceAtLeast(0)
-        Hero(state, item, actions, canRequest, playFocus, today, onEpisodes = {
-            // Episodes: the remote goes to the episode to watch next.
-            scope.launch {
-                episodesList.scrollToItem((upNext - 1).coerceAtLeast(0))
-                episodesFocus.focusSoon()
-            }
-        })
         Column(Modifier.padding(start = 96.bp, top = 628.bp), verticalArrangement = Arrangement.spacedBy(26.bp)) {
-            when (item.type) {
-                BaseItemKind.SERIES -> Episodes(state, actions, episodesFocus, episodesList, upNext, today)
-                BaseItemKind.BOX_SET, BaseItemKind.PLAYLIST, BaseItemKind.FOLDER, BaseItemKind.COLLECTION_FOLDER, BaseItemKind.PERSON ->
-                    CardRow(if (item.type == BaseItemKind.PERSON) t("Filmography") else t("In this collection"), state.children.orEmpty(), actions.onOpen, episodesFocus)
-                else -> CardRow(t("More like this"), state.similar.orEmpty(), actions.onOpen, episodesFocus)
+            turns.Piece {
+                if (isSeries) {
+                    Seasons(state, actions, seasonsMade, turns, Modifier.downWaits(cardsReady))
+                    // After the tabs: without them the row would be higher up.
+                    EpisodeRow(if (seasonsReady() || state.tabs.isEmpty()) cards else emptyList(), cardsOf, actions, cardsMade, turns, episodesFocus, episodesList, upNext, today)
+                } else if (cards.isNotEmpty()) turns.Piece {
+                    val title = when (item.type) {
+                        BaseItemKind.PERSON -> t("Filmography")
+                        BaseItemKind.BOX_SET, BaseItemKind.PLAYLIST, BaseItemKind.FOLDER, BaseItemKind.COLLECTION_FOLDER -> t("In this collection")
+                        else -> t("More like this")
+                    }
+                    CardRow(title, cards, cardsOf, actions.onOpen, cardsMade, turns, episodesFocus)
+                }
             }
         }
     }
-    FocusWhen(item != null, playFocus)
+    val ready by rememberUpdatedState(cardsReady)
+    LaunchedEffect(item?.type) {
+        if (landed) return@LaunchedEffect
+        launch { landing.focusSoon() }
+        val type = item?.type ?: return@LaunchedEffect
+        // A person's page has no buttons: the remote goes to their first title.
+        if (type == BaseItemKind.PERSON) snapshotFlow { ready() }.first { it }
+        val first = if (type == BaseItemKind.PERSON) episodesFocus else playFocus
+        // (Two seconds of frames at most: Play is a few away.)
+        repeat(120) {
+            withFrameNanos { }
+            if (landed || runCatching { first.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+        }
+    }
+}
+
+/**
+ * Holds the remote, unseen, until Play is there, and stands in for it: OK plays, and no other key gets to the page this
+ * one comes in over. [onLeft]: the remote has gone on to Play, or to a panel.
+ */
+@Composable
+private fun LandingSpot(spot: FocusRequester, onPlay: () -> Unit, onLeft: () -> Unit) {
+    var held by remember { mutableStateOf(false) }
+    Box(
+        Modifier.padding(start = 96.bp, top = 500.bp).size(1.bp)
+            .onFocusChanged { if (it.isFocused) held = true else if (held) onLeft() }
+            .onKeyEvent { it.type == KeyEventType.KeyDown && (it.key == Key.DirectionLeft || it.key == Key.DirectionRight || it.key == Key.DirectionUp) }
+            .focusRequester(spot).clickable(interactionSource = null, indication = null, onClick = onPlay),
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -176,6 +258,7 @@ private fun Hero(
     canRequest: Boolean,
     playFocus: FocusRequester,
     today: LocalDate,
+    turns: Turns,
     onEpisodes: () -> Unit,
 ) {
     val accent = LocalAccent.current
@@ -185,42 +268,46 @@ private fun Hero(
     Column(Modifier.padding(start = 96.bp, top = 96.bp).width(1240.bp), verticalArrangement = Arrangement.spacedBy(20.bp)) {
         val name = item.name.orEmpty()
         SText(name, size = tvHeroTitleSize(name), weight = 900, lineHeight = 0.9f, tracking = -0.02f, color = SeedyColors.White, uppercase = true, maxLines = 2)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(18.bp), verticalArrangement = Arrangement.spacedBy(8.bp), itemVerticalAlignment = Alignment.CenterVertically) {
-            if (item.type != BaseItemKind.PERSON) detailsChip(item, today)?.let { WatchedChip(it) }
-            val first = if (isSeries) item.yearRange else item.year?.toString()
-            if (!first.isNullOrEmpty()) SText(first, size = 21.bsp, weight = 500, color = SeedyColors.TextHero)
-            if (item.rating.isNotEmpty()) {
-                SText(item.rating, Modifier.border(2.bp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(7.bp)).padding(horizontal = 12.bp, vertical = 2.bp), size = 16.bsp, weight = 700, color = SeedyColors.TextHero)
-            }
-            val count = when {
-                isSeries -> state.seasonsLabel
-                isList || item.type == BaseItemKind.PERSON -> state.children?.size?.let { tn(it, "{n} title", "{n} titles") }.orEmpty()
-                else -> item.runtime
-            }
-            if (count.isNotEmpty()) SText(count, size = 21.bsp, weight = 500, color = SeedyColors.TextHero)
-            item.score?.let { s ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.bp)) {
-                    SIcon(WebIcons.Star, size = 20.bp, color = accent)
-                    SText(s, size = 21.bsp, weight = 500, color = SeedyColors.TextHero)
+        turns.Piece {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(18.bp), verticalArrangement = Arrangement.spacedBy(8.bp), itemVerticalAlignment = Alignment.CenterVertically) {
+                if (item.type != BaseItemKind.PERSON) detailsChip(item, today)?.let { WatchedChip(it) }
+                val first = if (isSeries) item.yearRange else item.year?.toString()
+                if (!first.isNullOrEmpty()) SText(first, size = 21.bsp, weight = 500, color = SeedyColors.TextHero)
+                if (item.rating.isNotEmpty()) {
+                    SText(item.rating, Modifier.border(2.bp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(7.bp)).padding(horizontal = 12.bp, vertical = 2.bp), size = 16.bsp, weight = 700, color = SeedyColors.TextHero)
                 }
-            }
-            val genres = item.genres.orEmpty().take(3)
-            if (genres.isNotEmpty()) SText(genres.joinToString(" · "), size = 21.bsp, weight = 500, color = SeedyColors.TextHero)
-        }
-        if (state.badges.isNotEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.bp)) {
-                for (b in state.badges) {
-                    SText(b, Modifier.border(2.bp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(9.bp)).padding(horizontal = 14.bp, vertical = 5.bp), size = 16.bsp, weight = 700, color = SeedyColors.Text)
+                val count = when {
+                    isSeries -> state.seasonsLabel
+                    isList || item.type == BaseItemKind.PERSON -> state.children?.size?.let { tn(it, "{n} title", "{n} titles") }.orEmpty()
+                    else -> item.runtime
                 }
-            }
-        } else if (!state.badgesKnown && (isSeries || item.type == BaseItemKind.MOVIE || item.type == BaseItemKind.EPISODE)) {
-            // Their place, so the text and the buttons below don't move down when they come.
-            Row(horizontalArrangement = Arrangement.spacedBy(12.bp)) {
-                repeat(2) { SText("1080p", Modifier.background(SeedyColors.Surface, RoundedCornerShape(9.bp)).padding(horizontal = 14.bp, vertical = 5.bp).alpha(0f), size = 16.bsp, weight = 700) }
+                if (count.isNotEmpty()) SText(count, size = 21.bsp, weight = 500, color = SeedyColors.TextHero)
+                item.score?.let { s ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.bp)) {
+                        SIcon(WebIcons.Star, size = 20.bp, color = accent)
+                        SText(s, size = 21.bsp, weight = 500, color = SeedyColors.TextHero)
+                    }
+                }
+                val genres = item.genres.orEmpty().take(3)
+                if (genres.isNotEmpty()) SText(genres.joinToString(" · "), size = 21.bsp, weight = 500, color = SeedyColors.TextHero)
             }
         }
-        item.overview?.takeIf { it.isNotBlank() }?.let { SText(it, Modifier.width(940.bp), size = 22.bsp, lineHeight = 1.5f, color = SeedyColors.TextHero, maxLines = 3) }
-        if (item.type != BaseItemKind.PERSON) {
+        turns.Piece {
+            if (state.badges.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.bp)) {
+                    for (b in state.badges) {
+                        SText(b, Modifier.border(2.bp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(9.bp)).padding(horizontal = 14.bp, vertical = 5.bp), size = 16.bsp, weight = 700, color = SeedyColors.Text)
+                    }
+                }
+            } else if (!state.badgesKnown && (isSeries || item.type == BaseItemKind.MOVIE || item.type == BaseItemKind.EPISODE)) {
+                // Their place, so the text and the buttons below don't move down when they come.
+                Row(horizontalArrangement = Arrangement.spacedBy(12.bp)) {
+                    repeat(2) { SText("1080p", Modifier.background(SeedyColors.Surface, RoundedCornerShape(9.bp)).padding(horizontal = 14.bp, vertical = 5.bp).alpha(0f), size = 16.bsp, weight = 700) }
+                }
+            }
+            item.overview?.takeIf { it.isNotBlank() }?.let { SText(it, Modifier.width(940.bp), size = 22.bsp, lineHeight = 1.5f, color = SeedyColors.TextHero, maxLines = 3) }
+        }
+        if (item.type != BaseItemKind.PERSON) turns.Piece {
             Row(Modifier.padding(top = 10.bp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.bp)) {
                 val target = state.target?.item
                 val played = item.userData?.played == true
@@ -231,22 +318,26 @@ private fun Hero(
                     else -> t("Play")
                 }
                 HeroButton(label, if (state.again) WebIcons.Restart else WebIcons.Play, actions.onPlay, Modifier.focusRequester(playFocus), primary = true)
-                if (!isSeries && !isList && !played && item.inProgress) HeroButton(t("Start over"), WebIcons.Restart, actions.onStartOver)
-                if (isSeries) HeroButton(t("Episodes"), AppIcons.Episodes, onEpisodes)
-                // The rest comes with the server's title, all at once: Trailer and Download would come in between.
+                turns.Piece {
+                    if (!isSeries && !isList && !played && item.inProgress) HeroButton(t("Start over"), WebIcons.Restart, actions.onStartOver)
+                    if (isSeries) HeroButton(t("Episodes"), AppIcons.Episodes, onEpisodes)
+                }
+                // The rest comes with the server's title, from left to right: Trailer and Download would come in between.
                 if (!state.whole) return@Row
-                if (state.hasTrailer && actions.saved?.offline != true) HeroButton(t("Trailer"), WebIcons.Trailer, actions.onTrailer)
-                actions.saved?.let { s -> HeroButton(s.label, s.icon, s.onClick) }
-                if (isSeries && canRequest && gaps.open.isNotEmpty()) {
-                    HeroButton(tn(gaps.open.size, "Request {n} season", "Request {n} seasons"), WebIcons.Request, { actions.onRequest(emptyList()) })
+                turns.Piece { if (state.hasTrailer && actions.saved?.offline != true) HeroButton(t("Trailer"), WebIcons.Trailer, actions.onTrailer) }
+                turns.Piece { actions.saved?.let { s -> HeroButton(s.label, s.icon, s.onClick) } }
+                if (isSeries && canRequest) turns.Piece {
+                    if (gaps.open.isNotEmpty()) HeroButton(tn(gaps.open.size, "Request {n} season", "Request {n} seasons"), WebIcons.Request, { actions.onRequest(emptyList()) })
                 }
-                // The bookmark, Watched and the heart (as the web's Movie details · watched board): an outline while off, light once on.
-                if (actions.onWatchlist != null && (item.type == BaseItemKind.MOVIE || isSeries)) {
-                    HeroButton(null, if (actions.watchlisted) AppIcons.BookmarkFilled else WebIcons.Bookmark, actions.onWatchlist, on = actions.watchlisted)
+                turns.Piece {
+                    // The bookmark, Watched and the heart (as the web's Movie details · watched board): an outline while off, light once on.
+                    if (actions.onWatchlist != null && (item.type == BaseItemKind.MOVIE || isSeries)) {
+                        HeroButton(null, if (actions.watchlisted) AppIcons.BookmarkFilled else WebIcons.Bookmark, actions.onWatchlist, on = actions.watchlisted)
+                    }
+                    HeroButton(null, WebIcons.Check, actions.onPlayed, on = played)
+                    val fav = item.userData?.isFavorite == true
+                    HeroButton(null, if (fav) AppIcons.HeartFilled else WebIcons.Heart, actions.onFavorite, on = fav)
                 }
-                HeroButton(null, WebIcons.Check, actions.onPlayed, on = played)
-                val fav = item.userData?.isFavorite == true
-                HeroButton(null, if (fav) AppIcons.HeartFilled else WebIcons.Heart, actions.onFavorite, on = fav)
             }
             Progress(state, item, canRequest)
             actions.saved?.note?.let { SText(it, size = 18.bsp, color = SeedyColors.Text2, maxLines = 1) }
@@ -318,34 +409,63 @@ private fun Progress(state: DetailsViewModel.State, item: BaseItemDto, canReques
     }
 }
 
+/** Tabs and cards in view when their row comes in: the others are made as the remote gets near them. */
+private const val TabsInView = 12
+private const val CardsInView = 5
+
+/** The seasons, as tabs: four a turn. */
 @Composable
-private fun Episodes(state: DetailsViewModel.State, actions: TvDetailsActions, focus: FocusRequester, list: LazyListState, start: Int, today: LocalDate) {
+private fun Seasons(state: DetailsViewModel.State, actions: TvDetailsActions, made: Made, turns: Turns, modifier: Modifier) {
+    // The actions come anew with each answer of the server's; what the tabs need of them doesn't, so they stay as they are.
+    val onSeason = actions.onSeason
+    val onRequest = actions.onRequest
+    val inView = minOf(state.tabs.size, TabsInView)
+    LaunchedEffect(inView) { made.make(Unit, inView, 4, turns) }
+    val tabs = if (made.whole(Unit)) state.tabs else state.tabs.take(made.of(Unit))
     // 10 px of room around tabs and cards keeps the focus ring inside their rows (they clip). Coming down from the
     // buttons lands on the open season's tab; OK on another opens it.
     val currentTab = remember { FocusRequester() }
     LazyRow(
-        Modifier.offset(x = (-10).bp, y = (-10).bp).fillMaxWidth()
+        modifier.offset(x = (-10).bp, y = (-10).bp).fillMaxWidth()
             .focusProperties { onEnter = { currentTab.requestFocus() } }.focusGroup(),
         contentPadding = PaddingValues(start = 10.bp, end = 96.bp, top = 10.bp, bottom = 10.bp),
         horizontalArrangement = Arrangement.spacedBy(14.bp),
     ) {
-        itemsIndexed(state.tabs, key = { _, tab -> tab.key }) { _, tab ->
+        itemsIndexed(tabs, key = { _, tab -> tab.key }) { _, tab ->
             when (tab) {
                 is DetailsViewModel.SeasonTab.OnServer -> SeasonTab(
-                    tab.season.name.orEmpty(), null, tab.season.id == state.selected, missing = false, onClick = { actions.onSeason(tab.season.id) },
+                    tab.season.name.orEmpty(), null, tab.season.id == state.selected, missing = false, onClick = { onSeason(tab.season.id) },
                     watched = tab.season.userData?.played == true,
                     modifier = if (tab.season.id == state.selected) Modifier.focusRequester(currentTab) else Modifier,
                 )
                 is DetailsViewModel.SeasonTab.Missing -> SeasonTab(
                     tab.season.name, if (tab.season.requested) t("Requested") else tab.season.year?.toString() ?: t("Not on the server"),
-                    current = false, missing = true, onClick = { if (!tab.season.requested) actions.onRequest(listOf(tab.season.n)) },
+                    current = false, missing = true, onClick = { if (!tab.season.requested) onRequest(listOf(tab.season.n)) },
                 )
             }
         }
     }
-    val eps = state.shownEpisodes.orEmpty()
+}
+
+/** The open season's episodes ([of]: which one's). [start]: the one to watch next. */
+@Composable
+private fun EpisodeRow(
+    eps: List<BaseItemDto>,
+    of: Any?,
+    actions: TvDetailsActions,
+    made: Made,
+    turns: Turns,
+    focus: FocusRequester,
+    list: LazyListState,
+    start: Int,
+    today: LocalDate,
+) {
+    val onEpisode = actions.onEpisode
+    val saved = actions.saved
     // As on the web, the row starts near the episode to watch next when it's further than the fifth.
-    LaunchedEffect(state.episodesFor) { if (start >= 5) list.scrollToItem(start - 1) }
+    LaunchedEffect(of) { if (start >= 5) list.scrollToItem(start - 1) }
+    val inView = minOf(eps.size, CardsInView)
+    LaunchedEffect(of, inView) { made.make(of, inView, 1, turns) }
     LazyRow(
         Modifier.offset(x = (-10).bp, y = (-30).bp).fillMaxWidth(),
         state = list,
@@ -353,9 +473,21 @@ private fun Episodes(state: DetailsViewModel.State, actions: TvDetailsActions, f
         horizontalArrangement = Arrangement.spacedBy(32.bp),
     ) {
         itemsIndexed(eps, key = { _, it -> it.id }) { i, ep ->
-            EpisodeCard(ep, today, { actions.onEpisode(ep) }, if (i == start) Modifier.focusRequester(focus) else Modifier, actions.saved)
+            CardInTurn(made, of, i, list, radius = 18.bp) {
+                EpisodeCard(ep, today, { onEpisode(ep) }, if (i == start) Modifier.focusRequester(focus) else Modifier, saved?.episode?.invoke(ep), saved?.offline == true)
+            }
         }
     }
+}
+
+/** A row's card once it's made; till then the ground its picture comes on, which the remote doesn't find. */
+@Composable
+private fun CardInTurn(made: Made, of: Any?, i: Int, list: LazyListState, radius: Dp, card: @Composable () -> Unit) {
+    val turn by remember(made, of, i, list) { derivedStateOf { made.whole(of) || i - list.firstVisibleItemIndex in 0 until made.of(of) } }
+    // Once there it stays, wherever the row is scrolled.
+    val here = remember(of) { booleanArrayOf(false) }
+    if (turn) here[0] = true
+    if (here[0]) card() else Box(Modifier.width(372.bp).aspectRatio(16f / 9f).clip(RoundedCornerShape(radius)).background(SeedyColors.Surface))
 }
 
 private val DetailsViewModel.SeasonTab.key: String
@@ -419,13 +551,20 @@ private fun Modifier.dashed(width: Dp, radius: Dp, color: Color): Modifier = thi
 
 /** An episode: its picture (Watched or New, progress), "2 · The Pass" and "52 min · 34 min left". */
 @Composable
-private fun EpisodeCard(ep: BaseItemDto, today: LocalDate, onPlay: () -> Unit, modifier: Modifier, saved: io.github.arkmind.seedy.tv.offline.TvSavedUi? = null) {
+private fun EpisodeCard(
+    ep: BaseItemDto,
+    today: LocalDate,
+    onPlay: () -> Unit,
+    modifier: Modifier,
+    /** Its download: the state and how far it got. */
+    download: Pair<OfflineState, Float>? = null,
+    offline: Boolean = false,
+) {
     val viewer = LocalViewer.current
     val accent = LocalAccent.current
     val upcoming = ep.isVirtual
-    val download = saved?.episode?.invoke(ep)
     // Offline, only what's on this TV plays: the rest is faded.
-    TvPressable(onPlay, modifier.width(372.bp).alpha(io.github.arkmind.seedy.tv.offline.offlineAlpha(download, saved?.offline == true))) { focused ->
+    TvPressable(onPlay, modifier.width(372.bp).alpha(io.github.arkmind.seedy.tv.offline.offlineAlpha(download, offline))) { focused ->
         Column(verticalArrangement = Arrangement.spacedBy(12.bp)) {
             Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).focusRing(focused, radius = 18.bp, gap = 4.bp, ring = 5.bp).clip(RoundedCornerShape(18.bp)).background(SeedyColors.Surface)) {
                 Artwork(viewer.images?.landscape(ep, 640, viewer.episodeImages), Modifier.matchParentSize().alpha(if (upcoming) 0.35f else 1f))
@@ -451,17 +590,23 @@ private fun EpisodeCard(ep: BaseItemDto, today: LocalDate, onPlay: () -> Unit, m
     }
 }
 
+/** A row of titles under its name, [of] this page's. */
 @Composable
-private fun CardRow(title: String, items: List<BaseItemDto>, onOpen: (BaseItemDto) -> Unit, focus: FocusRequester) {
-    if (items.isEmpty()) return
+private fun CardRow(title: String, items: List<BaseItemDto>, of: Any?, onOpen: (BaseItemDto) -> Unit, made: Made, turns: Turns, focus: FocusRequester) {
+    val list = rememberLazyListState()
+    val inView = minOf(items.size, CardsInView)
+    LaunchedEffect(of, inView) { made.make(of, inView, 1, turns) }
     SText(title, size = 24.bsp, weight = 800, color = SeedyColors.White)
     LazyRow(
         Modifier.offset(x = (-10).bp, y = (-10).bp).fillMaxWidth(),
+        state = list,
         contentPadding = PaddingValues(start = 10.bp, end = 96.bp, top = 10.bp, bottom = 10.bp),
         horizontalArrangement = Arrangement.spacedBy(32.bp),
     ) {
         itemsIndexed(items, key = { _, it -> it.id }) { i, item ->
-            TvGridCard(item, { onOpen(item) }, Modifier.width(372.bp).then(if (i == 0) Modifier.focusRequester(focus) else Modifier))
+            CardInTurn(made, of, i, list, radius = 16.bp) {
+                TvGridCard(item, { onOpen(item) }, Modifier.width(372.bp).then(if (i == 0) Modifier.focusRequester(focus) else Modifier))
+            }
         }
     }
 }

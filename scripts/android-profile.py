@@ -3,7 +3,8 @@
 
 Android compiles what the profile lists when it installs the app; without it a fresh install or an update runs
 interpreted, several times slower, until the device's idle maintenance. Record it again now and then: after large
-changes to the app's screens, or a Compose update.
+changes to the app's screens, or a Compose update. Every method that ran is written as hot ("H"): the others are listed
+in vain, Android only compiles hot ones (dex2oat's ShouldCompileBasedOnProfile).
 
     make android-profile                                   # both, one after the other
     python3 scripts/android-profile.py SERIAL [--add]      # one emulator; --add keeps what's recorded already
@@ -26,6 +27,8 @@ PKG = "io.github.arkmind.seedy"
 SDK = Path(os.environ.get("ANDROID_HOME") or re.search(r"sdk\.dir=(.*)", (ANDROID / "local.properties").read_text()).group(1).strip())
 ADB = str(SDK / "platform-tools/adb")
 UP, DOWN, LEFT, RIGHT, OK, BACK, HOME = 19, 20, 21, 22, 23, 4, 3
+# The TV's screens and what both apps draw with, whole: a page the walk missed would run interpreted on the slowest devices.
+OWN = {f"HPLio/github/arkmind/seedy/{module}/**->**(**)**" for module in ("tv", "ui")}
 
 
 def adb(serial: str, *args: str) -> str:
@@ -54,15 +57,21 @@ class Device:
         self.sh(f"input swipe {int(self.w * x1)} {int(self.h * y1)} {int(self.w * x2)} {int(self.h * y2)} 180")
         time.sleep(wait)
 
+    def save(self) -> None:
+        """Has the app write down what has run so far: Android forgets it when the app is stopped."""
+        self.sh(f"am broadcast -a androidx.profileinstaller.action.SAVE_PROFILE {PKG}/androidx.profileinstaller.ProfileInstallReceiver")
+        time.sleep(1.5)
+
     def launch(self, wait: float = 5) -> None:
+        if self.sh(f"pidof {PKG}").strip():
+            self.save()
         self.sh(f"am force-stop {PKG}")
         self.sh(f"am start -W -n {PKG}/.MainActivity")
         time.sleep(wait)
 
     def rules(self) -> set[str]:
         """What has run since the last reset, as profile rules."""
-        self.sh(f"am broadcast -a androidx.profileinstaller.action.SAVE_PROFILE {PKG}/androidx.profileinstaller.ProfileInstallReceiver")
-        time.sleep(1.5)
+        self.save()
         self.sh(f"pm dump-profiles --dump-classes-and-methods {PKG}")
         text = self.sh(f"cat /data/misc/profman/{PKG}-primary.prof.txt")
         return {line for line in text.splitlines() if re.match(r"^[HSP]*L", line)}
@@ -187,14 +196,16 @@ def split(line: str) -> tuple[set[str], str]:
 
 
 def write(name: str, lines: set[str], known: Known) -> None:
-    """One line per class, one per method used in it, or one for the whole class from three methods on."""
+    """One line per class, one per method used in it (all hot), or one for the whole class from three methods on."""
     classes: dict[str, set[str]] = {}
     methods: dict[str, dict[str, set[str]]] = {}
     for line in lines:
         flags, rule = split(line)
+        owner, _, member = rule.partition("->")
+        if member:
+            flags |= {"H"}
         if known.covers(flags, rule):
             continue
-        owner, _, member = rule.partition("->")
         if member:
             methods.setdefault(owner, {}).setdefault(member, set()).update(flags)
         else:
@@ -231,7 +242,7 @@ def main() -> None:
         everything |= all_
     # At launch it's about which classes sit together in the APK, the libraries' too.
     write("startup-prof.txt", {line[line.index("L"):].partition("->")[0] for line in startup}, Known([]))
-    write("baseline-prof.txt", everything, libraries)
+    write("baseline-prof.txt", everything | OWN, libraries)
 
 
 if __name__ == "__main__":
