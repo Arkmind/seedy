@@ -1,5 +1,6 @@
 package io.github.arkmind.seedy.mobile.home
 
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.material3.pulltorefresh.pullToRefresh
@@ -124,6 +125,8 @@ fun HomeScreen(
     /** December's Seedy Wrapped banner (board "Android · Home · Wrapped"): opens that year. */
     onWrapped: (Int) -> Unit = {},
 ) {
+    // Tells Android when Home can be used, so it readies what the launch needs (and launches can be timed).
+    ReportDrawnWhen { state.rows.any { it.items != null } }
     var message by remember { mutableStateOf<String?>(null) }
     // Continue watching's own lines in a card's quick sheet.
     val continuing: ((BaseItemDto) -> QuickExtras)? = onFinish?.let { finish ->

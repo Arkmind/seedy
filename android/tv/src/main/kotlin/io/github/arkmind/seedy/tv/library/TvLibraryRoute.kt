@@ -88,8 +88,8 @@ fun TvLibraryRoute(id: UUID) {
     var panel by remember { mutableStateOf<String?>(null) }
     var jumpTo by remember { mutableStateOf<Int?>(null) }
     Box(Modifier.fillMaxSize()) {
-        TvLibraryScreen(
-            state,
+        // Kept, so the cards in view don't compose again each time a page of titles arrives.
+        val actions = remember(vm, nav) {
             TvLibraryActions(
                 onSort = { panel = "sort" },
                 onFilters = { vm.loadOptions(); panel = "filters" },
@@ -99,7 +99,11 @@ fun TvLibraryRoute(id: UUID) {
                 onGenre = vm::openGenre,
                 onMore = { vm.loadMore() },
                 onLetter = { letter -> vm.jump(letter) { jumpTo = it } },
-            ),
+            )
+        }
+        TvLibraryScreen(
+            state,
+            actions,
             jumpTo = jumpTo,
             onJumped = { jumpTo = null },
             panel = panel,
@@ -164,7 +168,7 @@ fun TvLibraryScreen(
         jump.focusSoon()
         onJumped()
     }
-    val current by remember { derivedStateOf { state.items.getOrNull(grid.firstVisibleItemIndex)?.let(::letterOf) } }
+    val current by remember(state.items) { derivedStateOf { state.items.getOrNull(grid.firstVisibleItemIndex)?.let(::letterOf) } }
 
     Column(
         Modifier.fillMaxSize().background(SeedyColors.Bg).padding(start = RailInset, top = 64.bp),

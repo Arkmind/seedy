@@ -118,8 +118,8 @@ fun LibraryRoute(id: UUID) {
         picked = if (now.any { it.id == item.id }) now.filter { it.id != item.id } else now + item
     }
     Box(Modifier.fillMaxSize()) {
-        LibraryScreen(
-            state,
+        // Kept, so the cards in view don't compose again each time a page of titles arrives.
+        val actions = remember(vm, nav) {
             LibraryActions(
                 onPick = { item -> if (picked == null) picked = listOf(item) else toggle(item) },
                 onBack = nav::back,
@@ -136,9 +136,13 @@ fun LibraryRoute(id: UUID) {
                 onOpen = { item -> if (picked != null) toggle(item) else nav.open(item) },
                 onGenre = vm::openGenre,
                 onMore = { vm.loadMore() },
-            ),
+            )
+        }
+        LibraryScreen(
+            state,
+            actions,
             bottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
-            selection = picked?.map { it.id }?.toSet(),
+            selection = remember(picked) { picked?.map { it.id }?.toSet() },
         )
         if (filtering) FilterSheet(state, count = vm::countFor, onApply = { vm.setFilters(it); filtering = false }, onDismiss = { filtering = false })
         picked?.let { list ->

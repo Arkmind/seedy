@@ -114,8 +114,8 @@ fun SearchRoute() {
     val nav = LocalMobileNav.current
     val vm = viewModel { SearchViewModel(session) }
     val state by vm.state.collectAsStateWithLifecycle()
-    SearchScreen(
-        state,
+    // Kept, so the results only follow what changes in them while someone types.
+    val actions = remember(vm, nav) {
         SearchActions(
             onText = vm::setText,
             onBack = nav::back,
@@ -125,7 +125,11 @@ fun SearchRoute() {
             onSeerr = vm::askSeerr,
             onSeerrTitle = { s -> vm.remember(); nav.openSeerr(s.mediaType, s.tmdbId, s.jellyfinItemId) },
             onRetry = vm::retry,
-        ),
+        )
+    }
+    SearchScreen(
+        state,
+        actions,
         bottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
     )
 }
