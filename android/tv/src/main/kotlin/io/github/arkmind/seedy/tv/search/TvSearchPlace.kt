@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -256,11 +255,14 @@ private fun Typed(text: String, onMic: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.bp),
         ) {
             SIcon(WebIcons.Search, size = 28.bp, color = SeedyColors.Text2, stroke = 2.2f)
-            // A long title keeps its end in sight, next to the caret.
-            Box(Modifier.weight(1f, fill = false).clipToBounds().wrapContentWidth(Alignment.End, unbounded = true)) {
-                SText(text, size = 30.bsp, weight = 800, color = SeedyColors.White, maxLines = 1)
+            // Together, so the caret sits right against the last letter (and where the first one goes when it's empty).
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                // A long title keeps its end in sight, next to the caret.
+                Box(Modifier.weight(1f, fill = false).clipToBounds().wrapContentWidth(Alignment.End, unbounded = true)) {
+                    SText(text, size = 30.bsp, weight = 800, color = SeedyColors.White, maxLines = 1)
+                }
+                Box(Modifier.padding(start = 1.bp).size(3.bp, 34.bp).clip(RoundedCornerShape(2.bp)).background(LocalAccent.current))
             }
-            Box(Modifier.offset(x = (-10).bp).size(3.bp, 34.bp).clip(RoundedCornerShape(2.bp)).background(LocalAccent.current))
         }
         TvPressable(onMic) { focused ->
             Box(
