@@ -71,6 +71,7 @@ import io.github.arkmind.seedy.tv.details.TvDetailsActions
 import io.github.arkmind.seedy.tv.details.TvDetailsScreen
 import io.github.arkmind.seedy.tv.nav.LocalTvNav
 import io.github.arkmind.seedy.tv.nav.TvNav
+import io.github.arkmind.seedy.tv.nav.TvPageMotion
 import io.github.arkmind.seedy.tv.nav.TvRoute
 import io.github.arkmind.seedy.tv.parts.TvBigButton
 import io.github.arkmind.seedy.tv.parts.bp
@@ -134,6 +135,9 @@ fun TvOfflineApp(core: SeedyCore, session: UserSession) {
             backStack = stack,
             onBack = { nav.back() },
             entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
+            transitionSpec = { TvPageMotion.open },
+            popTransitionSpec = { TvPageMotion.back },
+            predictivePopTransitionSpec = { TvPageMotion.back },
             entryProvider = entryProvider {
                 entry<OfflinePlaces> {
                     BackHandler(enabled = place != TvPlace.Home) { place = TvPlace.Home }

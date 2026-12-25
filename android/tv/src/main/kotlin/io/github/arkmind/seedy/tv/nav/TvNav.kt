@@ -1,5 +1,11 @@
 package io.github.arkmind.seedy.tv.nav
 
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.staticCompositionLocalOf
 import org.jellyfin.sdk.model.api.BaseItemDto
@@ -19,6 +25,17 @@ sealed interface TvRoute {
     data class Wrapped(val year: Int) : TvRoute
     /** What's saved on this TV, over the page that opened it. */
     data object Downloads : TvRoute
+}
+
+/**
+ * Between pages: a short fade (Navigation's own takes 700 ms, both pages composed and blended all that time). A page
+ * opened fades in over the one it came from, which stays whole beneath it (gone at the end); Back fades it out from
+ * over it.
+ */
+object TvPageMotion {
+    private const val Ms = 140
+    val open: ContentTransform get() = ContentTransform(fadeIn(tween(Ms)), fadeOut(snap(Ms)))
+    val back: ContentTransform get() = ContentTransform(EnterTransition.None, fadeOut(tween(Ms)))
 }
 
 /** Moves between pages; every TV screen reaches it through [LocalTvNav]. */
