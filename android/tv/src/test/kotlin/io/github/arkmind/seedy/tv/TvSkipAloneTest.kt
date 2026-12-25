@@ -1,6 +1,7 @@
 package io.github.arkmind.seedy.tv
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
@@ -76,12 +77,15 @@ class TvSkipAloneTest {
             SideEffect { alone = skipAlone }
             LaunchedEffect(skipAlone.up, controls) { if (skipAlone.up || (controls && state.skip != null)) focus.skip.focusSoon() }
             SeedyTheme {
-                TvPlayerScreen(
-                    state = state, time = { PlayerClock(108_000, 3_130_000) }, controls = controls, seekBack = 10, seekForward = 30,
-                    actions = TvPlayerActions({ pauses++ }, {}, { skips++ }, {}, {}, {}), focus = focus,
-                    video = { Box(Modifier.fillMaxSize().background(Color(0xFF1A232E))) }, now = { java.time.LocalTime.of(21, 51) },
-                    skipAlone = skipAlone.up,
-                )
+                // Focusable, as the player around it is.
+                Box(Modifier.fillMaxSize().focusable()) {
+                    TvPlayerScreen(
+                        state = state, time = { PlayerClock(108_000, 3_130_000) }, controls = controls, seekBack = 10, seekForward = 30,
+                        actions = TvPlayerActions({ pauses++ }, {}, { skips++ }, {}, {}, {}), focus = focus,
+                        video = { Box(Modifier.fillMaxSize().background(Color(0xFF1A232E))) }, now = { java.time.LocalTime.of(21, 51) },
+                        skipAlone = skipAlone.up,
+                    )
+                }
             }
         }
         pass(100)
