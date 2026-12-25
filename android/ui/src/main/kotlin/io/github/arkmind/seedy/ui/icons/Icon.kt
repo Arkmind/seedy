@@ -63,6 +63,8 @@ object AppIcons {
     val Shows = IconDef(2f, "M5 6h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z", "M8 2.5l4 3.5 4-3.5")
     val LiveTv = IconDef(2f, "M12 12v9", "M8.5 8.5a5 5 0 0 1 7 0", "M5.6 5.6a9 9 0 0 1 12.8 0")
     val RailSearch = IconDef(2f, "M11 4a7 7 0 1 1 0 14a7 7 0 1 1 0-14z", "M20 20l-4-4")
+    val Backspace = IconDef(2f, "M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7z", "M12 9.5l5 5M17 9.5l-5 5")
+    val SpaceBar = IconDef(2f, "M4 10v5h16v-5")
     val Phone = IconDef(2f, "M9.5 2.5h5a2.5 2.5 0 0 1 2.5 2.5v14a2.5 2.5 0 0 1-2.5 2.5h-5a2.5 2.5 0 0 1-2.5-2.5v-14a2.5 2.5 0 0 1 2.5-2.5Z", "M11 18h2")
     val ShowPassword = IconDef(2f, "M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z", "M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0Z")
     val Server = IconDef(
