@@ -58,8 +58,9 @@ class HomeViewModel(private val session: UserSession) : ViewModel() {
         val wrapped: WrappedTeaser? = null,
     ) {
         /** Rows with titles to show (still-loading rows included, empty ones dropped). */
-        val visibleRows: List<Row>
-            get() = rows.filter { if (it.seerrRow) it.seerr == null || it.seerr.isNotEmpty() else it.items == null || it.items.isNotEmpty() }
+        val visibleRows: List<Row> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+            rows.filter { if (it.seerrRow) it.seerr == null || it.seerr.isNotEmpty() else it.items == null || it.items.isNotEmpty() }
+        }
     }
 
     private val _state = MutableStateFlow(State())
@@ -89,8 +90,9 @@ class HomeViewModel(private val session: UserSession) : ViewModel() {
     fun load() {
         loading?.cancel()
         loading = viewModelScope.launch {
-            val libraries = runCatching { home.libraries() }.getOrDefault(emptyList())
-            val rows = runCatching { home.rows(libraries) }.getOrDefault(emptyList())
+            val views = async { runCatching { home.libraries() }.getOrDefault(emptyList()) }
+            val rows = runCatching { home.rows { views.await() } }.getOrDefault(emptyList())
+            val libraries = views.await()
             ensureActive()
             val hasHero = rows.any { it.kind == "featured" }
             val list = rows.filter { it.kind != "featured" }
@@ -100,6 +102,7 @@ class HomeViewModel(private val session: UserSession) : ViewModel() {
                 ensureActive()
                 _state.update { it.copy(featured = featured) }
             }
+            // From the top: the rows on screen get the first connections.
             for (row in list) launch { fill(row, libraries) }
             launch { loadWrapped() }
         }
@@ -121,8 +124,9 @@ class HomeViewModel(private val session: UserSession) : ViewModel() {
     private fun reload() {
         loading?.cancel()
         loading = viewModelScope.launch {
-            val libraries = runCatching { home.libraries() }.getOrDefault(_state.value.libraries)
-            val rows = runCatching { home.rows(libraries) }.getOrNull()
+            val views = async { runCatching { home.libraries() }.getOrDefault(_state.value.libraries) }
+            val rows = runCatching { home.rows { views.await() } }.getOrNull()
+            val libraries = views.await()
             ensureActive()
             if (rows == null) {
                 _state.update { it.copy(loading = false, refreshing = false) }

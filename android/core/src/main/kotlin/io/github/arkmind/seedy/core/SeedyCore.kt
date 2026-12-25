@@ -12,20 +12,35 @@ import io.github.arkmind.seedy.core.session.Sessions
 import io.github.arkmind.seedy.core.session.SignIn
 import io.github.arkmind.seedy.core.session.ServerReach
 import io.github.arkmind.seedy.core.session.TitleLanguage
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import org.jellyfin.sdk.api.okhttp.OkHttpFactory
 import org.jellyfin.sdk.createJellyfin
 import org.jellyfin.sdk.model.ClientInfo
+import java.util.concurrent.TimeUnit
 
 /** The app's long-lived parts, created once by the Application. */
 class SeedyCore(context: Context, appVersion: String) {
     val context: Context = context.applicationContext
-    private val http = OkHttpFactory(OkHttpClient.Builder().addInterceptor(ServerReach.interceptor).addInterceptor(TitleLanguage).build())
+
+    /**
+     * The connections everything shares: the server's API below, and the pictures (SeedyApp's image loader), so the first
+     * poster needs no handshake of its own. Enough idle ones are kept for a page's worth of requests to a server without
+     * HTTP/2.
+     */
+    val http: OkHttpClient = OkHttpClient.Builder().connectionPool(ConnectionPool(10, 5, TimeUnit.MINUTES)).build()
+
+    /** The API's client: Home asks for a dozen rows at once, more than the five OkHttp sends a server by default. */
+    private val apiHttp = OkHttpFactory(
+        http.newBuilder().dispatcher(Dispatcher().apply { maxRequestsPerHost = 10 })
+            .addInterceptor(ServerReach.interceptor).addInterceptor(TitleLanguage).build(),
+    )
     val jellyfin = createJellyfin {
         this.context = context.applicationContext
         clientInfo = ClientInfo(name = clientName(context), version = appVersion)
-        apiClientFactory = http
-        socketConnectionFactory = http
+        apiClientFactory = apiHttp
+        socketConnectionFactory = apiHttp
     }
     val store = AppStore(context.applicationContext)
     /** Settings marked "This phone" / "This TV". */

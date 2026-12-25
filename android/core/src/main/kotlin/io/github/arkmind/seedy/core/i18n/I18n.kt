@@ -5,6 +5,7 @@ import android.icu.text.PluralRules
 import kotlinx.serialization.json.Json
 import java.text.NumberFormat
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Seedy's languages, as on the web: English text is the key, wrapped in [t]. French comes from
@@ -16,12 +17,13 @@ import java.util.Locale
 enum class Lang(val code: String) { En("en"), Fr("fr") }
 
 object I18n {
-    @Volatile
-    var lang: Lang = Lang.En
-        private set
+    /** A language with its dictionary: they change together, whichever thread read them. */
+    private class Words(val lang: Lang, val dict: Map<String, String>)
 
     @Volatile
-    private var dict: Map<String, String> = emptyMap()
+    private var words = Words(Lang.En, emptyMap())
+
+    val lang: Lang get() = words.lang
 
     /** The locale for number and date formatting. English keeps the boards' day-first style. */
     val locale: Locale get() = if (lang == Lang.Fr) Locale.FRANCE else Locale.UK
@@ -38,19 +40,22 @@ object I18n {
         }
     }
 
+    /** Switches to [lang], reading its dictionary first (French has over 5,000 texts: off the main thread at launch). */
     fun load(context: Context, lang: Lang) {
-        this.lang = lang
-        dict = if (lang == Lang.En) emptyMap() else buildMap {
-            // The web app's dictionary first, then the apps' own (one file per area: fr.home.json, fr.player.json…).
-            val own = context.assets.list("i18n").orEmpty().filter { it.startsWith("${lang.code}.") && it.endsWith(".json") && it != "${lang.code}.web.json" }.sorted()
-            for (name in listOf("${lang.code}.web.json") + own) {
-                val text = runCatching { context.assets.open("i18n/$name").bufferedReader().use { it.readText() } }.getOrNull()
-                if (text != null) putAll(Json.decodeFromString<Map<String, String>>(text))
-            }
+        if (words.lang == lang) return
+        words = Words(lang, if (lang == Lang.En) emptyMap() else read(context, lang))
+    }
+
+    private fun read(context: Context, lang: Lang): Map<String, String> = buildMap {
+        // The web app's dictionary first, then the apps' own (one file per area: fr.home.json, fr.player.json…).
+        val own = context.assets.list("i18n").orEmpty().filter { it.startsWith("${lang.code}.") && it.endsWith(".json") && it != "${lang.code}.web.json" }.sorted()
+        for (name in listOf("${lang.code}.web.json") + own) {
+            val text = runCatching { context.assets.open("i18n/$name").bufferedReader().use { it.readText() } }.getOrNull()
+            if (text != null) putAll(Json.decodeFromString<Map<String, String>>(text))
         }
     }
 
-    internal fun lookup(text: String): String = dict[text] ?: text
+    internal fun lookup(text: String): String = words.dict[text] ?: text
 }
 
 private val placeholder = Regex("""\{(\w+)\}""")
@@ -81,4 +86,12 @@ fun tc(text: String, context: String): String {
     return if (out == key) text else out
 }
 
-fun formatNumber(n: Number): String = NumberFormat.getInstance(I18n.locale).format(n)
+/** One per language: making a NumberFormat costs far more than using it, and lists format numbers on every row. */
+private val numberFormats = ConcurrentHashMap<Locale, NumberFormat>()
+
+fun formatNumber(n: Number): String {
+    val locale = I18n.locale
+    val format = numberFormats.getOrPut(locale) { NumberFormat.getInstance(locale) }
+    // A NumberFormat keeps its working state inside: one thread at a time.
+    return synchronized(format) { format.format(n) }
+}

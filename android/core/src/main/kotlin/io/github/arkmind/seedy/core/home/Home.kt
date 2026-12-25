@@ -44,10 +44,13 @@ class Home(private val session: UserSession) {
         api.userViewApi.getUserViews(userId = userId).content.items
     }
 
-    /** The rows to show, hidden ones (by the person or because a feature is off) already left out. */
-    suspend fun rows(libraries: List<BaseItemDto>): List<HomeRow> = io {
+    /**
+     * The rows to show, hidden ones (by the person or because a feature is off) already left out. Only plain Jellyfin's are
+     * made from the [libraries]: Seedy's list doesn't wait for them.
+     */
+    suspend fun rows(libraries: suspend () -> List<BaseItemDto>): List<HomeRow> = io {
         val fromSeedy = session.seedyApi?.let { runCatching { it.homeRows() }.getOrNull() }?.takeIf { it.isNotEmpty() }
-        val rows = fromSeedy ?: defaultRows(libraries)
+        val rows = fromSeedy ?: defaultRows(libraries())
         val me = session.seedy
         val excludes = session.user.configuration?.latestItemsExcludes.orEmpty().map { it.toString() }
         val visible = rows.filter { r ->
