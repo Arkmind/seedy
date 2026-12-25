@@ -8,10 +8,18 @@ import java.util.UUID
 
 /**
  * Keeps one playback alive across configuration changes; releasing it reports the stop to the server. [startTicks] starts
- * there instead of where the person left off (0: from the beginning); [maxBitrate] stands for Auto quality this time.
+ * there instead of where the person left off (0: from the beginning); [maxBitrate] stands for Auto quality this time;
+ * [upNextCard] says the screen draws the Up next card.
  */
-class PlayerViewModel(context: Context, session: UserSession, id: UUID, startTicks: Long? = null, maxBitrate: Int? = null) : ViewModel() {
-    val controller = PlayerController(context.applicationContext, session, viewModelScope)
+class PlayerViewModel(
+    context: Context,
+    session: UserSession,
+    id: UUID,
+    startTicks: Long? = null,
+    maxBitrate: Int? = null,
+    upNextCard: Boolean = false,
+) : ViewModel() {
+    val controller = PlayerController(context.applicationContext, session, viewModelScope, upNextCard)
 
     init {
         controller.open(id, startTicks, maxBitrate)
