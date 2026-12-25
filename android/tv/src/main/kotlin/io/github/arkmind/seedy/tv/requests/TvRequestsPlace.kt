@@ -60,6 +60,7 @@ import io.github.arkmind.seedy.tv.parts.FocusWhen
 import io.github.arkmind.seedy.tv.parts.NoFocusScroll
 import io.github.arkmind.seedy.tv.parts.TvPressable
 import io.github.arkmind.seedy.tv.parts.TvToast
+import io.github.arkmind.seedy.tv.parts.animatedWidth
 import io.github.arkmind.seedy.tv.parts.bp
 import io.github.arkmind.seedy.tv.parts.bsp
 import io.github.arkmind.seedy.tv.parts.focusRing
@@ -272,8 +273,8 @@ fun TitleCard(
     today: LocalDate = LocalDate.now(),
 ) {
     TvPressable(onClick, modifier) { focused ->
-        val width by animateDpAsState(if (focused) 224.bp else 196.bp, label = "card")
-        Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(10.bp)) {
+        val width = animateDpAsState(if (focused) 224.bp else 196.bp, label = "card")
+        Column(Modifier.animatedWidth { width.value }, verticalArrangement = Arrangement.spacedBy(10.bp)) {
             Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).focusRing(focused, radius = 16.bp).clip(RoundedCornerShape(16.bp)).background(SeedyColors.Surface)) {
                 val poster = tmdbImage(title.posterPath, "w342")
                 if (poster == null) {

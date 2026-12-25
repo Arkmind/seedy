@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import io.github.arkmind.seedy.core.i18n.t
 import io.github.arkmind.seedy.tv.parts.TvPressable
+import io.github.arkmind.seedy.tv.parts.animatedWidth
 import io.github.arkmind.seedy.tv.parts.bp
 import io.github.arkmind.seedy.tv.parts.bsp
 import io.github.arkmind.seedy.tv.parts.focusRing
@@ -103,11 +103,11 @@ fun TvRail(
     var open by remember { mutableStateOf(false) }
     val currentRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
-    val width by animateDpAsState(if (open) 380.bp else 112.bp, label = "rail")
+    val width = animateDpAsState(if (open) 380.bp else 112.bp, label = "rail")
     Box(modifier.fillMaxSize()) {
         if (open) Box(Modifier.fillMaxSize().background(Color(0x9E050505)))
         Column(
-            Modifier.fillMaxHeight().width(width)
+            Modifier.fillMaxHeight().animatedWidth { width.value }
                 .then(if (open) Modifier.shadow(30.bp).background(Color(0xFF121212)) else Modifier)
                 .onFocusChanged { open = it.hasFocus }
                 .focusProperties { onEnter = { currentRequester.requestFocus() } }
