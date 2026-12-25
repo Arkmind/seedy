@@ -7,6 +7,7 @@ import io.github.arkmind.seedy.core.browse.ItemMarks
 import io.github.arkmind.seedy.core.browse.clearResume
 import io.github.arkmind.seedy.core.browse.marked
 import io.github.arkmind.seedy.core.home.Home
+import io.github.arkmind.seedy.core.i18n.I18n
 import io.github.arkmind.seedy.core.requests.SeerrTitle
 import io.github.arkmind.seedy.core.seedy.FeaturedEntry
 import io.github.arkmind.seedy.core.seedy.HomeRow
@@ -81,6 +82,14 @@ class HomeViewModel(private val session: UserSession) : ViewModel() {
         // A setting that decides the rows was saved: Home follows (the TV has no pull to refresh).
         viewModelScope.launch {
             session.homeSettings.drop(1).collect { reload() }
+        }
+        // Another language: the headings follow at once, then the titles, which the server sends in it.
+        viewModelScope.launch {
+            I18n.changes.drop(1).collect {
+                if (_state.value.rows.all { it.loading }) return@collect load()
+                _state.update { s -> s.copy(rows = s.rows.map { it.copy(title = Home.title(it.row)) }) }
+                reload()
+            }
         }
         // A title's menu set a mark: the cards follow; a saved watched mark moves Continue watching and Next up on.
         viewModelScope.launch {

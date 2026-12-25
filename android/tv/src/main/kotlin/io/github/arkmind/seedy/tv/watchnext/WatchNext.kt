@@ -25,6 +25,7 @@ import io.github.arkmind.seedy.core.data.SavedServer
 import io.github.arkmind.seedy.core.format.Images
 import io.github.arkmind.seedy.core.home.WatchNextEntry
 import io.github.arkmind.seedy.core.home.watchNext
+import io.github.arkmind.seedy.core.i18n.I18n
 import io.github.arkmind.seedy.core.notify.CoreOwner
 import io.github.arkmind.seedy.core.session.SessionState
 import io.github.arkmind.seedy.core.session.UserSession
@@ -170,6 +171,8 @@ object WatchNext {
         lock.withLock<Unit> {
             if (!core.device.current.googleTvContinue) return@withLock clear(context)
             val (server, account) = lastProfile(context, core) ?: return@withLock
+            // Without the app open, nothing has set the language yet: the titles come in the one it showed last.
+            if (core.sessions.state.value == SessionState.Starting) I18n.load(context, I18n.resolve(core.store.current().lang))
             val session = try {
                 core.sessions.background(server, account)
             } catch (e: CancellationException) {

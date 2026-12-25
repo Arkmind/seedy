@@ -9,6 +9,8 @@ import io.github.arkmind.seedy.core.browse.countLabel
 import io.github.arkmind.seedy.core.browse.typesFor
 import io.github.arkmind.seedy.core.format.daysFromToday
 import io.github.arkmind.seedy.core.format.join
+import io.github.arkmind.seedy.core.i18n.I18n
+import io.github.arkmind.seedy.core.i18n.Lang
 import io.github.arkmind.seedy.core.i18n.tn
 import io.github.arkmind.seedy.core.session.UserSession
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,12 +49,13 @@ class LibrariesViewModel(session: UserSession) : ViewModel() {
         load()
     }
 
-    private var shownFor: Any? = null
+    private var shownFor: Pair<Any?, Lang>? = null
 
-    /** Loads again when [key] (the person's library order and hidden libraries) changed since the last time. */
+    /** Loads again when [key] (the person's library order and hidden libraries) or the language of the counts changed since the last time. */
     fun follow(key: Any?) {
-        if (shownFor != null && shownFor != key) load()
-        shownFor = key
+        val now = key to I18n.lang
+        if (shownFor != null && shownFor != now) load()
+        shownFor = now
     }
 
     fun load() {

@@ -2,6 +2,9 @@ package io.github.arkmind.seedy.core.i18n
 
 import android.content.Context
 import android.icu.text.PluralRules
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
 import java.text.NumberFormat
 import java.util.Locale
@@ -25,6 +28,11 @@ object I18n {
 
     val lang: Lang get() = words.lang
 
+    private val _changes = MutableStateFlow(lang)
+
+    /** [lang] as it changes, for what outlives the activity and keeps texts or titles in it (its dictionary is in by then). */
+    val changes: StateFlow<Lang> = _changes.asStateFlow()
+
     /** The locale for number and date formatting. English keeps the boards' day-first style. */
     val locale: Locale get() = if (lang == Lang.Fr) Locale.FRANCE else Locale.UK
 
@@ -44,6 +52,7 @@ object I18n {
     fun load(context: Context, lang: Lang) {
         if (words.lang == lang) return
         words = Words(lang, if (lang == Lang.En) emptyMap() else read(context, lang))
+        _changes.value = lang
     }
 
     private fun read(context: Context, lang: Lang): Map<String, String> = buildMap {
