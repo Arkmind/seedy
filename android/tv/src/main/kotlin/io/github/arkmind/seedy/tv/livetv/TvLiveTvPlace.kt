@@ -54,6 +54,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.util.UnstableApi
@@ -109,11 +111,13 @@ fun TvLiveTvPlace() {
     val vm = viewModel { LiveTvViewModel(session, core.store) }
     val state by vm.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val preview = remember { LivePreview(context, session, scope) }
+    var preview by remember { mutableStateOf(LivePreview(context, session, scope)) }
+    // Back so soon that the guide never left: the channel's player had already put its preview away.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (preview.released) preview = LivePreview(context, session, scope) }
     DisposableEffect(preview) { onDispose { preview.release() } }
 
     var focused by remember { mutableStateOf<Pair<LiveChannel, BaseItemDto?>?>(null) }
-    LaunchedEffect(focused?.first?.id) { preview.show(focused?.first?.item) }
+    LaunchedEffect(focused?.first?.id, preview) { preview.show(focused?.first?.item) }
 
     TvGuide(
         state = state,
@@ -360,10 +364,11 @@ private fun GuideRow(
                 val (i, p, a, end) = cell
                 // The rest of the day waits until the remote gets near it. What's airing stays: the remote comes back to it.
                 if (at !in near && !LiveTv.isAiring(p, state.now)) continue
-                key(p.id) {
+                // What's airing keeps one cell as it changes (and as the day's programmes come in): the remote stays on it.
+                val airing = LiveTv.isAiring(p, state.now)
+                key(if (airing || programs.size == 1) c.id else p.id) {
                     val left = perMinute * (a - offset).toFloat()
                     val width = perMinute * (end - a).toFloat()
-                    val airing = LiveTv.isAiring(p, state.now)
                     var longPressed by remember { mutableStateOf(false) }
                     TvPressable(
                         // OK watches the channel, whichever programme is under the remote; holding OK records that one.
@@ -382,6 +387,8 @@ private fun GuideRow(
                                 }
                             },
                     ) { f ->
+                        // Another programme came into the cell under the remote: the top of the page follows.
+                        if (f) LaunchedEffect(p.id) { onFocus(p, a, end) }
                         Column(
                             Modifier.fillMaxSize().clip(RoundedCornerShape(12.bp))
                                 .background(if (f) SeedyColors.Inverse else if (airing) Color(0xFF232323) else SeedyColors.Row)
