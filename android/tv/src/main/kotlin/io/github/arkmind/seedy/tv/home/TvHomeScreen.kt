@@ -1,10 +1,12 @@
 package io.github.arkmind.seedy.tv.home
 
+import io.github.arkmind.seedy.tv.parts.rememberRowGlide
 import io.github.arkmind.seedy.tv.wrapped.TvWrappedBanner
 
 import androidx.activity.compose.ReportDrawnWhen
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.BringIntoViewSpec
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListPrefetchStrategy
 import androidx.compose.foundation.lazy.LazyRow
@@ -36,7 +39,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -46,11 +51,16 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -152,6 +162,7 @@ fun TvHomeScreen(
     }
     val hero = { pick.value ?: resting }
     val list = rememberLazyListState()
+    val glide = rememberRowGlide(list)
     val scope = rememberCoroutineScope()
 
     Box(Modifier.fillMaxSize().background(SeedyColors.Bg)) {
@@ -171,7 +182,7 @@ fun TvHomeScreen(
                         banner, { onWrapped(banner.year) }, Modifier.padding(top = CardRowRingRoom, bottom = CardRowRingRoom),
                         onFocus = {
                             focusedRow = -1
-                            scope.launch { list.animateScrollToItem(0) }
+                            scope.launch { glide.to(0) }
                         },
                     )
                 }
@@ -189,7 +200,7 @@ fun TvHomeScreen(
                                 // Back from the Wrapped card to the first row: the card stays in view.
                                 val toTop = focusedRow == -1 && index == 0
                                 focusedRow = index
-                                if (!toTop) scope.launch { list.animateScrollToItem(index + first) }
+                                if (!toTop) scope.launch { glide.to(index + first) }
                             }
                         },
                         onOpen = onOpen,
@@ -260,24 +271,53 @@ private fun spotOf(row: HomeViewModel.Row, title: SeerrTitle) = "${row.row.id}|$
 private fun Backdrop(item: () -> BaseItemDto?) {
     val viewer = LocalViewer.current
     val shown by rememberSettled(quiet = 250, always = true, value = item)
-    Crossfade(shown?.takeIf { viewer.backdrops }?.let { viewer.images?.backdrop(it, 1480) }, label = "backdrop") { url ->
-        Box(Modifier.fillMaxSize()) {
-            if (url != null) {
-                AsyncImage(url, null, Modifier.align(Alignment.TopEnd).size(1480.bp, 760.bp), contentScale = ContentScale.Crop)
+    val url = shown?.takeIf { viewer.backdrops }?.let { viewer.images?.backdrop(it, 1480) }
+    // From the oldest to the newest: a picture fades in over the others once it's loaded, and they go when it covers them.
+    val pictures = remember { mutableStateListOf<Picture>() }
+    LaunchedEffect(url) {
+        // One still loading when the remote moved on isn't wanted any more.
+        pictures.removeAll { !it.loaded }
+        if (pictures.lastOrNull()?.url != url && (url != null || pictures.isNotEmpty())) pictures += Picture(url)
+    }
+    if (pictures.isEmpty()) return
+    Box(
+        Modifier.fillMaxWidth().wrapContentWidth(Alignment.End).size(1480.bp, 760.bp).drawWithCache {
+            // Only over the picture: anywhere else it's the page's colour on itself.
+            val left = 1920.bp.toPx() - size.width
+            val side = Brush.horizontalGradient(
+                0f to SeedyColors.Bg, 0.34f to SeedyColors.Bg, 0.6f to SeedyColors.Bg.copy(alpha = 0.7f), 1f to Color.Transparent,
+                startX = -left, endX = 1300.bp.toPx() - left,
+            )
+            val top = 400.bp.toPx()
+            val foot = Brush.verticalGradient(listOf(Color.Transparent, SeedyColors.Bg), startY = top, endY = size.height)
+            onDrawWithContent {
+                drawContent()
+                drawRect(side, size = Size(1300.bp.toPx() - left, size.height))
+                drawRect(foot, Offset(0f, top), Size(size.width, size.height - top))
+            }
+        },
+    ) {
+        pictures.forEach { picture ->
+            key(picture) {
+                val shade = remember { Animatable(0f) }
+                LaunchedEffect(picture.loaded) {
+                    if (!picture.loaded) return@LaunchedEffect
+                    shade.animateTo(1f, tween(300))
+                    pictures.removeRange(0, pictures.indexOf(picture).coerceAtLeast(0))
+                }
+                // The picture itself is drawn see-through: no copy of the page to blend, as an ordinary fade makes.
+                val fade = Modifier.fillMaxSize().graphicsLayer { alpha = shade.value; compositingStrategy = CompositingStrategy.ModulateAlpha }
+                if (picture.blank) Box(fade.background(SeedyColors.Bg))
+                else AsyncImage(picture.url, null, fade, contentScale = ContentScale.Crop, onSuccess = { picture.loaded = true }, onError = { picture.blank = true; picture.loaded = true })
             }
         }
     }
-    Box(
-        Modifier.size(1300.bp, 760.bp).background(
-            Brush.horizontalGradient(
-                0f to SeedyColors.Bg, 0.34f to SeedyColors.Bg, 0.6f to SeedyColors.Bg.copy(alpha = 0.7f), 1f to Color.Transparent,
-            ),
-        ),
-    )
-    Box(
-        Modifier.offset(y = 400.bp).fillMaxWidth().height(360.bp)
-            .background(Brush.verticalGradient(listOf(Color.Transparent, SeedyColors.Bg))),
-    )
+}
+
+/** A backdrop on its way in, or in place; [blank]: none (or it can't be had), the page's colour covers the one before. */
+private class Picture(val url: String?) {
+    var blank by mutableStateOf(url == null)
+    var loaded by mutableStateOf(url == null)
 }
 
 /**
@@ -330,7 +370,8 @@ private fun Hero(hero: () -> HeroPick?) {
  */
 private fun heroSize(title: String): TextUnit {
     val fit = 900f / (title.length.coerceAtLeast(4) * 0.72f)
-    return (fit.coerceIn(52f, 80f) / 2f).sp
+    // In steps of 4 px: letters already drawn at a size are used again, where a size per title draws them all anew.
+    return ((fit.coerceIn(52f, 80f) / 4f).toInt() * 4 / 2f).sp
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -425,10 +466,13 @@ private fun TvCard(
                 .clip(RoundedCornerShape(18.bp)),
         ) {
             Artwork(viewer.images?.landscape(item, 480, viewer.episodeImages), Modifier.matchParentSize())
+            // The top 45% has no shade: it isn't drawn there.
             Box(
-                Modifier.matchParentSize().background(
-                    Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Transparent, 1f to Color(0xD90A0A0A)),
-                ),
+                Modifier.matchParentSize().drawWithCache {
+                    val from = size.height * 0.45f
+                    val shade = Brush.verticalGradient(listOf(Color.Transparent, Color(0xD90A0A0A)), startY = from, endY = size.height)
+                    onDrawBehind { drawRect(shade, Offset(0f, from), Size(size.width, size.height - from)) }
+                },
             )
             // The library cards' ✓, except on Continue watching and Next up.
             if (item.userData?.played == true && kind != "continue" && kind != "nextup") WatchedMark(size = 34.bp, inset = 10.bp, check = 18.bp, stroke = 3f)

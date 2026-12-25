@@ -65,6 +65,7 @@ import io.github.arkmind.seedy.tv.parts.bp
 import io.github.arkmind.seedy.tv.parts.bsp
 import io.github.arkmind.seedy.tv.parts.focusRing
 import io.github.arkmind.seedy.tv.parts.focusScale
+import io.github.arkmind.seedy.tv.parts.rememberRowGlide
 import io.github.arkmind.seedy.tv.shell.RailInset
 import io.github.arkmind.seedy.ui.components.Artwork
 import io.github.arkmind.seedy.ui.icons.SIcon
@@ -131,6 +132,7 @@ fun TvRequestsScreen(
     firstCard: FocusRequester = remember { FocusRequester() },
 ) {
     val list = rememberLazyListState()
+    val glide = rememberRowGlide(list)
     val scope = rememberCoroutineScope()
     var activeRow by remember { mutableIntStateOf(0) }
     val mine = state.latest.orEmpty()
@@ -138,7 +140,7 @@ fun TvRequestsScreen(
     // List items: 0 the header, 1 the person's requests (when there are any), then the rows.
     val rowBase = if (mine.isEmpty()) 1 else 2
     fun focusAt(index: Int) {
-        scope.launch { list.animateScrollToItem(if (index <= rowBase) 0 else index) }
+        scope.launch { glide.to(if (index <= rowBase) 0 else index) }
     }
     val cardRows = LocalBringIntoViewSpec.current
     Box(Modifier.fillMaxSize().background(SeedyColors.Bg)) {

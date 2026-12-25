@@ -76,6 +76,7 @@ import io.github.arkmind.seedy.tv.parts.bp
 import io.github.arkmind.seedy.tv.parts.bsp
 import io.github.arkmind.seedy.tv.parts.focusRing
 import io.github.arkmind.seedy.tv.parts.maybeFocus
+import io.github.arkmind.seedy.tv.parts.rememberRowGlide
 import io.github.arkmind.seedy.tv.shell.RailInset
 import io.github.arkmind.seedy.ui.components.Artwork
 import io.github.arkmind.seedy.ui.components.ChannelLogo
@@ -147,6 +148,7 @@ fun TvGuide(
 ) {
     val accent = LocalAccent.current
     val list = rememberLazyListState()
+    val glide = rememberRowGlide(list)
     val scope = rememberCoroutineScope()
     val first = remember { FocusRequester() }
     // Minutes past the window's start shown at the grid's left edge (moves when the remote goes past either side).
@@ -233,8 +235,8 @@ fun TvGuide(
                             if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                             val page = 5
                             when (e.key) {
-                                Key.ChannelUp, Key.PageUp -> { scope.launch { list.animateScrollToItem((list.firstVisibleItemIndex - page).coerceAtLeast(0)) }; true }
-                                Key.ChannelDown, Key.PageDown -> { scope.launch { list.animateScrollToItem((list.firstVisibleItemIndex + page).coerceAtMost((shown.size - 1).coerceAtLeast(0))) }; true }
+                                Key.ChannelUp, Key.PageUp -> { scope.launch { glide.to((list.firstVisibleItemIndex - page).coerceAtLeast(0)) }; true }
+                                Key.ChannelDown, Key.PageDown -> { scope.launch { glide.to((list.firstVisibleItemIndex + page).coerceAtMost((shown.size - 1).coerceAtLeast(0))) }; true }
                                 else -> false
                             }
                         },
@@ -250,7 +252,7 @@ fun TvGuide(
                                     // Keep the focused programme in view: past the right edge, start it at the left.
                                     if (end <= offset || start >= offset + SpanMinutes) offset = start.coerceAtLeast(0)
                                     else if (start < offset) offset = start.coerceAtLeast(0)
-                                    scope.launch { list.animateScrollToItem(index) }
+                                    scope.launch { glide.to(index) }
                                 },
                                 onWatch = { onWatch(c) },
                                 onRecord = onRecord,
