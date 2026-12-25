@@ -97,7 +97,8 @@ fun TvWrappedBanner(teaser: WrappedTeaser, onOpen: () -> Unit, modifier: Modifie
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(18.bp),
         ) {
-            Medu(MeduMood.Party, 96.bp, height = 127.bp, glow = false)
+            // Medu parties while the remote is on the card: moving all the time, it would keep Home redrawing every frame.
+            Medu(MeduMood.Party, 96.bp, height = 127.bp, glow = false, still = !focused)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.bp)) {
                 SText(t("New · Seedy Wrapped"), size = 18.bsp, weight = 900, tracking = .1f, color = WrappedInk.copy(alpha = .65f), uppercase = true, maxLines = 1)
                 SText(t("Your {year} is ready", "year" to teaser.year), size = 32.bsp, weight = 900, color = WrappedInk, maxLines = 1)

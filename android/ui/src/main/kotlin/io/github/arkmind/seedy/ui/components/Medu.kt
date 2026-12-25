@@ -119,12 +119,12 @@ fun rememberStillMotion(): Boolean {
 }
 
 /**
- * Nanoseconds since this first showed, ticking every frame, or null while motion is off ([rememberStillMotion]).
- * Read it while drawing (or in a graphicsLayer block) so only the drawing follows the clock.
+ * Nanoseconds since this first showed, ticking every frame, or null while motion is off ([rememberStillMotion]) or
+ * not [running]. Read it while drawing (or in a graphicsLayer block) so only the drawing follows the clock.
  */
 @Composable
-fun rememberLoopClock(): MutableLongState? {
-    if (rememberStillMotion()) return null
+fun rememberLoopClock(running: Boolean = true): MutableLongState? {
+    if (rememberStillMotion() || !running) return null
     val nanos = remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) {
         val start = withFrameNanos { it }
@@ -161,8 +161,10 @@ fun Medu(
     bubbles: Boolean = false,
     accent: Color = LocalAccent.current,
     onSettled: ((MeduMood) -> Unit)? = null,
+    /** Holds the rest pose: a page that's on screen for long then has nothing to redraw. */
+    still: Boolean = false,
 ) {
-    val clock = rememberLoopClock()
+    val clock = rememberLoopClock(running = !still)
     val texts = rememberMeduTexts()
     val stage = remember { Stage(mood) }
     val asked by rememberUpdatedState(mood)

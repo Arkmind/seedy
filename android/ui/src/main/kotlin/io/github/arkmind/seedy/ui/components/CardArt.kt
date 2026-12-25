@@ -4,13 +4,11 @@ import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -21,6 +19,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -30,6 +30,7 @@ import io.github.arkmind.seedy.ui.icons.SIcon
 import io.github.arkmind.seedy.ui.icons.WebIcons
 import io.github.arkmind.seedy.ui.theme.SText
 import io.github.arkmind.seedy.ui.theme.SeedyColors
+import kotlin.math.roundToInt
 
 /** Where a card writes its title on the art, and how big (the boards' stand-in for a title with no logo). */
 data class ArtTitle(val size: TextUnit, val start: Dp, val end: Dp, val bottom: Dp)
@@ -56,10 +57,10 @@ fun CardArtwork(art: CardArt?, title: String, style: ArtTitle, modifier: Modifie
         val logo = art?.logo
         if (logo != null) {
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.55f))))
-            BoxWithConstraints(Modifier.matchParentSize().padding(start = style.start, bottom = style.bottom)) {
+            Box(Modifier.matchParentSize().padding(start = style.start, bottom = style.bottom)) {
                 AsyncImage(
                     logo, null,
-                    Modifier.align(Alignment.BottomStart).sizeIn(maxWidth = maxWidth * 0.58f, maxHeight = maxHeight * 0.38f),
+                    Modifier.align(Alignment.BottomStart).atMost(0.58f, 0.38f),
                     contentScale = ContentScale.Fit, alignment = Alignment.BottomStart,
                 )
             }
@@ -71,6 +72,12 @@ fun CardArtwork(art: CardArt?, title: String, style: ArtTitle, modifier: Modifie
             )
         }
     }
+}
+
+/** At most [width] × [height] of the room there is (as fractions). */
+private fun Modifier.atMost(width: Float, height: Float): Modifier = layout { measurable, room ->
+    val placeable = measurable.measure(Constraints(maxWidth = (room.maxWidth * width).roundToInt(), maxHeight = (room.maxHeight * height).roundToInt()))
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
 
 /** The boards' watched mark: a check in a dark circle in the card's top right corner. */
