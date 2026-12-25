@@ -1524,6 +1524,7 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
             <CastMenu
               itemId={item.Id}
               position={() => sess()?.position() ?? 0}
+              tracks={() => ({ mediaSourceId: stream?.source.Id, audioStreamIndex: stream?.audioIndex, subtitleStreamIndex: subIndex })}
               onCast={(id) => { applyCastQuality(id); sess()?.stop(); back('/'); }}
               external={ext.length ? {
                 apps: ext,

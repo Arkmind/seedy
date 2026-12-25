@@ -1,11 +1,12 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { SessionInfo } from '../api/types';
+import { GOOGLE_CAST } from '../lib/cast';
 import { secondsToTicks } from '../lib/format';
 import { t } from '../lib/i18n';
 import { useStore } from '../lib/store';
 import { MenuButton } from '../ui/overlay';
-import { audioStore, pause, position, upNext } from './engine';
+import { audioStore, pause, position, stop, upNext } from './engine';
 import { AIcon } from './icons';
 import type { Track } from './api';
 import { CastTargets, sendToDevice, useCastSessions } from '../ui/cast-menu';
@@ -88,7 +89,10 @@ export function CastMenu({ class: cls, size = 18, button }: { class: string; siz
     const cur = s.current;
     if (!cur) return;
     const ids = [cur.track.Id, ...upNext().map((e) => e.track.Id)].slice(0, 100);
-    if (await sendToDevice(target, ids, secondsToTicks(position()))) pause();
+    if (!(await sendToDevice(target, ids, secondsToTicks(position())))) return;
+    // The TV's own bar takes this one's place.
+    if (target.Id === GOOGLE_CAST) stop();
+    else pause();
   };
   return (
     <MenuButton

@@ -429,6 +429,7 @@ a.btn-primary:hover, a.btn-square:hover { color: var(--seedy-text); }
 .menu-item .tick { color: var(--seedy-accent); }
 .menu-item.is-muted { color: var(--seedy-text-2); justify-content: flex-start; gap: 10px; }
 .menu-item.is-danger { color: var(--seedy-danger); }
+.cast-note { padding: 8px 12px; font-size: 13px; font-weight: 500; line-height: 1.35; cursor: default; }
 .menu-sep { height: 1px; margin: 6px 4px; background: var(--seedy-hairline); }
 .menu-label { padding: 6px 12px 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--seedy-text-3); }
 

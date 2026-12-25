@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { syncPlayList } from '../api/jellyfin';
 import type { SyncPlayGroup } from '../api/types';
 import { castTarget } from '../lib/cast';
+import type { CastTracks } from '../lib/google-cast';
 import { secondsToTicks } from '../lib/format';
 import { useStore } from '../lib/store';
 import { t } from '../lib/i18n';
@@ -99,9 +100,10 @@ export function WatchTogether({ itemId, position }: { itemId: string; position: 
 }
 
 /* Play on: this device, another Jellyfin app, or (with "Offer an external player") an app on this device. */
-export function CastMenu({ itemId, position, onCast, external }: {
+export function CastMenu({ itemId, position, tracks, onCast, external }: {
   itemId: string;
   position: () => number;
+  tracks?: () => CastTracks;
   onCast: (sessionId: string) => void;
   external?: { apps: ExternalApp[]; open: (app: ExternalApp) => void };
 }) {
@@ -133,7 +135,7 @@ export function CastMenu({ itemId, position, onCast, external }: {
             onHere={() => { castTarget.set(null); close(); }}
             onPick={(s) => {
               close();
-              void sendToDevice(s, [itemId], secondsToTicks(position())).then((ok) => {
+              void sendToDevice(s, [itemId], secondsToTicks(position()), tracks?.()).then((ok) => {
                 if (!ok) return;
                 castTarget.set(s);
                 onCast(s.Id);
