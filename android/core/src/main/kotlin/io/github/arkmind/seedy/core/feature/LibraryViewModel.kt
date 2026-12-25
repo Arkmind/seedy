@@ -17,6 +17,8 @@ import io.github.arkmind.seedy.core.data.plusNew
 import io.github.arkmind.seedy.core.i18n.t
 import io.github.arkmind.seedy.core.session.UserSession
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -265,6 +267,16 @@ class LibraryViewModel(session: UserSession, private val id: UUID) : ViewModel()
         val gen = generation
         val types = typesFor(view.collectionType)
         pageJob = viewModelScope.launch {
+            suspend fun row(title: String, sub: String, q: ItemsQuery): SuggestionRow? {
+                val items = runCatching { browse.items(q.copy(countTotal = false)).items }.getOrDefault(emptyList())
+                return if (items.isEmpty()) null else SuggestionRow(title, sub, items)
+            }
+            // All at once, shown together: the rows keep their order, and the remote's focus its place.
+            val some = ItemsQuery(parentId = view.id, includeTypes = types, limit = 16)
+            val unseen = some.copy(filters = listOf(ItemFilter.IS_UNPLAYED), sortOrder = SortOrder.DESCENDING)
+            val top = async { row(t("Top rated"), t("Not watched yet"), unseen.copy(sortBy = listOf(ItemSortBy.COMMUNITY_RATING, ItemSortBy.SORT_NAME))) }
+            val recent = async { row(t("Recently added"), t("Not watched yet"), unseen.copy(sortBy = listOf(ItemSortBy.DATE_CREATED, ItemSortBy.SORT_NAME))) }
+            val random = async { row(t("Something different"), t("Picked at random"), some.copy(sortBy = listOf(ItemSortBy.RANDOM))) }
             val seeds = runCatching {
                 if (view.collectionType == org.jellyfin.sdk.model.api.CollectionType.TVSHOWS) {
                     browse.items(ItemsQuery(parentId = view.id, includeTypes = listOf(BaseItemKind.EPISODE), sortBy = listOf(ItemSortBy.DATE_PLAYED), sortOrder = SortOrder.DESCENDING, filters = listOf(ItemFilter.IS_PLAYED), limit = 30, countTotal = false))
@@ -274,18 +286,13 @@ class LibraryViewModel(session: UserSession, private val id: UUID) : ViewModel()
                         .items.map { it.id to it.name.orEmpty() }
                 }
             }.getOrDefault(emptyList())
-            val rows = mutableListOf<SuggestionRow>()
-            for ((seed, name) in seeds) {
-                val similar = runCatching { browse.similar(seed, 16) }.getOrDefault(emptyList())
-                if (similar.isNotEmpty()) rows += SuggestionRow(t("Because you watched {title}", "title" to name), items = similar)
+            val because = seeds.map { (seed, name) ->
+                async {
+                    val similar = runCatching { browse.similar(seed, 16) }.getOrDefault(emptyList())
+                    if (similar.isEmpty()) null else SuggestionRow(t("Because you watched {title}", "title" to name), items = similar)
+                }
             }
-            suspend fun row(title: String, sub: String, q: ItemsQuery) {
-                val items = runCatching { browse.items(q.copy(countTotal = false)).items }.getOrDefault(emptyList())
-                if (items.isNotEmpty()) rows += SuggestionRow(title, sub, items)
-            }
-            row(t("Top rated"), t("Not watched yet"), ItemsQuery(parentId = view.id, includeTypes = types, filters = listOf(ItemFilter.IS_UNPLAYED), sortBy = listOf(ItemSortBy.COMMUNITY_RATING, ItemSortBy.SORT_NAME), sortOrder = SortOrder.DESCENDING, limit = 16))
-            row(t("Recently added"), t("Not watched yet"), ItemsQuery(parentId = view.id, includeTypes = types, filters = listOf(ItemFilter.IS_UNPLAYED), sortBy = listOf(ItemSortBy.DATE_CREATED, ItemSortBy.SORT_NAME), sortOrder = SortOrder.DESCENDING, limit = 16))
-            row(t("Something different"), t("Picked at random"), ItemsQuery(parentId = view.id, includeTypes = types, sortBy = listOf(ItemSortBy.RANDOM), limit = 16))
+            val rows = (because + top + recent + random).awaitAll().filterNotNull()
             if (gen == generation) _state.update { it.copy(suggestions = rows, loading = false, done = true) }
         }
     }
@@ -302,16 +309,26 @@ class LibraryViewModel(session: UserSession, private val id: UUID) : ViewModel()
             }.getOrDefault(emptyList())
             if (gen != generation) return@launch
             _state.update { it.copy(genres = names.map { n -> GenreTile(n) }, loading = false, done = true) }
-            // Each tile's picture comes from a title in that genre, avoiding one another tile already uses.
+            // Each tile's picture comes from a title in that genre, avoiding one another tile already uses: a TV row's worth
+            // of genres at a time, only what a picture needs of their titles.
             val used = HashSet<UUID>()
-            for (name in names) {
-                val pick = runCatching {
-                    browse.items(ItemsQuery(parentId = view.id, genres = listOf(name), includeTypes = types, sortBy = listOf(ItemSortBy.COMMUNITY_RATING, ItemSortBy.SORT_NAME), sortOrder = SortOrder.DESCENDING, limit = 12, countTotal = false, images = listOf(ImageType.BACKDROP, ImageType.THUMB, ImageType.PRIMARY)))
-                        .items.let { list -> list.filter { !it.backdropImageTags.isNullOrEmpty() || it.imageTags?.containsKey(ImageType.THUMB) == true }.let { art -> art.firstOrNull { it.id !in used } ?: art.firstOrNull() ?: list.firstOrNull() } }
-                }.getOrNull() ?: continue
-                used += pick.id
+            val best = ItemsQuery(
+                parentId = view.id, includeTypes = types, sortBy = listOf(ItemSortBy.COMMUNITY_RATING, ItemSortBy.SORT_NAME), sortOrder = SortOrder.DESCENDING,
+                limit = 12, countTotal = false, fields = emptyList(), images = listOf(ImageType.BACKDROP, ImageType.THUMB, ImageType.PRIMARY),
+            )
+            for (some in names.chunked(5)) {
+                val titles = some.map { name ->
+                    async { runCatching { browse.items(best.copy(genres = listOf(name))).items }.getOrDefault(emptyList()) }
+                }.awaitAll()
                 if (gen != generation) return@launch
-                _state.update { s -> s.copy(genres = s.genres?.map { if (it.name == name) it.copy(art = pick) else it }) }
+                val picks = HashMap<String, BaseItemDto>()
+                some.forEachIndexed { i, name ->
+                    val art = titles[i].filter { !it.backdropImageTags.isNullOrEmpty() || it.imageTags?.containsKey(ImageType.THUMB) == true }
+                    val pick = art.firstOrNull { it.id !in used } ?: art.firstOrNull() ?: titles[i].firstOrNull() ?: return@forEachIndexed
+                    used += pick.id
+                    picks[name] = pick
+                }
+                _state.update { s -> s.copy(genres = s.genres?.map { tile -> picks[tile.name]?.let { tile.copy(art = it) } ?: tile }) }
             }
         }
     }

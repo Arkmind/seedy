@@ -72,10 +72,17 @@ class RequestsViewModel(session: UserSession) : ViewModel() {
     val state: StateFlow<State> = _state.asStateFlow()
 
     init {
-        refresh()
+        load()
     }
 
+    private var shown = false
+
+    /** The page is back on screen: requests may have moved on. The first call (the page opening) does nothing; [load] runs then. */
     fun refresh() {
+        if (shown) load() else shown = true
+    }
+
+    private fun load() {
         viewModelScope.launch {
             val summary = ioOrNull { api.summary() }
             _state.update { it.copy(summary = summary ?: it.summary) }
