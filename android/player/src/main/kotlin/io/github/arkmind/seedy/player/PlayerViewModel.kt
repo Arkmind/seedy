@@ -12,6 +12,7 @@ import java.util.UUID
  * there instead of where the person left off (0: from the beginning); [maxBitrate] stands for Auto quality this time.
  * [known]: the title as the page that opened it has it, on screen at once.
  * [crops]: this screen crops the black bars baked into the picture away, so they're worth looking for.
+ * [upNextCard]: it draws the Up next card.
  */
 class PlayerViewModel(
     context: Context,
@@ -20,9 +21,10 @@ class PlayerViewModel(
     startTicks: Long? = null,
     maxBitrate: Int? = null,
     crops: Boolean = false,
+    upNextCard: Boolean = false,
     known: BaseItemDto? = null,
 ) : ViewModel() {
-    val controller = PlayerController(context.applicationContext, session, viewModelScope, crops)
+    val controller = PlayerController(context.applicationContext, session, viewModelScope, crops, upNextCard)
 
     init {
         controller.open(id, startTicks, maxBitrate, known)

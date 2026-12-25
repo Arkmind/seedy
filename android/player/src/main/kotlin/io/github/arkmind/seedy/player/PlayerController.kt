@@ -136,6 +136,8 @@ data class PlayerState(
     /** A movie's similar titles, for the end-of-movie screen ([endShown]); the first one plays in [pickLeft] s. */
     val picks: List<BaseItemDto> = emptyList(),
     val endShown: Boolean = false,
+    /** The Up next card is over an episode's credits; [next] plays in [pickLeft] s (null: it waits to be asked). */
+    val upNextShown: Boolean = false,
     val pickLeft: Int? = null,
     /** Black bars baked into the video's frame (from its thumbnails); null while unknown, and when there are none. */
     val bars: Bars? = null,
@@ -152,7 +154,8 @@ data class PlayerState(
 /**
  * One playback session: asks the server for a stream fitted to this device, plays it in ExoPlayer, keeps the server
  * told (start, progress every 10 s, stop) and handles tracks, skips and the next episode. [crops]: the screen crops
- * the black bars baked into the picture away.
+ * the black bars baked into the picture away. [upNextCard]: it draws the Up next card, so it comes up at an episode's
+ * credits; without it the next one just starts once this one ends.
  */
 @OptIn(UnstableApi::class)
 class PlayerController(
@@ -160,6 +163,7 @@ class PlayerController(
     private val session: UserSession,
     parent: CoroutineScope,
     private val crops: Boolean = false,
+    private val upNextCard: Boolean = false,
 ) {
     /** The screen's scope, or less: it ends with [release], which comes sooner when another player takes over. */
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
@@ -307,6 +311,8 @@ class PlayerController(
         ?.let { runCatching { it.jsonPrimitive.booleanOrNull }.getOrNull() } != false
     /** How long the first pick counts down (the profile's Movie picks countdown). */
     val pickSeconds: Int get() = prefs?.moviePicksSeconds ?: 15
+    /** How long the Up next card counts down (the profile's Up next countdown); 0 when episodes don't play on by themselves. */
+    val upNextSeconds: Int get() = if (prefs?.autoPlayNext == false) 0 else prefs?.upNextSeconds ?: 15
     private var endFlow = EndFlow.Idle
 
     /** Someone is there: a touch on the phone's player, a key on the TV's. The runs start over. */
@@ -331,7 +337,7 @@ class PlayerController(
         if (_state.value.ended || inEndZone()) finishOnRelease = true
     }
 
-    /** End of a movie › Watch credits: the screen goes and the video is full size again. */
+    /** End of a movie, Up next › Watch credits: the screen or the card goes and the video is on its own again. */
     fun watchCredits() {
         touched()
         setEndFlow(EndFlow.Dismissed)
@@ -844,6 +850,8 @@ class PlayerController(
     fun play(other: BaseItemDto) {
         rememberPicks()
         val finished = other.id == _state.value.next?.id && inEndZone()
+        // On its way: a countdown still running, or this one ending meanwhile, doesn't start another.
+        _state.update { it.copy(pickLeft = it.pickLeft?.let { 0 }) }
         stopReporting(finished)
         open(other.id)
     }
@@ -851,11 +859,12 @@ class PlayerController(
     /** In the credits (an Outro segment in the second half) or, without one, the last seconds of the video. */
     private fun inEndZone(): Boolean {
         val dur = _clock.value.durationMs
-        if (dur <= 0) return false
-        val outro = _state.value.segments.firstOrNull { it.type == MediaSegmentType.OUTRO && it.startTicks / 10_000 >= dur / 2 }
-        val from = outro?.let { it.startTicks / 10_000 } ?: (dur - minOf(25_000L, dur * 15 / 100))
-        return position() >= from - 2_000
+        return dur > 0 && position() >= upNextAt(dur, creditsMs(dur)) - 2_000
     }
+
+    /** Where the credits start: an Outro segment in the second half. */
+    private fun creditsMs(dur: Long): Long? =
+        _state.value.segments.firstOrNull { it.type == MediaSegmentType.OUTRO && it.startTicks / 10_000 >= dur / 2 }?.let { it.startTicks / 10_000 }
 
     /** Restarts the stream where it is with new options (an audio track or quality the server has to convert). */
     private fun reopen(opts: StreamOptions) {
@@ -935,10 +944,13 @@ class PlayerController(
             if (item?.id != id || !_state.value.ended) return@launch
             val next = _state.value.next
             when {
+                // The countdown already ran out, or Play was pressed: what plays next is on its way.
+                _state.value.pickLeft == 0 -> Unit
                 next != null && prefs?.autoPlayNext != false -> autoPlay(next)
+                // Episodes don't play on by themselves: the card offers the next one (again, after Watch credits).
+                next != null && upNextCard -> setEndFlow(EndFlow.Shown)
                 // A movie with picks: the end-of-movie screen (again, after Watch credits), its countdown going on.
-                // (Not when its countdown already ran out and the pick is on its way.)
-                _state.value.item?.type == BaseItemKind.MOVIE && _state.value.picks.isNotEmpty() && _state.value.pickLeft != 0 -> setEndFlow(EndFlow.Shown)
+                _state.value.item?.type == BaseItemKind.MOVIE && _state.value.picks.isNotEmpty() -> setEndFlow(EndFlow.Shown)
             }
         }
     }
@@ -950,7 +962,7 @@ class PlayerController(
         if (ask != null) {
             exo.playWhenReady = false
             endFlow = EndFlow.Dismissed
-            _state.update { it.copy(ask = ask, asked = upcoming, endShown = false, pickLeft = null) }
+            _state.update { it.copy(ask = ask, asked = upcoming, endShown = false, upNextShown = false, pickLeft = null) }
             moment(MomentKind.StillAsked)
             return
         }
@@ -958,34 +970,38 @@ class PlayerController(
         play(upcoming)
     }
 
-    /** Puts the end-of-movie screen up or away; its countdown starts over each time it comes up. */
+    /** Puts the end-of-movie screen (an episode's Up next card) up or away; its countdown starts over each time it comes up. */
     private fun setEndFlow(flow: EndFlow) {
         val was = endFlow
         endFlow = flow
         val shown = flow == EndFlow.Shown
         _state.update {
+            val movie = it.item?.type == BaseItemKind.MOVIE
+            val seconds = if (movie) pickSeconds else upNextSeconds
             it.copy(
-                endShown = shown,
+                endShown = shown && movie,
+                upNextShown = shown && !movie,
                 pickLeft = when {
-                    !shown || pickSeconds <= 0 -> null
+                    !shown || seconds <= 0 -> null
                     was == EndFlow.Shown -> it.pickLeft
-                    else -> pickSeconds
+                    else -> seconds
                 },
             )
         }
     }
 
-    /** The picks' countdown, a second at a time: at 0 the first pick plays (or Seedy asks first). */
+    /** The countdown, a second at a time: at 0 the first pick or the next episode plays (or Seedy asks first). */
     private fun countDown() {
         val st = _state.value
         val left = st.pickLeft ?: return
-        if (!st.endShown || st.ask != null || left <= 0) return
+        if (!(st.endShown || st.upNextShown) || st.ask != null || left <= 0) return
         val next = countdownStep(left, exo.isPlaying, st.ended)
         if (next > 0) return _state.update { it.copy(pickLeft = next) }
-        // Once: the pick is on its way (or Seedy asks first).
+        // Once: what plays next is on its way (or Seedy asks first).
         _state.update { it.copy(pickLeft = 0) }
         endFlow = EndFlow.Dismissed
-        st.picks.firstOrNull()?.let(::autoPlay)
+        val upcoming = if (st.upNextShown) st.next else st.picks.firstOrNull()
+        upcoming?.let(::autoPlay)
     }
 
     private fun startTicking() {
@@ -1036,7 +1052,10 @@ class PlayerController(
         // skipped while the picks may still come).
         val movie = st.item?.type == BaseItemKind.MOVIE
         val picking = movie && st.picks.isNotEmpty()
-        val keepsCredits = picking || (movie && moviePicksOn && !session.offline && after?.isCompleted == false)
+        // So does an episode with the Up next card (credits set to skip by themselves still do, and it comes up after them).
+        val upNext = upNextCard && st.item?.type == BaseItemKind.EPISODE && st.next != null
+        val keepsCredits = picking || (movie && moviePicksOn && !session.offline && after?.isCompleted == false) ||
+            (upNext && skipMode(MediaSegmentType.OUTRO) != "auto")
         val seg = st.segments.firstOrNull {
             ticks >= it.startTicks && ticks < it.endTicks - TICKS_PER_SECOND && skipMode(it.type) != "off" && !(keepsCredits && it.type == MediaSegmentType.OUTRO)
         }
@@ -1051,6 +1070,11 @@ class PlayerController(
         if (picking && dur > 0 && !st.ended && st.ask == null && skipMode(MediaSegmentType.OUTRO) != "off") {
             val credits = st.segments.firstOrNull { it.type == MediaSegmentType.OUTRO }?.let { it.startTicks / 10_000 }
             val flow = endFlowAt(endFlow, pos, moviePicksAt(dur, credits))
+            if (flow != endFlow) setEndFlow(flow)
+        }
+        // (Not for the last instant, when the credits were skipped to the very end: onEnded goes on from there.)
+        if (upNext && dur > 0 && !st.ended && st.ask == null && st.pickLeft != 0 && dur - pos > 1_000 && skipMode(MediaSegmentType.OUTRO) != "off") {
+            val flow = endFlowAt(endFlow, pos, upNextAt(dur, creditsMs(dur)))
             if (flow != endFlow) setEndFlow(flow)
         }
     }

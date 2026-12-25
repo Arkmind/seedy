@@ -196,6 +196,25 @@ class TvPlayerShots {
         compose.onRoot().captureRoboImage("src/test/screenshots/TVPlayerEndMovie.png")
     }
 
+    /** No board (the web's PlayerUpNext at TV size): the card over the credits, the remote on Play now, 12 s to go. */
+    @Test
+    fun upNext() {
+        val next = Samples.thePass.copy(id = UUID.nameUUIDFromBytes("The Crossing".toByteArray()), name = "The Crossing", indexNumber = 3, runTimeTicks = 47 * 60 * 10_000_000L)
+        compose.setContent {
+            val inputMode = LocalInputModeManager.current
+            SideEffect { inputMode.requestInputMode(InputMode.Keyboard) }
+            SeedyTheme {
+                EndCredits()
+                io.github.arkmind.seedy.tv.player.TvUpNext(
+                    next = next, left = 12, total = 15, fraction = .97f, onPlay = {}, onWatchCredits = {},
+                    now = java.time.LocalTime.of(21, 51), thumb = { BoardScene(Modifier.matchParentSize()) },
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("src/test/screenshots/TVPlayerUpNext.png")
+    }
+
     @Test fun settings() = shot("TVPlayerSettings") {
         TvSettingsPanel(state, { clock }, SettingsPage.Main, PictureSize.Fit, false, {}, {}, {}, {}, {}, {})
     }

@@ -20,6 +20,7 @@ import io.github.arkmind.seedy.tv.parts.TvBigButton
 import io.github.arkmind.seedy.tv.requests.openSeerr
 import io.github.arkmind.seedy.ui.components.Medu
 import io.github.arkmind.seedy.ui.components.MeduMood
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,6 +37,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -51,6 +53,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -64,7 +68,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -134,6 +137,7 @@ fun TvSearchPlace() {
     val actions = remember(vm, nav, voice) {
         TvSearchActions(
             onText = vm::setText,
+            onEdit = { edit -> vm.setText(edit(vm.state.value.text)) },
             onMic = {
                 try {
                     voice.launch(
@@ -159,6 +163,8 @@ private fun AskingForText(text: String, focused: State<BaseItemDto?>) = AskingFo
 
 class TvSearchActions(
     val onText: (String) -> Unit = {},
+    /** The keyboard changes what's typed. */
+    val onEdit: ((String) -> String) -> Unit = {},
     val onMic: () -> Unit = {},
     val onOpen: (BaseItemDto) -> Unit = {},
     /** A result got the remote's focus. */
@@ -167,20 +173,21 @@ class TvSearchActions(
     val onSeerrTitle: (SeerrItem) -> Unit = {},
 )
 
-private val Keys = "abcdefghijklmnopqrstuvwxyz0123456789".toList()
+/** Where the results start, right of the keyboard. */
+private val ResultsLeft = 864.bp
 
 /**
  * The query over the remote's keyboard (and the mic) on the left; on the right the top hit, the next three results,
  * episodes and channels, and "Not here? Find it on Seerr".
  */
 @Composable
-fun TvSearchScreen(state: SearchViewModel.State, actions: TvSearchActions, firstKey: FocusRequester = remember { FocusRequester() }, focusKey: Char = 'a') {
+fun TvSearchScreen(state: SearchViewModel.State, actions: TvSearchActions, keyboard: TvKeyboardState = remember { TvKeyboardState() }) {
     // Nothing found: Medu says so; "Request it on Seerr" swaps in Seerr's titles.
     var seerrList by remember(state.query) { mutableStateOf(false) }
     val firstPoster = remember { FocusRequester() }
     val r = state.results?.takeIf { !state.idle }
     val nothing = r != null && r.isEmpty && !seerrList
-    // Medu's buttons sit level with the keyboard's lower rows: Right from the keyboard's edge goes straight to them.
+    // Medu's buttons sit lower than the keyboard: Right from its edge goes straight to them.
     val firstButton = remember { FocusRequester() }
     // Seerr is asked: the button pressed leaves the page, so the remote waits on an unseen spot until the posters are
     // there (with nothing to hold it, it would land on the rail and open it).
@@ -192,21 +199,29 @@ fun TvSearchScreen(state: SearchViewModel.State, actions: TvSearchActions, first
         waitingSpot.requestFocus()
         if (state.seerr == null) actions.onSeerr()
     }
-    Box(Modifier.fillMaxSize().background(SeedyColors.Bg)) {
+    // Left from the results goes back to the key last used: lower than the keyboard, only the rail is level with them.
+    val backToKeyboard = Modifier.focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Left) keyboard.focus.requestFocus() } }.focusGroup()
+    // What's pressed leaves the page with the text it changes (a genre, "Clear search"): the remote goes to the keyboard first.
+    val search: (String) -> Unit = { keyboard.focus.requestFocus(); actions.onText(it) }
+    Box(Modifier.fillMaxSize().background(SeedyColors.Bg).typesWith(actions.onEdit)) {
         Box(
-            Modifier.padding(start = 780.bp, top = 96.bp).size(1.bp).focusRequester(waitingSpot).onFocusChanged { waiting = it.isFocused }
+            Modifier.padding(start = ResultsLeft, top = 96.bp).size(1.bp).focusRequester(waitingSpot).onFocusChanged { waiting = it.isFocused }
                 .focusProperties { canFocus = asking }.focusable(),
         )
-        Keyboard(state.text, actions, firstKey, focusKey, Modifier.padding(start = RailInset, top = 96.bp).width(520.bp), rightOut = firstButton.takeIf { nothing })
+        Column(Modifier.padding(start = RailInset, top = 96.bp).width(624.bp), verticalArrangement = Arrangement.spacedBy(18.bp)) {
+            Typed(state.text, actions.onMic)
+            SText(t("Or hold the mic button on the remote and say a title"), size = 18.bsp, color = SeedyColors.Text3)
+            TvKeyboard(keyboard, actions.onEdit, Modifier.padding(top = 8.bp), rightOut = firstButton.takeIf { nothing })
+        }
         if (nothing) {
-            NothingFound(state, actions, onSeerr = { askSeerr(); seerrList = true }, first = firstButton)
+            NothingFound(state, onSeerr = { askSeerr(); seerrList = true }, onClear = { search("") }, first = firstButton, modifier = backToKeyboard)
         } else {
             Column(
-                Modifier.padding(start = 780.bp, end = 96.bp, top = 96.bp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 96.bp),
+                backToKeyboard.padding(start = ResultsLeft, end = 96.bp, top = 96.bp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 96.bp),
                 verticalArrangement = Arrangement.spacedBy(22.bp),
             ) {
                 when {
-                    state.idle -> Idle(state, actions)
+                    state.idle -> Idle(state, search)
                     state.error -> SText(t("Search didn't work"), size = 22.bsp, weight = 700, color = SeedyColors.Text2)
                     r == null -> SText(t("Searching…"), size = 22.bsp, weight = 700, color = SeedyColors.Text2)
                     r.isEmpty -> Seerr(state, actions, askSeerr, firstPoster)
@@ -218,82 +233,53 @@ fun TvSearchScreen(state: SearchViewModel.State, actions: TvSearchActions, first
     LaunchedEffect(asking, state.seerr) {
         if (!asking || state.seerr?.loading == true) return@LaunchedEffect
         // Moved away meanwhile: the remote stays where it is. No titles: back to the keyboard.
-        if (waiting && (state.seerr?.items.isNullOrEmpty() || !firstPoster.focusSoon())) firstKey.focusSoon()
+        if (waiting && (state.seerr?.items.isNullOrEmpty() || !firstPoster.focusSoon())) keyboard.focus.focusSoon()
         asking = false
     }
-    LaunchedEffect(Unit) { firstKey.focusSoon() }
+    LaunchedEffect(Unit) { keyboard.focus.focusSoon() }
 }
 
+/** What's typed, with the caret after it, and the mic. */
 @Composable
-private fun Keyboard(text: String, actions: TvSearchActions, firstKey: FocusRequester, focusKey: Char, modifier: Modifier, rightOut: FocusRequester? = null) {
-    val edge = if (rightOut != null) Modifier.focusProperties { right = rightOut } else Modifier
-    val accent = LocalAccent.current
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(18.bp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.bp)) {
-            Row(
-                Modifier.weight(1f).height(76.bp).clip(RoundedCornerShape(20.bp)).background(SeedyColors.Row).padding(horizontal = 22.bp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.bp),
-            ) {
-                SIcon(WebIcons.Search, size = 28.bp, color = SeedyColors.Text2, stroke = 2.2f)
-                if (text.isNotEmpty()) SText(text, Modifier.weight(1f, fill = false), size = 30.bsp, weight = 800, color = SeedyColors.White, maxLines = 1)
-                Box(Modifier.offset(x = (-8).bp).size(3.bp, 34.bp).clip(RoundedCornerShape(2.bp)).background(accent))
-            }
-            TvPressable(actions.onMic) { focused ->
-                Box(
-                    Modifier.focusScale(focused, 1.08f).focusRing(focused, radius = 20.bp, gap = 4.bp, ring = 4.bp).size(76.bp).clip(RoundedCornerShape(20.bp))
-                        .background(if (focused) SeedyColors.Inverse else Color.White.copy(alpha = 0.1f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    SIcon(AppIcons.Mic, size = 30.bp, color = if (focused) SeedyColors.InkInverse else SeedyColors.White)
-                }
-            }
-        }
-        SText(t("Or hold the mic button on the remote and say a title"), size = 18.bsp, color = SeedyColors.Text3)
-        Column(Modifier.padding(top = 8.bp), verticalArrangement = Arrangement.spacedBy(10.bp)) {
-            for (row in Keys.chunked(6)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.bp)) {
-                    for (c in row) {
-                        val base = if (c == focusKey) Modifier.focusRequester(firstKey) else Modifier
-                        Key(c.toString(), 76.bp, 24.bsp, { actions.onText(text + c) }, if (c == row.last()) base.then(edge) else base)
-                    }
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.bp)) {
-                Key(t("Space"), 162.bp, 19.bsp, { if (text.isNotEmpty() && !text.endsWith(" ")) actions.onText("$text ") })
-                Key(t("Delete"), 162.bp, 19.bsp, { actions.onText(text.dropLast(1)) })
-                Key(t("Clear"), 162.bp, 19.bsp, { actions.onText("") }, edge)
-            }
-        }
-    }
-}
-
-@Composable
-private fun Key(label: String, width: Dp, size: TextUnit, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    TvPressable(onClick, modifier) { focused ->
-        Box(
-            Modifier.focusScale(focused, 1.08f).focusRing(focused, radius = 16.bp, gap = 4.bp, ring = 4.bp).size(width, 68.bp).clip(RoundedCornerShape(16.bp))
-                .background(if (focused) SeedyColors.Inverse else Color.White.copy(alpha = 0.08f)),
-            contentAlignment = Alignment.Center,
+private fun Typed(text: String, onMic: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.bp)) {
+        Row(
+            Modifier.weight(1f).height(76.bp).clip(RoundedCornerShape(20.bp)).background(SeedyColors.Row).padding(horizontal = 22.bp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.bp),
         ) {
-            SText(label, size = size, weight = 700, color = if (focused) SeedyColors.InkInverse else SeedyColors.White, maxLines = 1)
+            SIcon(WebIcons.Search, size = 28.bp, color = SeedyColors.Text2, stroke = 2.2f)
+            // A long title keeps its end in sight, next to the caret.
+            Box(Modifier.weight(1f, fill = false).clipToBounds().wrapContentWidth(Alignment.End, unbounded = true)) {
+                SText(text, size = 30.bsp, weight = 800, color = SeedyColors.White, maxLines = 1)
+            }
+            Box(Modifier.offset(x = (-10).bp).size(3.bp, 34.bp).clip(RoundedCornerShape(2.bp)).background(LocalAccent.current))
+        }
+        TvPressable(onMic) { focused ->
+            Box(
+                Modifier.focusScale(focused, 1.08f).focusRing(focused, radius = 20.bp, gap = 4.bp, ring = 4.bp).size(76.bp).clip(RoundedCornerShape(20.bp))
+                    .background(if (focused) SeedyColors.Inverse else Color.White.copy(alpha = 0.1f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                SIcon(AppIcons.Mic, size = 30.bp, color = if (focused) SeedyColors.InkInverse else SeedyColors.White)
+            }
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Idle(state: SearchViewModel.State, actions: TvSearchActions) {
+private fun Idle(state: SearchViewModel.State, onSearch: (String) -> Unit) {
     SText(t("Type a title, a person or a genre"), size = 22.bsp, weight = 700, color = SeedyColors.Text2)
     if (state.recent.isNotEmpty()) {
         SText(t("Recent searches"), size = 22.bsp, weight = 800, color = SeedyColors.White)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.bp), verticalArrangement = Arrangement.spacedBy(10.bp)) {
-            for (q in state.recent) TvTab(q, false, { actions.onText(q) })
+            for (q in state.recent) TvTab(q, false, { onSearch(q) })
         }
     }
     if (state.genres.isNotEmpty()) {
         SText(t("Browse by genre"), Modifier.padding(top = 8.bp), size = 22.bsp, weight = 800, color = SeedyColors.White)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.bp), verticalArrangement = Arrangement.spacedBy(10.bp)) {
-            for (g in state.genres) TvTab(g, false, { actions.onText(g) })
+            for (g in state.genres) TvTab(g, false, { onSearch(g) })
         }
     }
 }
@@ -305,7 +291,8 @@ private fun Results(state: SearchViewModel.State, actions: TvSearchActions, onSe
     val best = r.best
     val side = (r.titles + r.people).filter { it != best }.sortedByDescending { it.score }.take(3)
     Row(horizontalArrangement = Arrangement.spacedBy(32.bp)) {
-        if (best != null) TopHit(best, state.top, actions)
+        // 16:9, or as tall as the three results next to it.
+        if (best != null) TopHit(best, state.top, actions, Modifier.size(500.bp, maxOf(281.25.bp, (108 * side.size - 18).bp)))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.bp)) {
             for (h in side) SideRow(h, state, actions)
         }
@@ -325,12 +312,12 @@ private fun Results(state: SearchViewModel.State, actions: TvSearchActions, onSe
 
 /** The best match: its backdrop, "TOP HIT", the name with the match in the accent, and what Play would do. */
 @Composable
-private fun TopHit(hit: Hit, top: SearchViewModel.TopPlay?, actions: TvSearchActions) {
+private fun TopHit(hit: Hit, top: SearchViewModel.TopPlay?, actions: TvSearchActions, modifier: Modifier) {
     val viewer = LocalViewer.current
     val item = hit.item
-    TvPressable({ actions.onOpen(item) }, Modifier.width(560.bp).tvQuickHold(item)) { focused ->
+    TvPressable({ actions.onOpen(item) }, modifier.tvQuickHold(item)) { focused ->
         LaunchedEffect(focused) { if (focused) actions.onFocus(item) }
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).focusRing(focused, radius = 22.bp, gap = 4.bp, ring = 5.bp).clip(RoundedCornerShape(22.bp)).background(Color(0xFF1A232E))) {
+        Box(Modifier.fillMaxSize().focusRing(focused, radius = 22.bp, gap = 4.bp, ring = 5.bp).clip(RoundedCornerShape(22.bp)).background(Color(0xFF1A232E))) {
             viewer.images?.backdrop(item, 1280)?.let { AsyncImage(it, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to SeedyColors.Bg.copy(alpha = 0.92f))))
             SText(
@@ -429,8 +416,8 @@ private fun SmallCard(hit: Hit, actions: TvSearchActions) {
  * clear the search.
  */
 @Composable
-private fun NothingFound(state: SearchViewModel.State, actions: TvSearchActions, onSeerr: () -> Unit, first: FocusRequester) {
-    Box(Modifier.fillMaxSize().padding(start = 780.bp, end = 96.bp, top = 96.bp, bottom = 96.bp), contentAlignment = Alignment.Center) {
+private fun NothingFound(state: SearchViewModel.State, onSeerr: () -> Unit, onClear: () -> Unit, first: FocusRequester, modifier: Modifier) {
+    Box(modifier.fillMaxSize().padding(start = ResultsLeft, end = 96.bp, top = 96.bp, bottom = 96.bp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Medu(MeduMood.Search, 250.bp, height = 330.bp)
             SText(
@@ -445,7 +432,7 @@ private fun NothingFound(state: SearchViewModel.State, actions: TvSearchActions,
             )
             Row(Modifier.padding(top = 36.bp), horizontalArrangement = Arrangement.spacedBy(20.bp)) {
                 if (state.seerrOn) TvBigButton(t("Request it on Seerr"), onSeerr, Modifier.focusRequester(first), icon = AppIcons.Requests, iconSize = 28.bp, primary = true)
-                TvBigButton(t("Clear search"), { actions.onText("") }, if (state.seerrOn) Modifier else Modifier.focusRequester(first))
+                TvBigButton(t("Clear search"), onClear, if (state.seerrOn) Modifier else Modifier.focusRequester(first))
             }
         }
     }

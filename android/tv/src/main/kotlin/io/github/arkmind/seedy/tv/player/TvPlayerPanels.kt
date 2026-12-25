@@ -1,6 +1,5 @@
 package io.github.arkmind.seedy.tv.player
 
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -24,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -238,8 +238,8 @@ private fun timingSentence(ms: Long): String = when {
 }
 
 /**
- * Board "Android TV · Player episodes": the show's seasons as tabs and the season's episodes in a row; the one the
- * remote is on grows and shows its summary.
+ * Board "Android TV · Player episodes": the show's seasons as tabs and the season's episodes in a row. Unlike the
+ * board, the one the remote is on neither grows nor shows its summary, so the panel keeps its height.
  */
 @Composable
 fun TvEpisodesPanel(
@@ -257,6 +257,11 @@ fun TvEpisodesPanel(
     // While the next episode loads the list can empty for a moment: keep showing the last one, so the remote stays put.
     val last = remember { object { var list = episodes } }
     val shown = if (episodes.isNotEmpty()) episodes.also { last.list = it } else last.list
+    val ids = shown.map { it.id }
+    // The row starts at the playing episode, with the one before it in view; at the first in a season without it.
+    val playingAt = shown.indexOfFirst { it.id == state.item?.id }
+    val start = (playingAt - 1).coerceAtLeast(0)
+    val row = remember(ids) { LazyListState(firstVisibleItemIndex = start) }
     var inside by remember { mutableStateOf(false) }
     val seasons = rememberLazyListState()
     Scrim {
@@ -288,6 +293,7 @@ fun TvEpisodesPanel(
             // Room on the left too, so the first card's ring isn't cut.
             LazyRow(
                 Modifier.offset(x = -RingRoom),
+                state = row,
                 horizontalArrangement = Arrangement.spacedBy(28.bp),
                 contentPadding = PaddingValues(start = RingRoom, top = 10.bp, bottom = 10.bp, end = 96.bp),
                 verticalAlignment = Alignment.Top,
@@ -297,11 +303,10 @@ fun TvEpisodesPanel(
                     val future = e.premiereDate?.toLocalDate()?.isAfter(LocalDate.now()) == true
                     val requesters = (if (playing) Modifier.focusRequester(current) else Modifier).then(if (i == 0) Modifier.focusRequester(first) else Modifier)
                     TvPressable({ onEpisode(e) }, requesters) { f ->
-                        val w by animateDpAsState(if (f) 380.bp else 330.bp, label = "episode")
                         // The playing episode shows where playback is now, not where its last report left it.
                         val now = if (playing) time().takeIf { it.durationMs > 0 } else null
                         val progress = now?.let { it.positionMs.toFloat() / it.durationMs } ?: e.progress
-                        Column(Modifier.width(w), verticalArrangement = Arrangement.spacedBy(12.bp)) {
+                        Column(Modifier.width(330.bp), verticalArrangement = Arrangement.spacedBy(12.bp)) {
                             Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).focusRing(f, radius = 18.bp, gap = 4.bp, ring = 5.bp, gapColor = GapColor).clip(RoundedCornerShape(18.bp)).alpha(if (future) 0.35f else 1f)) {
                                 Artwork(viewer.images?.landscape(e, 640, viewer.episodeImages), Modifier.matchParentSize())
                                 if (playing) {
@@ -324,7 +329,6 @@ fun TvEpisodesPanel(
                                     else -> episodeMeta(e)
                                 }
                                 SText(meta, size = 15.bsp, color = SeedyColors.Text3, maxLines = 1)
-                                if (f) e.overview?.let { SText(it, Modifier.padding(top = 4.bp), size = 16.bsp, lineHeight = 1.45f, color = SeedyColors.TextHero, maxLines = 3) }
                             }
                         }
                     }
@@ -339,10 +343,12 @@ fun TvEpisodesPanel(
     }
     // On the playing episode when the panel opens, and back on it whenever the remote has lost its place (the next
     // episode started and the list reloaded under it).
-    val ids = shown.map { it.id }
     LaunchedEffect(state.item?.id, ids) {
         withFrameNanos { }
-        if (!inside && !current.focusSoon()) first.focusSoon()
+        if (inside) return@LaunchedEffect
+        // Out of view, the playing episode isn't laid out and can't take the remote.
+        row.scrollToItem(start)
+        if (playingAt < 0 || !current.focusSoon()) first.focusSoon()
     }
 }
 

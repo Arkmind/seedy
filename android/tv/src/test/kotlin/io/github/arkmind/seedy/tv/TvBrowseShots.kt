@@ -19,6 +19,8 @@ import io.github.arkmind.seedy.tv.library.TvLibraryActions
 import io.github.arkmind.seedy.tv.library.TvLibraryScreen
 import io.github.arkmind.seedy.tv.requests.TvRequestsActions
 import io.github.arkmind.seedy.tv.requests.TvRequestsScreen
+import io.github.arkmind.seedy.tv.search.TvKeyboardState
+import io.github.arkmind.seedy.tv.search.TvLetters
 import io.github.arkmind.seedy.tv.search.TvSearchActions
 import io.github.arkmind.seedy.tv.search.TvSearchScreen
 import io.github.arkmind.seedy.tv.seasons.TvRequestSeasonsContent
@@ -114,13 +116,19 @@ class TvBrowseShots {
 
     /** Board "Android TV · Search, nothing found". */
     @Test
-    fun searchEmpty() = shot("TVSearchEmpty", TvPlace.Search) {
-        TvSearchScreen(TvBrowseSamples.searchMoonf, TvSearchActions(), focusKey = 'h')
+    fun searchEmpty() = shot("TVSearchEmpty", TvPlace.Search, watchlist = true) {
+        TvSearchScreen(TvBrowseSamples.searchMoonf, TvSearchActions(), TvKeyboardState(TvLetters.Azerty, 'f'))
     }
 
     @Test
-    fun search() = shot("TVSearch", TvPlace.Search) {
-        TvSearchScreen(TvBrowseSamples.search, TvSearchActions(), focusKey = 'h')
+    fun search() = shot("TVSearch", TvPlace.Search, watchlist = true) {
+        TvSearchScreen(TvBrowseSamples.search, TvSearchActions(), TvKeyboardState(TvLetters.Azerty, 'h'))
+    }
+
+    /** No board: English profiles get QWERTY. */
+    @Test
+    fun searchQwerty() = shot("TVSearchQwerty", TvPlace.Search, watchlist = true) {
+        TvSearchScreen(TvBrowseSamples.search, TvSearchActions(), TvKeyboardState(first = 'h'))
     }
 
     @Test
