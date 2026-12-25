@@ -23,7 +23,10 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import io.github.arkmind.seedy.core.feature.SearchViewModel
+import io.github.arkmind.seedy.core.i18n.I18n
+import io.github.arkmind.seedy.core.i18n.Lang
 import io.github.arkmind.seedy.core.seedy.SeerrItem
+import io.github.arkmind.seedy.tv.search.TvLetters
 import io.github.arkmind.seedy.tv.search.TvSearchActions
 import io.github.arkmind.seedy.tv.search.TvSearchScreen
 import io.github.arkmind.seedy.tv.shell.TvPlace
@@ -32,10 +35,12 @@ import io.github.arkmind.seedy.tv.shell.tvPlaces
 import io.github.arkmind.seedy.ui.theme.LocalViewer
 import io.github.arkmind.seedy.ui.theme.SeedyTheme
 import io.github.arkmind.seedy.ui.theme.Viewer
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -120,7 +125,7 @@ class TvSearchFocusTest {
         open(TvBrowseSamples.search.copy(seerr = null))
         pressSeerr()
         answer(SearchViewModel.Seerr(loading = false, error = true))
-        compose.onNode(hasText("a") and hasClickAction()).assertIsFocused()
+        assertOn("q")
         assertRailClosed()
     }
 
@@ -134,18 +139,18 @@ class TvSearchFocusTest {
     @Test
     fun upFromSpaceGoesBackToTheKeyLeft() {
         open(TvBrowseSamples.search)
-        assertOn("a")
+        assertOn("q")
         press(Key.DirectionDown)
         press(Key.DirectionRight, 6)
         assertOn("j")
         press(Key.DirectionDown)
-        assertOn("'")
+        assertOn("m")
         press(Key.DirectionDown)
         assertOn("Space")
         press(Key.DirectionDown)
         assertOn("Space")
         press(Key.DirectionUp)
-        assertOn("'")
+        assertOn("m")
         press(Key.DirectionRight, 2)
         assertOn("Delete")
         press(Key.DirectionUp)
@@ -181,8 +186,8 @@ class TvSearchFocusTest {
         press(Key.Backspace)
         press(Key.DirectionRight)
         press(Key.DirectionCenter)
-        compose.runOnIdle { org.junit.Assert.assertEquals("an z", state.text) }
-        assertOn("z")
+        compose.runOnIdle { org.junit.Assert.assertEquals("qn w", state.text) }
+        assertOn("w")
     }
 
     /** Lower than the keyboard only the rail is level with the results: Left still goes back to the key last used. */
@@ -227,7 +232,7 @@ class TvSearchFocusTest {
         assertRailClosed()
         press(Key.DirectionDown)
         assertRailClosed()
-        assertOn("q")
+        assertOn("a")
     }
 
     @Test
@@ -235,5 +240,28 @@ class TvSearchFocusTest {
         open(TvBrowseSamples.search)
         press(Key.DirectionLeft)
         compose.onNodeWithText("Switch profile").assertExists()
+    }
+
+    @After fun english() = I18n.load(RuntimeEnvironment.getApplication(), Lang.En)
+
+    @Test
+    fun frenchLetters() {
+        I18n.load(RuntimeEnvironment.getApplication(), Lang.Fr)
+        open(TvBrowseSamples.search)
+        assertOn("a")
+        press(Key.DirectionRight)
+        assertOn("z")
+        press(Key.DirectionLeft)
+        press(Key.DirectionDown)
+        assertOn("q")
+        press(Key.DirectionDown, 2)
+        assertOn("Chiffres et symboles")
+        press(Key.DirectionRight)
+        assertOn("Effacer")
+    }
+
+    @Test
+    fun everyLetterHasAKey() {
+        for (l in TvLetters.entries) org.junit.Assert.assertEquals(l.name, (('a'..'z') + listOf('\'', '-')).toSet(), l.keys.toSet())
     }
 }
