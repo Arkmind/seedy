@@ -133,6 +133,8 @@ fun TvPlayerScreen(
     panelOpen: Boolean = false,
     /** The Up next card is up: subtitles sit above it, as they do above the controls. */
     cardUp: Boolean = false,
+    /** Skip is up by itself, without the controls ([rememberSkipAlone]). */
+    skipAlone: Boolean = false,
     /** Styled subtitles (libass) over the video, dialogue kept this far above the bottom edge (the controls). */
     styledSubtitles: @Composable (clear: androidx.compose.ui.unit.Dp) -> Unit = {},
     panel: @Composable () -> Unit = {},
@@ -152,7 +154,11 @@ fun TvPlayerScreen(
             if (look != null) LookSubtitles(state, look, if (covered && look.position == "lifted") 400.bp else 96.bp)
             else Subtitles(state, if (covered) 400.bp else 96.bp, subtitleSize)
         }
-        if (controls) Controls(state, time, seekBack, seekForward, actions, focus, now)
+        if (controls) {
+            Controls(state, time, seekBack, seekForward, actions, focus, now)
+        } else if (skipAlone && state.skip != null) {
+            Box(Modifier.align(Alignment.BottomEnd).padding(end = 96.bp, bottom = SkipBottom.bp)) { SkipButton(state, actions.onSkip, focus.skip) }
+        }
         panel()
     }
 }
@@ -300,6 +306,9 @@ private fun ToolButton(onClick: () -> Unit, modifier: Modifier = Modifier, dot: 
         }
     }
 }
+
+/** Skip by itself is where the controls have it: it doesn't move when they come up, and most subtitles fit under it. */
+private const val SkipBottom = 236
 
 @Composable
 private fun SkipButton(state: PlayerState, onSkip: () -> Unit, requester: FocusRequester) {
