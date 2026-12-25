@@ -60,7 +60,7 @@ turned on, whether requests are connected and what you may ask for, and which fe
 | --- | --- |
 | `featured` | `GET /Seedy/Home/Featured` |
 | `continue` | `GET /Seedy/Home/Continue` (or `/Seedy/Home/Watching` when you show Next up in it) |
-| `nextup` | `GET /Seedy/Home/NextUp` |
+| `nextup` | `GET /Seedy/Home/NextUp` (also listed, even switched off, when you show Next up in Continue watching: skip it then) |
 | `top10` | `GET /Seedy/Home/Top10` |
 | `because` | `GET /Items/{seedId}/Similar` |
 | `genres` | `GET /Items?Genres={genre}&IncludeItemTypes=Movie,Series&Recursive=true` |

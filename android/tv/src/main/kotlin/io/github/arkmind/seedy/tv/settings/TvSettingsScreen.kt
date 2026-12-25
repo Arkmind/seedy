@@ -431,7 +431,7 @@ private fun TvRows(state: SettingsState, actions: SettingsActions, f: (String) -
                             } else when (e.key) {
                                 Key.DirectionLeft, Key.DirectionRight -> {
                                     val on = e.key == Key.DirectionRight
-                                    if (on != r.enabled) actions.setRows(rows.map { HomeRowPref(it.kind, if (it.kind == r.kind) on else it.enabled, it.count, it.pinned) })
+                                    if (on != r.enabled && !r.mixedIn) actions.setRows(rows.map { HomeRowPref(it.kind, if (it.kind == r.kind) on else it.enabled, it.count, it.pinned) })
                                     true
                                 }
                                 else -> false
@@ -447,7 +447,7 @@ private fun TvRows(state: SettingsState, actions: SettingsActions, f: (String) -
 private fun TvRowItem(r: RowView, number: Int, moving: Boolean, focused: Boolean) {
     val accent = LocalAccent.current
     val light = moving || focused
-    val ink = if (light) SeedyColors.InkInverse else if (r.enabled) SeedyColors.White else SeedyColors.Text3
+    val ink = if (light) SeedyColors.InkInverse else if (r.enabled || r.mixedIn) SeedyColors.White else SeedyColors.Text3
     val sub = if (light) Color(0xFF4A4A4A) else SeedyColors.Text3
     Row(
         Modifier.fillMaxWidth()
@@ -485,7 +485,7 @@ private fun TvRowItem(r: RowView, number: Int, moving: Boolean, focused: Boolean
             }
             SText(r.help, size = 16.bsp, color = sub, maxLines = 1)
         }
-        TvSwitch(r.enabled)
+        if (!r.mixedIn) TvSwitch(r.enabled)
     }
 }
 

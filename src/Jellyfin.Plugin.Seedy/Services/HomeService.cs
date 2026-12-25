@@ -118,12 +118,14 @@ public sealed partial class HomeService
             || (r.Kind == "upcomingMovies" && !(seerr && c.ShowUpcomingMovies && !noSeerr))
             || (r.Kind == "top10" && !(logOn && c.UseForTop10)));
 
-        // The person's own rows (Settings · Home screen): switches and counts within what the admin allows.
+        // The person's own rows (Settings · Home screen): switches and counts within what the admin allows. With Next up
+        // shown in Continue watching, its own row being off or hidden doesn't count: the apps mix it in when it's listed.
+        var nextUpMixedIn = prefs.Custom.TryGetValue("home.combineNextUp", out var combine) && combine.ValueKind == JsonValueKind.True;
         var personal = (prefs.Rows ?? []).Where(p => settings.Any(s => s.Kind == p.Kind)).ToList();
         foreach (var p in personal)
         {
             var s = settings.First(x => x.Kind == p.Kind);
-            if (!p.Enabled && s.Kind is not ("featured" or "continue"))
+            if (!p.Enabled && s.Kind is not ("featured" or "continue") && !(nextUpMixedIn && s.Kind == "nextup"))
             {
                 settings.Remove(s);
             }
@@ -211,7 +213,7 @@ public sealed partial class HomeService
         }
 
         var hidden = new HashSet<string>(prefs.HiddenRows, StringComparer.Ordinal);
-        rows.RemoveAll(r => hidden.Contains(r.Id));
+        rows.RemoveAll(r => hidden.Contains(r.Id) && !(nextUpMixedIn && r.Kind == "nextup"));
         return rows;
     }
 
