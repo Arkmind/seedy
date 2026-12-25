@@ -13,15 +13,18 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.dp
 import io.github.arkmind.seedy.core.feature.SearchViewModel
 import io.github.arkmind.seedy.core.i18n.I18n
 import io.github.arkmind.seedy.core.i18n.Lang
@@ -36,6 +39,8 @@ import io.github.arkmind.seedy.ui.theme.LocalViewer
 import io.github.arkmind.seedy.ui.theme.SeedyTheme
 import io.github.arkmind.seedy.ui.theme.Viewer
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -186,7 +191,7 @@ class TvSearchFocusTest {
         press(Key.Backspace)
         press(Key.DirectionRight)
         press(Key.DirectionCenter)
-        compose.runOnIdle { org.junit.Assert.assertEquals("qn w", state.text) }
+        compose.runOnIdle { assertEquals("qn w", state.text) }
         assertOn("w")
     }
 
@@ -203,6 +208,74 @@ class TvSearchFocusTest {
         assertRailClosed()
     }
 
+    /** Right from the end of each row (the last letters, Delete, Space) goes to what [arrived] checks, and Left back to the key. */
+    private fun rightAndBack(arrived: (key: String) -> Unit) {
+        press(Key.DirectionRight, 9)
+        for (key in listOf("p", "'", "Delete", "Space")) {
+            assertOn(key)
+            press(Key.DirectionRight)
+            arrived(key)
+            press(Key.DirectionLeft)
+            assertOn(key)
+            press(Key.DirectionDown)
+        }
+        assertRailClosed()
+    }
+
+    private fun assertBesideTheKeyboard() {
+        val left = compose.onNode(isFocused()).getBoundsInRoot().left
+        assertTrue("the remote is at $left", left >= 432.dp)
+    }
+
+    @Test
+    fun rightToTheResults() {
+        open(TvBrowseSamples.search.copy(seerr = null))
+        rightAndBack { key ->
+            // Space is level with the episodes, the other rows with the top hit.
+            if (key == "Space") assertBesideTheKeyboard()
+            else compose.onNode(hasText("Top hit", ignoreCase = true) and hasClickAction()).assertIsFocused()
+        }
+        // The mic, over the keyboard.
+        press(Key.DirectionUp, 4)
+        press(Key.DirectionRight)
+        assertBesideTheKeyboard()
+    }
+
+    /** One person found: the results end above the keyboard's last rows. */
+    @Test
+    fun rightToAShortResult() {
+        val all = TvBrowseSamples.search.results!!
+        val person = all.copy(best = null, titles = emptyList(), episodes = emptyList(), channels = emptyList())
+        open(TvBrowseSamples.search.copy(results = person, seerrOn = false, seerr = null))
+        rightAndBack { assertBesideTheKeyboard() }
+    }
+
+    @Test
+    fun rightToARecentSearch() {
+        open(SearchViewModel.State(recent = listOf("Dune", "Heat")))
+        rightAndBack { assertOn("Dune") }
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        compose.runOnIdle { assertEquals("Dune", state.text) }
+        assertOn("Space")
+    }
+
+    @Test
+    fun rightToAGenre() {
+        open(SearchViewModel.State(genres = listOf("Drama", "Comedy")))
+        rightAndBack { assertOn("Drama") }
+        press(Key.DirectionRight, 2)
+        press(Key.DirectionCenter)
+        compose.runOnIdle { assertEquals("Comedy", state.text) }
+        assertOn("Space")
+    }
+
+    @Test
+    fun rightToTheNothingFoundButtons() {
+        open(TvBrowseSamples.searchMoonf)
+        rightAndBack { assertOn("Request it on Seerr") }
+    }
+
     @Test
     fun nothingFoundThereAndBack() {
         open(TvBrowseSamples.searchMoonf)
@@ -216,7 +289,7 @@ class TvSearchFocusTest {
         assertOn("p")
         press(Key.DirectionRight, 2)
         press(Key.DirectionCenter)
-        compose.runOnIdle { org.junit.Assert.assertEquals("", state.text) }
+        compose.runOnIdle { assertEquals("", state.text) }
         assertOn("p")
         assertRailClosed()
     }
@@ -228,7 +301,7 @@ class TvSearchFocusTest {
         val genre = compose.onNode(hasText("Comedy") and hasClickAction())
         genre.performSemanticsAction(SemanticsActions.RequestFocus)
         press(Key.DirectionCenter)
-        compose.runOnIdle { org.junit.Assert.assertEquals("Comedy", state.text) }
+        compose.runOnIdle { assertEquals("Comedy", state.text) }
         assertRailClosed()
         press(Key.DirectionDown)
         assertRailClosed()
@@ -262,6 +335,6 @@ class TvSearchFocusTest {
 
     @Test
     fun everyLetterHasAKey() {
-        for (l in TvLetters.entries) org.junit.Assert.assertEquals(l.name, (('a'..'z') + listOf('\'', '-')).toSet(), l.keys.toSet())
+        for (l in TvLetters.entries) assertEquals(l.name, (('a'..'z') + listOf('\'', '-')).toSet(), l.keys.toSet())
     }
 }
