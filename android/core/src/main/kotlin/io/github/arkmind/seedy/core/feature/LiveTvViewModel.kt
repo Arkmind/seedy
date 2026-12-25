@@ -55,6 +55,8 @@ class LiveTvViewModel(private val session: UserSession, private val store: AppSt
     val state: StateFlow<State> = _state.asStateFlow()
     private val key = "${session.server.id}:${session.userId}"
 
+    private val visits = PageVisits(freshSeconds = 15)
+
     /** When the channels last came in (null until the first time, which the opening sees to). */
     private var refreshedAt: Long? = null
 
@@ -103,6 +105,11 @@ class LiveTvViewModel(private val session: UserSession, private val store: AppSt
     }
 
     fun setFavoritesOnly(on: Boolean) = _state.update { it.copy(favoritesOnly = on) }
+
+    /** On screen: a guide made well before (the TV's menu rested on Live TV) starts at the present half hour. */
+    fun opened() {
+        if (visits.lateStart() && _state.value.windowStart != halfHourBefore(LocalDateTime.now())) setDay(LocalDate.now())
+    }
 
     /** Moves the guide to [day]: today starts at the last half hour, other days at 6 in the morning. */
     fun setDay(day: LocalDate) {

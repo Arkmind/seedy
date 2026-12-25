@@ -314,6 +314,8 @@ class PlayerController(
     /** How long the Up next card counts down (the profile's Up next countdown); 0 when episodes don't play on by themselves. */
     val upNextSeconds: Int get() = if (prefs?.autoPlayNext == false) 0 else prefs?.upNextSeconds ?: 15
     private var endFlow = EndFlow.Idle
+    /** A title is on its way and has no video yet: a skip would count from nothing and lose the place it resumes at. */
+    private var opening = false
 
     /** Someone is there: a touch on the phone's player, a key on the TV's. The runs start over. */
     fun touched() {
@@ -406,6 +408,7 @@ class PlayerController(
      * on screen at once; with its files, its stream is asked for alongside the title instead of after it.
      */
     fun open(id: UUID, startTicks: Long? = null, maxBitrate: Int? = null, known: BaseItemDto? = null) {
+        opening = true
         if (known?.id == id) {
             _state.update { it.copy(item = known, wantsPlay = true) }
             _clock.value = openingClock(known, startTicks)
@@ -440,6 +443,7 @@ class PlayerController(
             val loaded = fetched ?: offline.entry(offlineKey, id)?.takeIf { it.done }?.let(::localItem)
             if (loaded == null) {
                 early?.stream?.cancel()
+                opening = false
                 return@launch _state.update { it.copy(loading = false, problem = if (session.offline) "offline" else "network") }
             }
             start(loaded, startTicks, early)
@@ -501,6 +505,7 @@ class PlayerController(
         val fits = early != null && opts == startOptions(early.known, startTicks, null) && early.known.mediaSources?.firstOrNull()?.eTag == it.mediaSources?.firstOrNull()?.eTag
         if (!fits) early?.stream?.cancel()
         openStream(opts, ready = if (fits) early?.stream?.await() else null)
+        opening = false
         startTicking()
         // (What comes after it waits until it plays: the picture needs the connection and the processor first.)
         scope.launch { loadSegments(it) }
@@ -656,6 +661,7 @@ class PlayerController(
     private val lastPlace: Long get() = (_clock.value.durationMs - 250).coerceAtLeast(0)
 
     fun seekTo(ms: Long) {
+        if (opening) return
         dropSkips()
         exo.seekTo(ms.coerceIn(0, lastPlace))
         moved(exo.currentPosition)
@@ -667,6 +673,7 @@ class PlayerController(
      * lead once they stop ([SkipRun]).
      */
     fun seekBy(ms: Long) {
+        if (opening) return
         val skip = skips.add(exo.currentPosition, ms, lastPlace)
         skipSlackMs = SkipRun.slackMs(ms)
         if (skip.now) seekNear(skip.toMs)

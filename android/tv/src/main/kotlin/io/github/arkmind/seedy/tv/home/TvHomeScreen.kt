@@ -164,8 +164,8 @@ fun TvHomeScreen(
     }
     var focusedRow by remember { mutableIntStateOf(rows.indexOfFirst { r -> returnTo?.startsWith(r.row.id + "|") == true }.coerceAtLeast(0)) }
     // Rows show in order, so one that turns out empty goes unseen instead of moving those under it; up to a point, as
-    // a row can take long (Seerr's, when it doesn't answer).
-    var inOrder by remember { mutableStateOf(true) }
+    // a row can take long (Seerr's, when it doesn't answer). Not on coming back: the remote returns to a card there.
+    var inOrder by remember { mutableStateOf(returnTo == null) }
     LaunchedEffect(state.loading) {
         if (!state.loading) { delay(1500); inOrder = false }
     }

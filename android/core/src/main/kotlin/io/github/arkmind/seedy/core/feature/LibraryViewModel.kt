@@ -83,6 +83,7 @@ class LibraryViewModel(
     val state: StateFlow<State> = _state.asStateFlow()
     private var pageJob: Job? = null
     private var generation = 0
+    private val visits = PageVisits(freshSeconds = 15)
 
     init {
         viewModelScope.launch {
@@ -107,11 +108,21 @@ class LibraryViewModel(
                     removed(_state.value.items.filter { io.github.arkmind.seedy.core.admin.normId(it.id.toString()) in gone }.map { it.id }.toSet())
                 }
             }
-            launch {
-                val n = runCatching { browse.items(ItemsQuery(parentId = view.id, includeTypes = typesFor(view.collectionType), limit = 0, images = emptyList(), fields = emptyList())).totalRecordCount }.getOrNull()
-                _state.update { it.copy(total = n) }
-            }
+            count(view)
         }
+    }
+
+    private suspend fun count(view: BaseItemDto) {
+        val n = runCatching { browse.items(ItemsQuery(parentId = view.id, includeTypes = typesFor(view.collectionType), limit = 0, images = emptyList(), fields = emptyList())).totalRecordCount }.getOrNull()
+        _state.update { it.copy(total = n ?: it.total) }
+    }
+
+    /** On screen: titles asked for well before (the TV's menu rested on it), or that never came, are asked for again. */
+    fun opened() {
+        val view = _state.value.view ?: return
+        if (!visits.lateStart() && !_state.value.error) return
+        reload()
+        viewModelScope.launch { count(view) }
     }
 
     fun setTab(tab: LibraryTab) {
@@ -171,7 +182,7 @@ class LibraryViewModel(
     private fun reload() {
         generation++
         pageJob?.cancel()
-        _state.update { it.copy(items = emptyList(), itemsTotal = 0, loading = true, done = false, pageError = false) }
+        _state.update { it.copy(items = emptyList(), itemsTotal = 0, loading = true, done = false, pageError = false, error = false) }
         val s = _state.value
         when (s.tab) {
             LibraryTab.Suggestions -> loadSuggestions()
@@ -187,7 +198,7 @@ class LibraryViewModel(
         val q = query(s) ?: return
         val gen = generation
         pageJob = viewModelScope.launch {
-            _state.update { it.copy(loading = true, pageError = false) }
+            _state.update { it.copy(loading = true, pageError = false, error = false) }
             val random = s.sort == Sort.Random
             val result = runCatching {
                 browse.items(if (random) q.copy(startIndex = 0, limit = 120) else q.copy(startIndex = s.items.size, limit = pageSize))
@@ -199,7 +210,7 @@ class LibraryViewModel(
                     val total = if (random) items.size else r.totalRecordCount
                     cur.copy(items = items, itemsTotal = total, loading = false, done = random || items.size >= total || items.size == cur.items.size)
                 }
-            }.onFailure { _state.update { it.copy(loading = false, pageError = true) } }
+            }.onFailure { _state.update { it.copy(loading = false, pageError = true, error = it.items.isEmpty()) } }
         }
     }
 

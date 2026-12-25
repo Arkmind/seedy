@@ -116,6 +116,7 @@ fun TvLiveTvPlace() {
     val nav = LocalTvNav.current
     val context = LocalContext.current
     val vm = liveTvViewModel(session, core)
+    LaunchedEffect(vm) { vm.opened() }
     val state by vm.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var preview by remember { mutableStateOf(LivePreview(context, session, scope)) }

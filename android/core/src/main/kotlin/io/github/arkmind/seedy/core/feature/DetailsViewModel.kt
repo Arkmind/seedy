@@ -333,7 +333,8 @@ class DetailsViewModel(
     fun play(onPlay: (BaseItemDto) -> Unit, onStart: (BaseItemDto) -> Unit = onPlay) {
         val s = _state.value
         val item = s.item ?: return
-        if (s.again) {
+        // (Not on the word of the card that opened the page: it may have been started again since.)
+        if (s.again && s.whole) {
             if (item.type == BaseItemKind.SERIES) viewModelScope.launch { browse.firstEpisode(item.id)?.let(onStart) } else onStart(item)
             return
         }

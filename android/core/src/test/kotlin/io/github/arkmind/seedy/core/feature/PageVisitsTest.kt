@@ -25,4 +25,12 @@ class PageVisitsTest {
         seconds = 3
         assertFalse(visits.loadAgain())
     }
+
+    @Test
+    fun aPageThatKeepsWhatItHadOnlyLoadsAgainWhenFirstShownLate() {
+        seconds = 60
+        assertTrue(visits.lateStart())
+        seconds = 600
+        assertFalse(visits.lateStart())
+    }
 }

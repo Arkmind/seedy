@@ -89,6 +89,7 @@ fun TvLibraryRoute(id: UUID, known: BaseItemDto? = null) {
     val session = currentSession()
     val nav = LocalTvNav.current
     val vm = libraryViewModel(session, id, known)
+    LaunchedEffect(vm) { vm.opened() }
     val state by vm.state.collectAsStateWithLifecycle()
     var panel by remember { mutableStateOf<String?>(null) }
     var jumpTo by remember { mutableStateOf<Int?>(null) }
