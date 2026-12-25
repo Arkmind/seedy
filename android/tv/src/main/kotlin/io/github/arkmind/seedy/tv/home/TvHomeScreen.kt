@@ -42,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -138,6 +139,8 @@ fun TvHomeScreen(
     var spot by rememberSaveable { mutableStateOf<String?>(null) }
     val returnTo = remember { spot?.takeIf { s -> rows.any { r -> r.items.orEmpty().any { spotOf(r, it) == s } || r.seerr.orEmpty().any { spotOf(r, it) == s } } } }
     val returnCard = remember { FocusRequester() }
+    // The first row goes back to its first card, for the remote to land on.
+    var toStart by remember { mutableStateOf(false) }
     // Read only where the hero and the backdrop are drawn: the rows don't compose again on each move.
     val pick = remember {
         mutableStateOf(rows.firstNotNullOfOrNull { r -> r.items?.firstOrNull { returnTo != null && spotOf(r, it) == returnTo }?.let { HeroPick(it, r.title) } })
@@ -195,6 +198,7 @@ fun TvHomeScreen(
                         cardScroll = cardRows,
                         returnTo = returnTo,
                         returnCard = returnCard,
+                        toStart = toStart && index == 0,
                         continuing = if (row.row.kind == "continue" && onFinish != null) { item ->
                             fun finish(watched: Boolean) {
                                 // The card goes: the remote moves to the one after it (or before it, at the end of the row).
@@ -221,13 +225,24 @@ fun TvHomeScreen(
         refocus = null
     }
     LaunchedEffect(firstLoaded != null) {
-        if (firstLoaded == null || (returnTo != null && returnCard.focusSoon())) return@LaunchedEffect
-        // The card is gone: the first one, which may be out of view.
+        if (firstLoaded == null) return@LaunchedEffect
         if (returnTo != null) {
+            // Its row may have moved meanwhile (one above it emptied).
+            withFrameNanos { }
+            if (list.layoutInfo.visibleItemsInfo.none { it.key == rows.getOrNull(focusedRow)?.row?.id }) {
+                list.scrollToItem(focusedRow + if (state.wrapped != null) 1 else 0)
+            }
+            if (returnCard.focusSoon()) return@LaunchedEffect
+        }
+        // Another page was open and the card is gone (watched, removed): the first one, which may be out of view.
+        if (spot != null) {
             focusedRow = 0
+            pick.value = null
+            toStart = true
             list.scrollToItem(0)
         }
         firstCard.focusSoon()
+        toStart = false
     }
     // Tells Android when Home can be used, so it readies what the launch needs (and launches can be timed).
     ReportDrawnWhen { firstLoaded != null }
@@ -333,11 +348,13 @@ private fun TvRow(
     /** The card to come back to ([spotOf]) and its focus. */
     returnTo: String? = null,
     returnCard: FocusRequester? = null,
+    toStart: Boolean = false,
     continuing: ((BaseItemDto) -> TvQuickExtras)? = null,
     focusFor: (UUID) -> FocusRequester? = { null },
 ) {
     // A row scrolling in from below gets its cards ready ahead: as many as fit across.
     val cards = rememberLazyListState(prefetchStrategy = remember { LazyListPrefetchStrategy(nestedPrefetchItemCount = 5) })
+    LaunchedEffect(toStart) { if (toStart) cards.scrollToItem(0) }
     Column(Modifier.padding(top = CardRowRingRoom), verticalArrangement = Arrangement.spacedBy(18.bp - CardRowRingRoom)) {
         SText(row.title, size = 24.bsp, weight = 800, color = if (active) SeedyColors.White else SeedyColors.TextHero, maxLines = 1)
         val items = row.items.orEmpty()
