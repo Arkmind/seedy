@@ -1,5 +1,6 @@
 import { SERVER_URL, get, post } from '../api/client';
 import type { PlaybackPrefs, SkipMode, SubtitlePrefs } from '../api/seedy';
+import { GOOGLE_CAST } from '../lib/cast';
 import { createStore, removeLocal, safeLocal, saveLocal } from '../lib/store';
 import { formatNumber } from '../lib/i18n';
 import { softMode, type SoftMode } from './soft-profile';
@@ -432,7 +433,8 @@ export function seekSteps(dev: DeviceSettings, pb: PlaybackPrefs): { back: numbe
    so the header's cast button can use it without pulling in the player. */
 export function applyCastQuality(sessionId: string) {
   const bps = deviceStore.get().qualityCast;
-  if (!bps) return;
+  // Google Cast takes it with what it's sent.
+  if (!bps || sessionId === GOOGLE_CAST) return;
   void post<void>(`/Sessions/${sessionId}/Command`, { Name: 'SetMaxStreamingBitrate', Arguments: { MaxBitrate: String(bps) } }).catch(() => undefined);
 }
 

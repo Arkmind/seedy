@@ -17,6 +17,7 @@ import { ListScreen } from './screens/browse/Lists';
 import { SignIn } from './screens/SignIn';
 import { NotFound } from './screens/NotFound';
 import { Unreachable } from './screens/Unreachable';
+import { resumeGoogleCast } from './lib/google-cast';
 import { startReadyWatch } from './screens/requests/ready';
 import { listenForPush, syncPush } from './lib/push';
 import { MeduToastHost } from './ui/medu-toast';
@@ -170,7 +171,7 @@ export function App() {
   const loc = useLocation();
   const me = useStore(meStore);
   useEffect(() => {
-    if (state === 'ready') { startReadyWatch(); syncPush(); startEngine(); watchConnection(); }
+    if (state === 'ready') { startReadyWatch(); syncPush(); startEngine(); watchConnection(); resumeGoogleCast(); }
     if (state === 'offlineMode') startEngine();
     if (state === 'signedOut') stopEngine(true);
   }, [state]);

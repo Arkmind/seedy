@@ -118,6 +118,12 @@ a.ap-bar-sub:hover { color: #ffffff; }
 
 .ap-bar-btn.is-active { background: var(--seedy-surface); color: #ffffff; }
 
+/* The same bar for what a Google Cast device plays (ui/cast-bar.tsx): a poster, and the TV's name in the accent. */
+.cast-poster { flex: none; width: 44px; height: 64px; border-radius: 8px; overflow: hidden; background: var(--seedy-surface); }
+.cast-poster img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cast-device { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--seedy-accent); white-space: nowrap; }
+.cast-bar .ap-bar-right { gap: 8px; }
+
 /* What an icon button does, on hover (the bar's buttons are icons only). */
 .ap-bar [data-tip], .ap-pop [data-tip] { position: relative; }
 .ap-bar [data-tip]::after, .ap-pop [data-tip]::after {
@@ -177,6 +183,9 @@ a.ap-bar-sub:hover { color: #ffffff; }
   .ap-bar-cover { width: 48px; height: 48px; border-radius: 9px; }
   .ap-bar-left { gap: 12px; }
   .ap-bar-fav, .ap-bar-right { display: none; }
+  .cast-bar { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .cast-bar .ap-bar-right { display: flex; }
+  .cast-poster { width: 34px; height: 48px; border-radius: 7px; }
   .ap-bar-mid { position: static; }
   .ap-bar-controls { gap: 4px; }
   .ap-bar-controls .is-hide-phone { display: none; }

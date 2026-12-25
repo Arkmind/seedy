@@ -1,6 +1,6 @@
 # Seedy privacy policy
 
-*Last updated: 12 December 2026* · [Version française](#politique-de-confidentialité-de-seedy)
+*Last updated: 25 December 2026* · [Version française](#politique-de-confidentialité-de-seedy)
 
 Seedy is an app for your own [Jellyfin](https://jellyfin.org) media server: the Android app for phones and TVs, the web
 app, and the Jellyfin plugin they work with. This policy covers all three. Seedy is an independent open-source project,
@@ -48,6 +48,10 @@ download in the app deletes it right away.
 - **The Movie Database** (`image.tmdb.org`): posters of titles you can request are loaded from TMDB.
   [TMDB's privacy policy](https://www.themoviedb.org/privacy-policy)
 - **YouTube**: trailers open on YouTube. [Google's privacy policy](https://policies.google.com/privacy)
+- **Google Cast**: in the web app, opening the "Play on" menu loads Google's casting script, which finds the TVs and
+  speakers on your network. If you cast, your TV opens Jellyfin's own player page (`apps.jellyfin.org`) and gets your
+  server's address and your sign-in token, so it can play from your server.
+  [Google's privacy policy](https://policies.google.com/privacy)
 - **Your local network**: when you add a server, the app looks for Jellyfin servers on your Wi-Fi. The message stays on
   your network.
 - **Services your admin connects** (such as Seerr for requests) are reached through your Jellyfin server, not by the
@@ -88,7 +92,7 @@ Questions about this policy: [open an issue](https://github.com/Arkmind/seedy/is
 
 # Politique de confidentialité de Seedy
 
-*Dernière mise à jour : 12 décembre 2026*
+*Dernière mise à jour : 25 décembre 2026*
 
 Seedy est une application pour votre propre serveur multimédia [Jellyfin](https://jellyfin.org) : l’application
 Android pour téléphones et TV, l’application web, et le plugin Jellyfin qui les fait fonctionner. Cette politique
@@ -136,6 +140,10 @@ Admin › Utilisateurs. Retirer une entrée de l’historique ou un télécharge
   disponible.
 - **The Movie Database** (`image.tmdb.org`) : les affiches des titres que vous pouvez demander viennent de TMDB.
 - **YouTube** : les bandes-annonces s’ouvrent sur YouTube.
+- **Google Cast** : dans l’application web, ouvrir le menu « Lire sur » charge le script de diffusion de Google, qui
+  trouve les TV et enceintes de votre réseau. Si vous diffusez, votre TV ouvre la page de lecture de Jellyfin
+  (`apps.jellyfin.org`) et reçoit l’adresse de votre serveur et votre jeton de connexion, pour lire depuis votre
+  serveur.
 - **Votre réseau local** : quand vous ajoutez un serveur, l’application cherche les serveurs Jellyfin de votre Wi-Fi.
   Le message reste sur votre réseau.
 - **Les services connectés par l’administrateur** (comme Seerr pour les demandes) passent par votre serveur Jellyfin,

@@ -55,14 +55,14 @@ export function AIcon({ name, size = 18, stroke = 2.2, class: cls, filled, style
   );
 }
 
-/* ±30 s: the seconds inside the arrow, as on the Audiobook board. */
-export function Skip30({ dir, size = 28 }: { dir: 'back' | 'forward'; size?: number }) {
+/* ±30 s (or [n]): the seconds inside the arrow, as on the Audiobook board. */
+export function Skip30({ dir, size = 28, n = 30 }: { dir: 'back' | 'forward'; size?: number; n?: number }) {
   const back = dir === 'back';
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" class="ic" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
       {back ? <path d="M4.5 12a7.5 7.5 0 1 0 2.3-5.4" /> : <path d="M19.5 12a7.5 7.5 0 1 1-2.3-5.4" />}
       {back ? <path d="M4.5 4v3.5H8" /> : <path d="M19.5 4v3.5H16" />}
-      <text x="12" y="15.2" fill="currentColor" style="stroke: none; font-size: 7.5px; font-weight: 800; text-anchor: middle; font-family: var(--font)">30</text>
+      <text x="12" y="15.2" fill="currentColor" style="stroke: none; font-size: 7.5px; font-weight: 800; text-anchor: middle; font-family: var(--font)">{n}</text>
     </svg>
   );
 }
