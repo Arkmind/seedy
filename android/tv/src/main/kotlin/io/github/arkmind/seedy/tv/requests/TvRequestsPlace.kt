@@ -192,7 +192,7 @@ fun TvRequestsScreen(
                                 contentPadding = PaddingValues(start = CardRowRingRoom, end = 96.bp, top = CardRowRingRoom, bottom = CardRowRingRoom),
                             ) {
                                 if (items == null) {
-                                    items(7) { Box(Modifier.width(196.bp).aspectRatio(2f / 3f).clip(RoundedCornerShape(16.bp)).background(SeedyColors.Surface)) }
+                                    items(7) { TitleCardSkeleton() }
                                 } else {
                                     itemsIndexed(items, key = { _, it -> "${it.mediaType}:${it.tmdbId}" }) { j, title ->
                                         TitleCard(
@@ -213,6 +213,18 @@ fun TvRequestsScreen(
     }
     val firstLoaded = rows.firstOrNull()?.items?.firstOrNull()
     FocusWhen(firstLoaded != null, firstCard)
+}
+
+/** A [TitleCard]'s stand-in while its row loads: as tall, so the rows under it stay put. */
+@Composable
+fun TitleCardSkeleton() {
+    Column(Modifier.width(196.bp), verticalArrangement = Arrangement.spacedBy(10.bp)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(16.bp)).background(SeedyColors.Surface))
+        Column(verticalArrangement = Arrangement.spacedBy(3.bp)) {
+            SText("", size = 18.bsp, weight = 800, maxLines = 1)
+            SText("", size = 16.bsp, maxLines = 1)
+        }
+    }
 }
 
 /** The board's 60 px "Search Seerr" button, translucent at rest, light when focused. */

@@ -25,8 +25,10 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jellyfin.sdk.model.api.BaseItemDto
 
 /** Home for both screen sets: the hero's titles and the rows, each filling in as its titles arrive. */
@@ -44,6 +46,8 @@ class HomeViewModel(private val session: UserSession) : ViewModel() {
         val seerr: List<SeerrTitle>? = null,
     ) {
         val seerrRow: Boolean get() = row.kind in Home.SeerrKinds
+        /** Its titles aren't here yet. */
+        val loading: Boolean get() = if (seerrRow) seerr == null else items == null
     }
 
     data class State(
@@ -61,6 +65,9 @@ class HomeViewModel(private val session: UserSession) : ViewModel() {
         val visibleRows: List<Row> by lazy(LazyThreadSafetyMode.PUBLICATION) {
             rows.filter { if (it.seerrRow) it.seerr == null || it.seerr.isNotEmpty() else it.items == null || it.items.isNotEmpty() }
         }
+
+        /** How many of [visibleRows], from the top, are in their final place: the first one still loading may turn out empty and go. */
+        val placedRows: Int by lazy(LazyThreadSafetyMode.PUBLICATION) { visibleRows.indexOfFirst { it.loading }.let { if (it < 0) visibleRows.size else it } }
     }
 
     private val _state = MutableStateFlow(State())
@@ -102,10 +109,18 @@ class HomeViewModel(private val session: UserSession) : ViewModel() {
                 ensureActive()
                 _state.update { it.copy(featured = featured) }
             }
-            // From the top: the rows on screen get the first connections.
-            for (row in list) launch { fill(row, libraries) }
+            // The rows on screen first, then the others: a server asked for all of them at once answers each one later.
+            val onScreen = list.take(OnScreen).map { row -> launch { fill(row, libraries) } }
+            withTimeoutOrNull(HeadStartMs) { onScreen.joinAll() }
+            for (row in list.drop(OnScreen)) launch { fill(row, libraries) }
             launch { loadWrapped() }
         }
+    }
+
+    private companion object {
+        /** Rows a TV or a phone shows without scrolling, and how long the ones under them wait for these. */
+        const val OnScreen = 3
+        const val HeadStartMs = 600L
     }
 
     private suspend fun loadWrapped() {

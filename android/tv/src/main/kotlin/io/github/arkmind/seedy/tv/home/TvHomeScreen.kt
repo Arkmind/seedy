@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListPrefetchStrategy
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -67,13 +68,17 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import io.github.arkmind.seedy.core.feature.HomeViewModel
 import io.github.arkmind.seedy.core.format.cardTitle
 import io.github.arkmind.seedy.core.format.episodeShort
@@ -102,6 +107,7 @@ import io.github.arkmind.seedy.tv.parts.focusSoon
 import io.github.arkmind.seedy.tv.parts.maybeFocus
 import io.github.arkmind.seedy.tv.parts.rememberSettled
 import io.github.arkmind.seedy.tv.requests.TitleCard
+import io.github.arkmind.seedy.tv.requests.TitleCardSkeleton
 import io.github.arkmind.seedy.tv.requests.titleAction
 import io.github.arkmind.seedy.tv.shell.RailInset
 import io.github.arkmind.seedy.ui.components.Artwork
@@ -111,6 +117,7 @@ import io.github.arkmind.seedy.ui.theme.LocalAccent
 import io.github.arkmind.seedy.ui.theme.LocalViewer
 import io.github.arkmind.seedy.ui.theme.SText
 import io.github.arkmind.seedy.ui.theme.SeedyColors
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
@@ -156,10 +163,20 @@ fun TvHomeScreen(
         mutableStateOf(rows.firstNotNullOfOrNull { r -> r.items?.firstOrNull { returnTo != null && spotOf(r, it) == returnTo }?.let { HeroPick(it, r.title) } })
     }
     var focusedRow by remember { mutableIntStateOf(rows.indexOfFirst { r -> returnTo?.startsWith(r.row.id + "|") == true }.coerceAtLeast(0)) }
-    val firstLoaded = rows.firstOrNull()?.items?.firstOrNull()
-    val resting = remember(state) {
-        state.featured?.firstOrNull()?.let { HeroPick(it.item, it.reasonText) } ?: firstLoaded?.let { HeroPick(it, rows.first().title) }
+    // Rows show in order, so one that turns out empty goes unseen instead of moving those under it; up to a point, as
+    // a row can take long (Seerr's, when it doesn't answer).
+    var inOrder by remember { mutableStateOf(true) }
+    LaunchedEffect(state.loading) {
+        if (!state.loading) { delay(1500); inOrder = false }
     }
+    val firstLoaded = rows.firstOrNull()?.items?.firstOrNull()
+    // Seedy's featured title only when the first row has none to show: the remote lands on that row's first card.
+    val resting = remember(state) {
+        firstLoaded?.let { HeroPick(it, rows.first().title) }
+            ?: state.featured?.firstOrNull()?.takeIf { state.placedRows > 0 || rows.isEmpty() }?.let { HeroPick(it.item, it.reasonText) }
+    }
+    // Until the remote lands on the first card, that card (or its stand-in) already has the size it takes under it.
+    var landed by remember { mutableStateOf(returnTo != null) }
     val hero = { pick.value ?: resting }
     val list = rememberLazyListState()
     val glide = rememberRowGlide(list)
@@ -168,7 +185,7 @@ fun TvHomeScreen(
     Box(Modifier.fillMaxSize().background(SeedyColors.Bg)) {
         Backdrop { hero()?.item }
         Column(Modifier.fillMaxSize().padding(start = RailInset, top = 104.bp), verticalArrangement = Arrangement.spacedBy(44.bp - CardRowRingRoom)) {
-            Hero(hero)
+            Hero(hero, loading = state.loading || rows.firstOrNull()?.loading == true)
             // Rows are 44 px apart on the board; each card row keeps 12 px above and below for the focus ring, taken from the gaps.
             // The list doesn't follow focus by itself (it would scroll just enough to show the card, leaving the row
             // above half in view): the row in use is scrolled to the top instead, title and all.
@@ -186,9 +203,11 @@ fun TvHomeScreen(
                         },
                     )
                 }
+                if (state.loading && rows.isEmpty()) items(3, key = { "loading$it" }) { RowSkeleton(landing = it == 0) }
                 val first = if (banner != null) 1 else 0
                 itemsIndexed(rows, key = { _, r -> r.row.id }) { index, row ->
-                    TvRow(
+                    if (row.loading || (inOrder && index >= state.placedRows)) RowSkeleton(landing = index == 0 && !landed, posters = row.seerrRow)
+                    else TvRow(
                         row = row,
                         active = index == focusedRow,
                         firstCard = if (index == 0) firstCard else null,
@@ -210,6 +229,7 @@ fun TvHomeScreen(
                         returnTo = returnTo,
                         returnCard = returnCard,
                         toStart = toStart && index == 0,
+                        landing = index == 0 && !landed,
                         continuing = if (row.row.kind == "continue" && onFinish != null) { item ->
                             fun finish(watched: Boolean) {
                                 // The card goes: the remote moves to the one after it (or before it, at the end of the row).
@@ -253,6 +273,7 @@ fun TvHomeScreen(
             list.scrollToItem(0)
         }
         firstCard.focusSoon()
+        landed = true
         toStart = false
     }
     // Tells Android when Home can be used, so it readies what the launch needs (and launches can be timed).
@@ -270,6 +291,7 @@ private fun spotOf(row: HomeViewModel.Row, title: SeerrTitle) = "${row.row.id}|$
 @Composable
 private fun Backdrop(item: () -> BaseItemDto?) {
     val viewer = LocalViewer.current
+    val context = LocalContext.current
     val shown by rememberSettled(quiet = 250, always = true, value = item)
     val url = shown?.takeIf { viewer.backdrops }?.let { viewer.images?.backdrop(it, 1480) }
     // From the oldest to the newest: a picture fades in over the others once it's loaded, and they go when it covers them.
@@ -308,7 +330,7 @@ private fun Backdrop(item: () -> BaseItemDto?) {
                 // The picture itself is drawn see-through: no copy of the page to blend, as an ordinary fade makes.
                 val fade = Modifier.fillMaxSize().graphicsLayer { alpha = shade.value; compositingStrategy = CompositingStrategy.ModulateAlpha }
                 if (picture.blank) Box(fade.background(SeedyColors.Bg))
-                else AsyncImage(picture.url, null, fade, contentScale = ContentScale.Crop, onSuccess = { picture.loaded = true }, onError = { picture.blank = true; picture.loaded = true })
+                else AsyncImage(remember { ImageRequest.Builder(context).data(picture.url).crossfade(false).build() }, null, fade, contentScale = ContentScale.Crop, onSuccess = { picture.loaded = true }, onError = { picture.blank = true; picture.loaded = true })
             }
         }
     }
@@ -325,10 +347,19 @@ private class Picture(val url: String?) {
  * rows (up to 304 px), and past that the overview gives up lines: the time left is never the one cut.
  */
 @Composable
-private fun Hero(hero: () -> HeroPick?) {
+private fun Hero(hero: () -> HeroPick?, loading: Boolean) {
     val pick = rememberSettled(quiet = 150, value = hero).value
     Column(Modifier.width(900.bp).height(272.bp).wrapContentHeight(Alignment.Top, unbounded = true).heightIn(max = 304.bp), verticalArrangement = Arrangement.spacedBy(14.bp)) {
-        if (pick == null) return@Column
+        if (pick == null) {
+            if (loading) {
+                Block(200.bp, 18.bp)
+                Block(620.bp, 68.bp)
+                Block(280.bp, 22.bp)
+                Block(820.bp, 22.bp)
+                Block(560.bp, 22.bp)
+            }
+            return@Column
+        }
         val item = pick.item
         val accent = LocalAccent.current
         if (pick.reason.isNotBlank()) {
@@ -364,6 +395,39 @@ private fun Hero(hero: () -> HeroPick?) {
     }
 }
 
+/** A piece of the page still on its way. */
+@Composable
+private fun Block(width: Dp, height: Dp, modifier: Modifier = Modifier) =
+    Box(modifier.size(width, height).background(SeedyColors.Surface, RoundedCornerShape(8.bp)))
+
+/**
+ * A [TvRow]'s stand-in while it loads, exactly as tall: its titles come in without moving the page. [landing]: the row
+ * the remote lands on, its first card as large as it gets there. Without the row's name: it may go, if it has no titles.
+ */
+@Composable
+private fun RowSkeleton(landing: Boolean = false, posters: Boolean = false) {
+    Column(Modifier.padding(top = CardRowRingRoom), verticalArrangement = Arrangement.spacedBy(18.bp - CardRowRingRoom)) {
+        Box(contentAlignment = Alignment.CenterStart) {
+            SText("", size = 24.bsp, weight = 800, maxLines = 1)
+            Block(240.bp, 20.bp)
+        }
+        Row(
+            Modifier.padding(vertical = CardRowRingRoom).fillMaxWidth().wrapContentWidth(Alignment.Start, unbounded = true),
+            horizontalArrangement = Arrangement.spacedBy(28.bp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (posters) repeat(8) { TitleCardSkeleton() }
+            else repeat(5) { i ->
+                val width = if (landing && i == 0) CardFocused else CardWidth
+                Box(Modifier.size(width, width * 9f / 16f).background(SeedyColors.Surface, RoundedCornerShape(18.bp)))
+            }
+        }
+    }
+}
+
+/** The board's landscape card, at rest and under the remote. */
+private val CardWidth = 384.bp
+private val CardFocused = 420.bp
+
 /**
  * 80 px, or smaller (down to 52 px) so the title fits the hero's 900 px on one line where it can: two lines
  * cost the hero its spare room. Noto Sans Black capitals run about 0.72 em.
@@ -390,6 +454,7 @@ private fun TvRow(
     returnTo: String? = null,
     returnCard: FocusRequester? = null,
     toStart: Boolean = false,
+    landing: Boolean = false,
     continuing: ((BaseItemDto) -> TvQuickExtras)? = null,
     focusFor: (UUID) -> FocusRequester? = { null },
 ) {
@@ -428,6 +493,7 @@ private fun TvRow(
                     kind = row.row.kind,
                     modifier = (if (i == 0 && firstCard != null) Modifier.focusRequester(firstCard) else Modifier)
                         .maybeFocus(focusFor(item.id)).maybeFocus(returnCard.takeIf { returnTo != null && spotOf(row, item) == returnTo }),
+                    landing = landing && i == 0,
                     onFocus = { onFocus(item, spotOf(row, item)) },
                     onClick = { onOpen(item) },
                     onPlay = { onPlay(item) },
@@ -451,6 +517,8 @@ private fun TvCard(
     onClick: () -> Unit,
     onPlay: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The remote is about to land on it: it has its size under the remote from the start. */
+    landing: Boolean = false,
     extras: TvQuickExtras? = null,
 ) {
     val viewer = LocalViewer.current
@@ -460,7 +528,7 @@ private fun TvCard(
         if (playable && e.type == KeyEventType.KeyDown && (e.key == Key.MediaPlay || e.key == Key.MediaPlayPause)) { onPlay(); true } else false
     }
     TvPressable(onClick, modifier.onFocusChanged { if (it.isFocused) onFocus() }.then(keys).tvQuickHold(item, extras)) { focused ->
-        val width = animateDpAsState(if (focused) 420.bp else 384.bp, label = "card")
+        val width = animateDpAsState(if (focused || landing) CardFocused else CardWidth, label = "card")
         Box(
             Modifier.animatedSize({ width.value }, { it * 9f / 16f }).focusRing(focused, radius = 18.bp, gap = 4.bp, ring = 5.bp)
                 .clip(RoundedCornerShape(18.bp)),
