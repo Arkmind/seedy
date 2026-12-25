@@ -18,7 +18,8 @@ class FakeJellyfin(private vararg val people: String) {
     var answers: Map<String, String> = emptyMap()
 
     init {
-        thread(isDaemon = true) { runCatching { while (true) answer(socket.accept()) } }
+        // Someone hanging up halfway (a load that was cancelled) doesn't stop it answering the others.
+        thread(isDaemon = true) { runCatching { while (true) socket.accept().let { runCatching { answer(it) } } } }
     }
 
     private fun answer(client: Socket) = client.use {
