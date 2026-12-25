@@ -68,9 +68,14 @@ class Device:
         return {line for line in text.splitlines() if re.match(r"^[HSP]*L", line)}
 
 
-def build() -> Path:
-    env = {**os.environ}
-    subprocess.run(["./gradlew", "-q", ":app:assembleRelease", "-PprofileBuild", "-PappVersion=99.0.0"], cwd=ANDROID, env=env, check=True)
+def version(serials: list[str]) -> str:
+    """The highest version installed on them, so the build installs over it and a normal one still does afterwards."""
+    found = [re.search(r"versionName=(\d+\.\d+\.\d+)", adb(s, "shell", f"dumpsys package {PKG}")) for s in serials]
+    return max((m.group(1) for m in found if m), key=lambda v: [int(n) for n in v.split(".")], default="1.0.0")
+
+
+def build(name: str) -> Path:
+    subprocess.run(["./gradlew", "-q", ":app:assembleRelease", "-PprofileBuild", f"-PappVersion={name}"], cwd=ANDROID, check=True)
     tools = sorted((SDK / "build-tools").iterdir())[-1]
     apk = ANDROID / "app/build/outputs/apk/release/app-release-unsigned.apk"
     signed = ANDROID / "app/build/outputs/apk/profile.apk"
@@ -110,8 +115,9 @@ def phone_walk(d: Device) -> None:
     """Home, a title's page and back, each tab, a library, search, then a few seconds of a video."""
     for _ in range(3):
         d.swipe(0.8, 0.3)
-    d.swipe(0.5, 0.5, 0.9, 0.2)
-    d.tap(0.3, 0.5, wait=3)
+    d.launch(3.5)
+    # The hero's (i), then its Play at the end (a 1080 x 2400 screen).
+    d.tap(0.89, 0.515, wait=3)
     d.swipe(0.8, 0.3)
     d.swipe(0.3, 0.8)
     d.keys(BACK, wait=1.5)
@@ -122,8 +128,9 @@ def phone_walk(d: Device) -> None:
         d.swipe(0.8, 0.3)
         d.swipe(0.8, 0.3)
         d.launch(3.5)
-    d.tap(0.3, 0.55, wait=3)
-    d.tap(0.3, 0.55, wait=6)
+    d.tap(0.3, 0.515, wait=8)
+    d.tap(0.5, 0.5, wait=1)
+    d.keys(BACK, wait=1.5)
 
 
 def record(serial: str, apk: Path) -> tuple[set[str], set[str]]:
@@ -139,18 +146,73 @@ def record(serial: str, apk: Path) -> tuple[set[str], set[str]]:
     return startup, everything
 
 
-def write(name: str, rules: set[str], add: bool) -> None:
-    path = OUT / name
-    if add and path.exists():
-        rules = rules | set(path.read_text().splitlines())
-    # One rule per class or method, with every flag it was seen with.
-    flags: dict[str, set[str]] = {}
-    for rule in rules:
-        at = rule.index("L")
-        flags.setdefault(rule[at:], set()).update(rule[:at])
+def pattern(rule: str) -> str:
+    """A rule's wildcards (** anything, * within a name, ? one letter) as a regular expression."""
+    out = re.escape(rule).replace(r"\*\*", ".*").replace(r"\*", "[^/;]*")
+    return out.replace(r"\?", ".")
+
+
+class Known:
+    """Rules in force already (the libraries bring their own): what they cover needn't be recorded."""
+
+    def __init__(self, lines: list[str]):
+        self.exact: dict[str, set[str]] = {}
+        self.of_class: dict[str, list] = {}
+        self.wide: list = []
+        for line in lines:
+            if "L" not in line or line.startswith("#"):
+                continue
+            flags, rule = split(line)
+            if "*" not in rule and "?" not in rule:
+                self.exact.setdefault(rule, set()).update(flags)
+                continue
+            owner, _, member = rule.partition("->")
+            if "*" in owner or "?" in owner:
+                self.wide.append((flags, re.compile(pattern(rule) + ("" if member else "(->.*)?"))))
+            else:
+                self.of_class.setdefault(owner, []).append((flags, re.compile(pattern(member))))
+
+    def covers(self, flags: set[str], rule: str) -> bool:
+        owner, _, member = rule.partition("->")
+        return (
+            (rule in self.exact and flags <= self.exact[rule])
+            or any(flags <= f and r.fullmatch(member) for f, r in self.of_class.get(owner, []))
+            or any(flags <= f and r.fullmatch(rule) for f, r in self.wide)
+        )
+
+
+def split(line: str) -> tuple[set[str], str]:
+    at = line.index("L")
+    return set(line[:at]), line[at:]
+
+
+def write(name: str, lines: set[str], known: Known) -> None:
+    """One line per class, one per method used in it, or one for the whole class from three methods on."""
+    classes: dict[str, set[str]] = {}
+    methods: dict[str, dict[str, set[str]]] = {}
+    for line in lines:
+        flags, rule = split(line)
+        if known.covers(flags, rule):
+            continue
+        owner, _, member = rule.partition("->")
+        if member:
+            methods.setdefault(owner, {}).setdefault(member, set()).update(flags)
+        else:
+            classes[rule] = flags
+    out = set(classes)
+    for owner, used in methods.items():
+        if len(used) >= 3 or "**(**)**" in used:
+            used = {"**(**)**": set().union(*used.values())}
+        out |= {"".join(f for f in "HSP" if f in flags) + owner + "->" + member for member, flags in used.items()}
     OUT.mkdir(parents=True, exist_ok=True)
-    path.write_text("".join(f"{''.join(f for f in 'HSP' if f in seen)}{rule}\n" for rule, seen in sorted(flags.items())))
-    print(f"{path.relative_to(ROOT)}: {len(flags)} rules, {path.stat().st_size // 1024} KB")
+    path = OUT / name
+    path.write_text("".join(f"{line}\n" for line in sorted(out, key=lambda line: line[line.index("L"):])))
+    print(f"{path.relative_to(ROOT)}: {len(out)} rules, {path.stat().st_size // 1024} KB")
+
+
+def recorded(name: str) -> set[str]:
+    path = OUT / name
+    return set(path.read_text().splitlines()) if path.exists() else set()
 
 
 def main() -> None:
@@ -158,12 +220,18 @@ def main() -> None:
     if not serials:
         sys.exit("No emulator is running.")
     add = "--add" in sys.argv
-    apk = build()
+    apk = build(version(serials))
+    # What the libraries bring, as the build merged it (the app's own rules are left out of it).
+    libraries = Known(next((ANDROID / "app/build/intermediates/merged_art_profile/release").rglob("*.txt")).read_text().splitlines())
+    startup = recorded("startup-prof.txt") if add else set()
+    everything = recorded("baseline-prof.txt") if add else set()
     for serial in serials:
-        startup, everything = record(serial, apk)
-        write("startup-prof.txt", startup, add)
-        write("baseline-prof.txt", everything, add)
-        add = True
+        first, all_ = record(serial, apk)
+        startup |= first
+        everything |= all_
+    # At launch it's about which classes sit together in the APK, the libraries' too.
+    write("startup-prof.txt", {line[line.index("L"):].partition("->")[0] for line in startup}, Known([]))
+    write("baseline-prof.txt", everything, libraries)
 
 
 if __name__ == "__main__":

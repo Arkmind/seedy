@@ -61,7 +61,11 @@ android {
         }
     }
 
-    if (forProfile) sourceSets.getByName("release").manifest.srcFile("src/profile/AndroidManifest.xml")
+    if (forProfile) {
+        sourceSets.getByName("release").manifest.srcFile("src/profile/AndroidManifest.xml")
+        // A new recording starts from nothing: the last one's rules would come back as if they had just run.
+        sourceSets.getByName("main").baselineProfiles.directories.clear()
+    }
     if (forPlay) sourceSets.getByName("release").manifest.srcFile("src/play/AndroidManifest.xml")
 
     buildTypes {
