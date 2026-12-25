@@ -51,7 +51,11 @@ import org.jellyfin.sdk.model.api.BaseItemKind
 /** The details page's downloads: what its buttons show and do, and the sheets they open. */
 @Stable
 class SavedDetails {
-    var ui: SavedUi? by mutableStateOf(null)
+    /**
+     * What the page's buttons show and do. Not state: it's made anew each time the page composes and read right after,
+     * so as state it would make the page compose again, every frame for as long as it's open.
+     */
+    var ui: SavedUi? = null
         internal set
     internal var choice by mutableStateOf<DownloadChoice?>(null)
     internal var removing by mutableStateOf<Pair<String, Set<String>>?>(null)
