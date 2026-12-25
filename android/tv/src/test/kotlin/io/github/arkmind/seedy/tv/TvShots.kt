@@ -157,6 +157,15 @@ class TvShots {
         }
     }
 
+    /** The home on its way in: every row and the hero hold their place. */
+    @Test
+    fun homeLoading() = shot("TVHomeLoading") {
+        Box(Modifier.fillMaxSize()) {
+            TvHomeScreen(HomeViewModel.State(), onOpen = {})
+            TvRail(tvPlaces(watchlist = false, requests = true), TvPlace.Home, onPlace = {}, onProfile = {}, onSettings = {})
+        }
+    }
+
     private val overview = "A night train is stopped by snow high in the mountains, and the only road down is watched by the people " +
         "they were running from. With the radio dead and the lamps going out, the crew has until morning to choose who walks."
 

@@ -1,5 +1,6 @@
 package io.github.arkmind.seedy.core.update
 
+import android.os.Build
 import io.github.arkmind.seedy.core.data.bool
 import io.github.arkmind.seedy.core.data.long
 import io.github.arkmind.seedy.core.data.objects
@@ -61,7 +62,16 @@ data class UpdateOffer(
     /** The APK to download, outside Google Play, and its SHA-256 (hex) when GitHub gives it. */
     val apkUrl: String? = null,
     val apkSha256: String? = null,
+    /** The APK's compile profile for this Android version, installed with it ([ApkInstaller]). */
+    val profile: ProfileFile? = null,
 )
+
+/**
+ * A release's "dex metadata" file: which of the app's code Android compiles while installing. Without it, an app from
+ * outside Google Play runs uncompiled (several times slower) until the device's next idle maintenance.
+ */
+@Serializable
+data class ProfileFile(val url: String, val sha256: String)
 
 /** A published release of the app on GitHub. */
 data class Release(
@@ -73,8 +83,9 @@ data class Release(
     val apkUrl: String?,
     val apkBytes: Long?,
     val apkSha256: String? = null,
+    val profile: ProfileFile? = null,
 ) {
-    fun offer() = UpdateOffer(version, code, ReleaseNotes.parse(body), url, apkBytes, false, apkUrl, apkSha256)
+    fun offer() = UpdateOffer(version, code, ReleaseNotes.parse(body), url, apkBytes, false, apkUrl, apkSha256, profile)
 }
 
 object Releases {
@@ -95,7 +106,8 @@ object Releases {
         }
     }.getOrNull()
 
-    fun parse(json: String): List<Release> =
+    /** [api]: this device's Android version, which decides the compile profile's format (none before Android 9). */
+    fun parse(json: String, api: Int = Build.VERSION.SDK_INT): List<Release> =
         (Json.parseToJsonElement(json) as? JsonArray).orEmpty().filterIsInstance<JsonObject>().mapNotNull { r ->
             if (r.bool("draft")) return@mapNotNull null
             val tag = r.str("tag_name") ?: return@mapNotNull null
@@ -111,9 +123,21 @@ object Releases {
                 url = r.str("html_url") ?: ReleasesPage,
                 apkUrl = apk?.str("browser_download_url"),
                 apkBytes = apk?.long("size")?.takeIf { it > 0 },
-                apkSha256 = apk?.str("digest")?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:"),
+                apkSha256 = apk?.sha256(),
+                profile = r.objects("assets").firstOrNull { it.str("name")?.endsWith(profileSuffix(api) ?: return@firstOrNull false) == true }
+                    ?.let { p -> ProfileFile(p.str("browser_download_url") ?: return@let null, p.sha256() ?: return@let null) },
             )
         }.sortedByDescending { it.code }
+
+    /** GitHub's checksum of a release's file, in hex. */
+    private fun JsonObject.sha256(): String? = str("digest")?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")
+
+    /** How the release workflow names the two formats (android-release.yml). */
+    private fun profileSuffix(api: Int): String? = when {
+        api >= 31 -> "-api31.dm"
+        api >= 28 -> "-api28.dm"
+        else -> null
+    }
 
     /**
      * Outside Google Play: the newest release with its APK attached that's newer than [installed]. Pre-releases only

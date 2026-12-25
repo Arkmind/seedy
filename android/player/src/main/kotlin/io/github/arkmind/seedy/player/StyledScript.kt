@@ -14,8 +14,9 @@ import java.net.URL
  * A styled subtitle (ASS or SSA) for libass to draw as the file has it ([StyledSubtitles]): the script in two parts
  * and the fonts packed in the file. [dialogue] holds the lines placed at the bottom by their margins, which rise above
  * the player's controls while they show; [rest] the others (signs, karaoke, top lines), which stay where they are.
+ * A part without a line is null: it needs no renderer of its own.
  */
-class StyledScript(val dialogue: ByteArray, val rest: ByteArray, val fonts: List<Font>) {
+class StyledScript(val dialogue: ByteArray?, val rest: ByteArray?, val fonts: List<Font>) {
     class Font(val name: String, val data: ByteArray)
 
     companion object {
@@ -28,15 +29,22 @@ class StyledScript(val dialogue: ByteArray, val rest: ByteArray, val fonts: List
                 val fonts = fontUrls.map { (name, u) -> async { gate.withPermit { runCatching { Font(name, download(u)) }.getOrNull() } } }
                 script.await() to fonts.awaitAll().filterNotNull()
             }
-            val (dialogue, rest) = split(text)
-            StyledScript(dialogue.toByteArray(), rest.toByteArray(), fonts)
+            of(text, fonts)
         }
 
         /** A script and fonts saved with a download ([fonts]: name to file); a font that can't be read is left out. */
         suspend fun read(file: java.io.File, fonts: List<Pair<String, java.io.File>>): StyledScript = withContext(Dispatchers.IO) {
-            val (dialogue, rest) = split(file.readText())
-            StyledScript(dialogue.toByteArray(), rest.toByteArray(), fonts.mapNotNull { (name, f) -> runCatching { Font(name, f.readBytes()) }.getOrNull() })
+            of(file.readText(), fonts.mapNotNull { (name, f) -> runCatching { Font(name, f.readBytes()) }.getOrNull() })
         }
+
+        /** [script] in its two parts, the ones without a line left out. */
+        internal fun of(script: String, fonts: List<Font>): StyledScript {
+            val (dialogue, rest) = split(script)
+            return StyledScript(dialogue.takeIf(::hasLines)?.toByteArray(), rest.takeIf(::hasLines)?.toByteArray(), fonts)
+        }
+
+        /** Whether a part [split] made has something to draw (its [Events] come last, their format line first). */
+        private fun hasLines(part: String) = LINE.find(part, part.lastIndexOf("[Events]\n").coerceAtLeast(0)) != null
 
         /**
          * The script as two scripts with the same header: the dialogue libass places at the bottom by its margins, and
@@ -87,6 +95,7 @@ class StyledScript(val dialogue: ByteArray, val rest: ByteArray, val fonts: List
         }
 
         private val DEFAULT_EVENT_FORMAT = listOf("layer", "start", "end", "style", "name", "marginl", "marginr", "marginv", "effect", "text")
+        private val LINE = Regex("""^\s*Dialogue:""", setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE))
         private val SIGN = Regex("""\\(?:pos|move|i?clip)\s*\(|\\p[1-9]""")
         private val ALIGN = Regex("""\\an?(\d{1,2})(?!\d)""")
         private val TAGS = Regex("""\{([^}]*)\}""")

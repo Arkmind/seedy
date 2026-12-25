@@ -1,5 +1,8 @@
 package io.github.arkmind.seedy.tv.details
 
+import coil3.request.ImageRequest
+import androidx.compose.ui.platform.LocalContext
+import io.github.arkmind.seedy.tv.home.TvBackdropWidth
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -125,7 +128,13 @@ fun TvDetailsScreen(state: DetailsViewModel.State, actions: TvDetailsActions, ca
     val episodesFocus = remember { FocusRequester() }
     Box(Modifier.fillMaxSize().background(SeedyColors.Bg)) {
         val art = item?.let { viewer.images?.backdrop(it, 1920) } ?: state.children?.firstNotNullOfOrNull { viewer.images?.backdrop(it, 1920) }
-        if (art != null && item?.type != BaseItemKind.PERSON && viewer.backdrops) AsyncImage(art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (art != null && item?.type != BaseItemKind.PERSON && viewer.backdrops) {
+            // Home's smaller one of the same picture meanwhile, when the title was opened from there.
+            val context = LocalContext.current
+            val small = item?.let { viewer.images?.backdrop(it, TvBackdropWidth) }
+            val request = remember(art, small) { ImageRequest.Builder(context).data(art).placeholderMemoryCacheKey(small).build() }
+            AsyncImage(request, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
         TvHeroShade()
         if (item == null) {
             if (!state.loading) {
@@ -204,6 +213,11 @@ private fun Hero(
                     SText(b, Modifier.border(2.bp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(9.bp)).padding(horizontal = 14.bp, vertical = 5.bp), size = 16.bsp, weight = 700, color = SeedyColors.Text)
                 }
             }
+        } else if (!state.badgesKnown && (isSeries || item.type == BaseItemKind.MOVIE || item.type == BaseItemKind.EPISODE)) {
+            // Their place, so the text and the buttons below don't move down when they come.
+            Row(horizontalArrangement = Arrangement.spacedBy(12.bp)) {
+                repeat(2) { SText("1080p", Modifier.background(SeedyColors.Surface, RoundedCornerShape(9.bp)).padding(horizontal = 14.bp, vertical = 5.bp).alpha(0f), size = 16.bsp, weight = 700) }
+            }
         }
         item.overview?.takeIf { it.isNotBlank() }?.let { SText(it, Modifier.width(940.bp), size = 22.bsp, lineHeight = 1.5f, color = SeedyColors.TextHero, maxLines = 3) }
         if (item.type != BaseItemKind.PERSON) {
@@ -219,6 +233,8 @@ private fun Hero(
                 HeroButton(label, if (state.again) WebIcons.Restart else WebIcons.Play, actions.onPlay, Modifier.focusRequester(playFocus), primary = true)
                 if (!isSeries && !isList && !played && item.inProgress) HeroButton(t("Start over"), WebIcons.Restart, actions.onStartOver)
                 if (isSeries) HeroButton(t("Episodes"), AppIcons.Episodes, onEpisodes)
+                // The rest comes with the server's title, all at once: Trailer and Download would come in between.
+                if (!state.whole) return@Row
                 if (state.hasTrailer && actions.saved?.offline != true) HeroButton(t("Trailer"), WebIcons.Trailer, actions.onTrailer)
                 actions.saved?.let { s -> HeroButton(s.label, s.icon, s.onClick) }
                 if (isSeries && canRequest && gaps.open.isNotEmpty()) {

@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -225,6 +227,11 @@ fun GuideView(
                     val span = Duration.between(state.windowStart, state.day.plusDays(1).atTime(5, 0)).toMinutes().coerceAtLeast(90)
                     val total = perMinute * span.toFloat()
                     val nowOffset = perMinute * Duration.between(state.windowStart, state.now).toMinutes().toFloat()
+                    // Programmes are drawn a screen and a half around the view, moved on by the half hour as it scrolls: the
+                    // whole day in every row would be hundreds of them.
+                    val halfHour = with(LocalDensity.current) { (perMinute * 30f).toPx() }
+                    val at by remember(halfHour) { derivedStateOf { (scroll.value / halfHour).toInt() * 30L } }
+                    val near = (at - 150)..(at + 270)
                     Column {
                         // Header: the half hours.
                         // The board's rows are 32 and 58 px plus a 1 px border under each.
@@ -263,7 +270,7 @@ fun GuideView(
                                                 val e = p.endDate ?: continue
                                                 val a = Duration.between(state.windowStart, s).toMinutes().coerceAtLeast(0)
                                                 val b = Duration.between(state.windowStart, e).toMinutes().coerceAtMost(span)
-                                                if (b <= a) continue
+                                                if (b <= a || b < near.first || a > near.last) continue
                                                 val sel = selected?.second?.id == p.id
                                                 val airing = LiveTv.isAiring(p, state.now)
                                                 Box(Modifier.offset(x = perMinute * a.toFloat()).width(perMinute * (b - a).toFloat()).fillMaxHeight().padding(start = 2.dp, end = 2.dp, top = 4.dp, bottom = 5.dp)) {

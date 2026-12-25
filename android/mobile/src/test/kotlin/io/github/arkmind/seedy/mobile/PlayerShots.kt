@@ -24,6 +24,7 @@ import io.github.arkmind.seedy.ui.components.BoardScene
 import androidx.compose.ui.geometry.Rect
 import java.time.LocalTime
 import io.github.arkmind.seedy.mobile.player.TracksPanel
+import io.github.arkmind.seedy.player.PlayerClock
 import io.github.arkmind.seedy.player.PlayerState
 import io.github.arkmind.seedy.ui.theme.SeedyTheme
 import org.jellyfin.sdk.model.api.ChapterInfo
@@ -60,8 +61,10 @@ class PlayerShots {
             isTextSubtitleStream = type == MediaStreamType.SUBTITLE, supportsExternalStream = true,
         )
 
+    private val clock = PlayerClock(positionMs = 108_000, durationMs = runtime, bufferedMs = (runtime * 0.24).toLong())
+
     private val state = PlayerState(
-        item = item, loading = false, playing = true, positionMs = 108_000, durationMs = runtime, bufferedMs = (runtime * 0.24).toLong(),
+        item = item, loading = false, playing = true,
         segments = listOf(
             MediaSegmentDto(id = UUID.randomUUID(), itemId = item.id, type = MediaSegmentType.INTRO, startTicks = (ticks * 0.01).toLong(), endTicks = (ticks * 0.04).toLong()),
             MediaSegmentDto(id = UUID.randomUUID(), itemId = item.id, type = MediaSegmentType.OUTRO, startTicks = (ticks * 0.96).toLong(), endTicks = ticks),
@@ -92,7 +95,7 @@ class PlayerShots {
         compose.setContent {
             SeedyTheme {
                 PhonePlayerScreen(
-                    state = state, controls = name == "AndroidPlayer", locked = false, seekBack = 10, seekForward = 30, actions = actions,
+                    state = state, time = { clock }, controls = name == "AndroidPlayer", locked = false, seekBack = 10, seekForward = 30, actions = actions,
                     onToggleControls = {}, video = { Box(Modifier.fillMaxSize().background(Color(0xFF1A232E))) }, panel = panel,
                 )
             }
@@ -177,7 +180,7 @@ class PlayerShots {
         compose.setContent {
             SeedyTheme {
                 PhonePlayerScreen(
-                    state = state, controls = false, locked = false, seekBack = 10, seekForward = 30, actions = actions, onToggleControls = {},
+                    state = state, time = { clock }, controls = false, locked = false, seekBack = 10, seekForward = 30, actions = actions, onToggleControls = {},
                     video = { io.github.arkmind.seedy.ui.components.PassScene(Modifier.fillMaxSize()) {} },
                     swiping = Swipe(SwipeSide.Brightness, 0.6f),
                 )

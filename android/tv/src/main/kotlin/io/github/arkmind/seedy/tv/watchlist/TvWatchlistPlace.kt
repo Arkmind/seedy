@@ -1,5 +1,6 @@
 package io.github.arkmind.seedy.tv.watchlist
 
+import io.github.arkmind.seedy.core.session.UserSession
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,12 +56,16 @@ import io.github.arkmind.seedy.ui.theme.SeedyColors
 import io.github.arkmind.seedy.ui.theme.currentSession
 import org.jellyfin.sdk.model.api.BaseItemDto
 
+/** The page's, or the one the rail made as it rested here (TvApp's WarmPlace). */
+@Composable
+internal fun watchlistViewModel(session: UserSession): WatchlistViewModel = viewModel { WatchlistViewModel(session) }
+
 /** The rail's Watchlist (no board: the TV Favorites place's layout). */
 @Composable
 fun TvWatchlistPlace() {
     val session = currentSession()
     val nav = LocalTvNav.current
-    val vm = viewModel { WatchlistViewModel(session) }
+    val vm = watchlistViewModel(session)
     val state by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.refresh() }
     TvWatchlistScreen(state, onShow = vm::show, onOpen = nav::open, onTitle = { nav.openSeerr(it.mediaType, it.tmdbId, it.jellyfinItemId) })

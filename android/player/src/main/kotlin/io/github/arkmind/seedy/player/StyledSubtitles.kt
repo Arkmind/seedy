@@ -34,8 +34,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /**
  * libass drawing a [StyledScript], frame by frame: fonts, karaoke, signs, drawings and effects as the file has them.
@@ -44,8 +46,12 @@ import kotlin.math.roundToInt
 class StyledSubtitles private constructor(
     private val thread: java.util.concurrent.ExecutorService,
     private val ass: Ass,
-    private val parts: List<Part>,
+    private val dialogue: Part?,
+    private val rest: Part?,
+    /** The video's frames a second (0: unknown); a subtitle has nothing new to show in between ([videoFrameMs]). */
+    val frameRate: Float,
 ) {
+    private val parts = listOfNotNull(dialogue, rest)
     private val dispatcher = thread.asCoroutineDispatcher()
     @Volatile private var closed = false
     private var size = IntArray(4)
@@ -91,7 +97,7 @@ class StyledSubtitles private constructor(
                 changed = true
             }
         }
-        if (changed) Frame(width, height, parts[0].pieces, parts[1].pieces) else null
+        if (changed) Frame(width, height, dialogue?.pieces.orEmpty(), rest?.pieces.orEmpty()) else null
     }
 
     /** Stops drawing at once; libass is freed on its thread after the frame under way. Twice is fine. */
@@ -109,23 +115,23 @@ class StyledSubtitles private constructor(
     }
 
     companion object {
-        /** libass set up with [script]'s fonts and both its parts (fonts and scripts load on libass's thread). */
-        suspend fun open(script: StyledScript): StyledSubtitles {
+        /** libass set up with [script]'s fonts and its parts (fonts and scripts load on libass's thread), over a video of [frameRate]. */
+        suspend fun open(script: StyledScript, frameRate: Float = 0f): StyledSubtitles {
             val thread = Executors.newSingleThreadExecutor { r -> Thread(r, "seedy-libass").apply { isDaemon = true } }
             return try {
                 withContext(thread.asCoroutineDispatcher()) {
                     val ass = Ass()
                     for (f in script.fonts) ass.addFont(f.name, f.data)
-                    val parts = listOf(script.dialogue, script.rest).map { bytes ->
+                    fun part(bytes: ByteArray): Part {
                         val track = ass.createTrack()
                         track.readBuffer(bytes)
                         val render = ass.createRender()
                         render.setTrack(track)
                         // Each part has its own caches: 32 MB of drawn glyphs apiece keeps a TV box comfortable.
                         render.setCacheLimit(0, 32)
-                        Part(track, render)
+                        return Part(track, render)
                     }
-                    StyledSubtitles(thread, ass, parts)
+                    StyledSubtitles(thread, ass, script.dialogue?.let(::part), script.rest?.let(::part), frameRate)
                 }
             } catch (e: Throwable) {
                 thread.shutdown()
@@ -202,7 +208,8 @@ fun StyledSubtitlesOverlay(
                 // What libass draws now reaches the screen a few refreshes later (the drawing, then Compose's frame and
                 // the display's), while the video shows each picture on time: draw where the video will be by then.
                 val ahead = ((took + vsync - 1) / vsync + 2) * vsync / 1_000_000L
-                val t = player.currentPosition + (ahead * player.playbackParameters.speed).toLong() - offsetMs
+                // (At the start of that video frame: until the next one there's nothing to draw again.)
+                val t = videoFrameMs(player.currentPosition + (ahead * player.playbackParameters.speed).toLong(), subs.frameRate) - offsetMs
                 if (t == last) continue
                 last = t
                 val start = System.nanoTime()
@@ -235,6 +242,14 @@ private fun draw(canvas: android.graphics.Canvas, p: StyledSubtitles.Piece, pain
     // An alpha-only bitmap draws in the paint's colour.
     paint.color = p.color
     canvas.drawBitmap(p.mask, p.x.toFloat(), p.y.toFloat(), paint)
+}
+
+/** When the video frame on screen at [ms] came up, at [frameRate] frames a second (0: unknown, [ms] itself). */
+internal fun videoFrameMs(ms: Long, frameRate: Float): Long {
+    if (frameRate <= 0f || ms < 0) return ms
+    // Files round their frames' times to the millisecond: one that starts at 83.4 is there from 83.
+    val frame = floor((ms + 1) * frameRate.toDouble() / 1000)
+    return (frame * 1000 / frameRate).roundToLong()
 }
 
 /** Where a [vw] × [vh] picture sits in a [boxW] × [boxH] box, as the player's video frame places it. */

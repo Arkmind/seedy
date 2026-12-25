@@ -47,6 +47,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -123,17 +124,17 @@ fun TvSearchPlace() {
     // A phone typing on the TV (its "Remote · typing on the TV"): what it typed fills the search, and the phone sees
     // that Search asks for text, what's typed and the title focused here.
     val screen = LocalTvScreen.current
-    var focused by remember { mutableStateOf<BaseItemDto?>(null) }
+    val focused = remember { mutableStateOf<BaseItemDto?>(null) }
     if (screen != null) {
         LaunchedEffect(screen) { screen.text.filterNotNull().collect { vm.setText(it); screen.text.value = null } }
-        AskingForText(state.text, focused?.id?.toString())
+        AskingForText(state.text, focused)
     }
     // The mic button: Android's speech recognizer, when the TV has one.
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == Activity.RESULT_OK) r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let(vm::setText)
     }
-    TvSearchScreen(
-        state,
+    // Kept, so the keyboard and the results only follow what changes in them.
+    val actions = remember(vm, nav, voice) {
         TvSearchActions(
             onText = vm::setText,
             onEdit = { edit -> vm.setText(edit(vm.state.value.text)) },
@@ -148,12 +149,17 @@ fun TvSearchPlace() {
                 }
             },
             onOpen = { vm.remember(); nav.open(it) },
-            onFocus = { focused = it },
+            onFocus = { focused.value = it },
             onSeerr = vm::askSeerr,
             onSeerrTitle = { s -> vm.remember(); nav.openSeerr(s.mediaType, s.tmdbId, s.jellyfinItemId) },
-        ),
-    )
+        )
+    }
+    TvSearchScreen(state, actions)
 }
+
+/** Reads [focused] by itself: each move in the results would compose the whole page again. */
+@Composable
+private fun AskingForText(text: String, focused: State<BaseItemDto?>) = AskingForText(text, focused.value?.id?.toString())
 
 class TvSearchActions(
     val onText: (String) -> Unit = {},

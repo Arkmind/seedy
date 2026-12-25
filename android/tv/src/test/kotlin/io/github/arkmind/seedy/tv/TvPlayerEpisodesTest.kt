@@ -24,6 +24,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
+import io.github.arkmind.seedy.player.PlayerClock
 import io.github.arkmind.seedy.player.PlayerState
 import io.github.arkmind.seedy.tv.player.TvEpisodesPanel
 import io.github.arkmind.seedy.ui.theme.SeedyTheme
@@ -67,7 +68,7 @@ class TvPlayerEpisodesTest {
             SeedyTheme {
                 // Focusable, as the player around the panel is.
                 Box(Modifier.fillMaxSize().focusable()) {
-                    TvEpisodesPanel(state, seasonId, episodes, onSeason = { seasonId = it.id; episodes = season(seasons.indexOf(it) + 1) }, onEpisode = {})
+                    TvEpisodesPanel(state, { PlayerClock() }, seasonId, episodes, onSeason = { seasonId = it.id; episodes = season(seasons.indexOf(it) + 1) }, onEpisode = {})
                 }
             }
         }

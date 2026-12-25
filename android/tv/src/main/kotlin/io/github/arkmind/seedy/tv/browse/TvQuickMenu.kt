@@ -12,7 +12,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
@@ -73,17 +72,19 @@ val LocalTvQuickMenu = staticCompositionLocalOf<TvQuickMenu?> { null }
  * Held OK opens the card's menu instead of its page (the click comes on release, so the release is kept from it); the
  * remote's Menu key does too. Nothing changes where the place has no menu.
  */
-fun Modifier.tvQuickHold(item: BaseItemDto, extras: TvQuickExtras? = null): Modifier = composed {
+@Composable
+fun Modifier.tvQuickHold(item: BaseItemDto, extras: TvQuickExtras? = null): Modifier {
     val menu = LocalTvQuickMenu.current
-    if (menu == null || item.type == BaseItemKind.PERSON || item.type == BaseItemKind.TV_CHANNEL) return@composed Modifier
+    if (menu == null || item.type == BaseItemKind.PERSON || item.type == BaseItemKind.TV_CHANNEL) return this
     val self = remember { FocusRequester() }
-    tvHold { menu.open(item, self, extras) }.focusRequester(self)
+    return tvHold { menu.open(item, self, extras) }.focusRequester(self)
 }
 
 /** OK held down, or the Menu key: [onMenu]. */
-fun Modifier.tvHold(onMenu: () -> Unit): Modifier = composed {
+@Composable
+fun Modifier.tvHold(onMenu: () -> Unit): Modifier {
     var held by remember { mutableStateOf(false) }
-    onPreviewKeyEvent { e ->
+    return onPreviewKeyEvent { e ->
         val center = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
         when {
             e.key == Key.Menu && e.type == KeyEventType.KeyUp -> { onMenu(); true }

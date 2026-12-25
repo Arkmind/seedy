@@ -21,12 +21,16 @@ import io.github.arkmind.seedy.core.seedy.canRequest
 import io.github.arkmind.seedy.core.session.UserSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jellyfin.sdk.api.client.exception.InvalidStatusException
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
@@ -42,7 +46,12 @@ import java.util.UUID
  * series with its seasons and episodes, what Play starts, the format badges, and the seasons Seerr knows that aren't
  * on the server (Request). Movies are the same page without seasons; collections and people list their titles.
  */
-class DetailsViewModel(private val session: UserSession, private val id: UUID) : ViewModel() {
+class DetailsViewModel(
+    private val session: UserSession,
+    private val id: UUID,
+    /** The title as the card that opened the page has it, shown until the server's is in. */
+    known: BaseItemDto? = null,
+) : ViewModel() {
     private val browse = Browse(session)
 
     /** A season Seerr knows that isn't on the server: a dashed tab that opens the request sheet. */
@@ -84,6 +93,8 @@ class DetailsViewModel(private val session: UserSession, private val id: UUID) :
 
     data class State(
         val item: BaseItemDto? = null,
+        /** [item] is the server's, with all its page shows; false while it's only what a card knew. */
+        val whole: Boolean = item != null,
         val loading: Boolean = true,
         /** 404/400: the title isn't there, or this profile can't see it. */
         val missing: Boolean = false,
@@ -96,6 +107,8 @@ class DetailsViewModel(private val session: UserSession, private val id: UUID) :
         val episodesFor: UUID? = null,
         val target: Browse.Target? = null,
         val badges: List<String> = emptyList(),
+        /** [badges] are in, if there are any. */
+        val badgesKnown: Boolean = item != null,
         val seerr: SeerrDetails? = null,
         val similar: List<BaseItemDto>? = null,
         /** A collection's titles, a person's filmography. */
@@ -113,36 +126,39 @@ class DetailsViewModel(private val session: UserSession, private val id: UUID) :
                 item.type in setOf(BaseItemKind.MOVIE, BaseItemKind.EPISODE, BaseItemKind.VIDEO, BaseItemKind.SERIES)
         val tmdbId: Int get() = item?.providerIds?.entries?.firstOrNull { it.key.equals("Tmdb", ignoreCase = true) }?.value?.toIntOrNull() ?: 0
 
-        /** Season numbers with files on the server. */
-        val onServer: Set<Int> get() = seasons.orEmpty().filter { !it.isVirtual && (it.indexNumber ?: 0) > 0 }.mapNotNull { it.indexNumber }.toSet()
+        // From here on, worked out once per state: the pages read these several times each time they draw.
 
-        val gaps: Gaps get() = gapsFor(seasons.orEmpty(), seerr)
+        /** Season numbers with files on the server. */
+        val onServer: Set<Int> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+            seasons.orEmpty().filter { !it.isVirtual && (it.indexNumber ?: 0) > 0 }.mapNotNull { it.indexNumber }.toSet()
+        }
+
+        val gaps: Gaps by lazy(LazyThreadSafetyMode.PUBLICATION) { gapsFor(seasons.orEmpty(), seerr) }
 
         /** The season tabs: the server's seasons, with Seerr's missing ones in number order (specials last). */
-        val tabs: List<SeasonTab> get() {
+        val tabs: List<SeasonTab> by lazy(LazyThreadSafetyMode.PUBLICATION) {
             val g = gaps.missing
             val away = g.map { it.n }.toSet()
             // Jellyfin's placeholder seasons give way to the dashed tab for the same season.
             val list = seasons.orEmpty().filter { !(it.isVirtual && it.indexNumber in away) }
-            if (g.isEmpty()) return list.map { SeasonTab.OnServer(it) }
+            if (g.isEmpty()) return@lazy list.map { SeasonTab.OnServer(it) }
             val specials = list.filter { it.indexNumber == 0 }.map { SeasonTab.OnServer(it) }
             val rest = list.filter { it.indexNumber != 0 }.map { SeasonTab.OnServer(it) } + g.map { SeasonTab.Missing(it) }
-            return rest.sortedBy { it.number } + specials
+            rest.sortedBy { it.number } + specials
         }
 
         val selectedSeason: BaseItemDto? get() = seasons?.firstOrNull { it.id == selected }
         val shownEpisodes: List<BaseItemDto>? get() = episodes?.takeIf { episodesFor == selected }
 
         /** "4 seasons": Seerr's count when it knows more seasons than the server has. */
-        val seasonsLabel: String
-            get() {
-                val regular = seasons.orEmpty().count { (it.indexNumber ?: 1) > 0 && !it.isVirtual }
-                val n = maxOf(gaps.total, regular).takeIf { it > 0 } ?: item?.childCount ?: 0
-                return if (n > 0) tn(n, "{n} season", "{n} seasons") else ""
-            }
+        val seasonsLabel: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
+            val regular = seasons.orEmpty().count { (it.indexNumber ?: 1) > 0 && !it.isVirtual }
+            val n = maxOf(gaps.total, regular).takeIf { it > 0 } ?: item?.childCount ?: 0
+            if (n > 0) tn(n, "{n} season", "{n} seasons") else ""
+        }
     }
 
-    private val _state = MutableStateFlow(State())
+    private val _state = MutableStateFlow(State(item = known, whole = false, badgesKnown = false, loading = known == null))
     val state: StateFlow<State> = _state.asStateFlow()
     private var episodesJob: Job? = null
 
@@ -161,13 +177,16 @@ class DetailsViewModel(private val session: UserSession, private val id: UUID) :
             val item = try {
                 browse.item(id)
             } catch (e: InvalidStatusException) {
-                _state.update { it.copy(loading = false, missing = e.status == 404 || e.status == 400, error = true) }
+                _state.update { it.copy(item = null, loading = false, missing = e.status == 404 || e.status == 400, error = true) }
                 return@launch
             } catch (e: Exception) {
-                _state.update { it.copy(loading = false, error = true) }
+                _state.update { it.copy(item = null, loading = false, error = true) }
                 return@launch
             }
-            _state.update { it.copy(item = item, loading = false, error = false, hasTrailer = (item.localTrailerCount ?: 0) > 0 || !item.remoteTrailers.isNullOrEmpty()) }
+            _state.update { it.copy(item = item, whole = true, loading = false, error = false, hasTrailer = (item.localTrailerCount ?: 0) > 0 || !item.remoteTrailers.isNullOrEmpty()) }
+            if (!_state.value.hasTrailer && (item.type == BaseItemKind.MOVIE || item.type == BaseItemKind.SERIES)) {
+                launch { if (browse.seedyTrailer(item.id) != null) _state.update { it.copy(hasTrailer = true) } }
+            }
             when (item.type) {
                 BaseItemKind.SERIES -> loadSeries(item)
                 BaseItemKind.SEASON -> item.seriesId?.let { sid -> runCatching { browse.item(sid) }.getOrNull() }?.let { series ->
@@ -179,13 +198,10 @@ class DetailsViewModel(private val session: UserSession, private val id: UUID) :
                 BaseItemKind.BOX_SET, BaseItemKind.PLAYLIST, BaseItemKind.FOLDER, BaseItemKind.COLLECTION_FOLDER -> loadChildren(item)
                 BaseItemKind.PERSON -> loadFilmography(item)
                 else -> {
-                    val streams = if (!item.mediaStreams.isNullOrEmpty() || !item.mediaSources.isNullOrEmpty()) item else runCatching { browse.withStreams(item.id) }.getOrNull()
-                    _state.update { it.copy(badges = techBadges(streams)) }
                     launch { val s = runCatching { browse.similar(item.id) }.getOrDefault(emptyList()); _state.update { it.copy(similar = s) } }
+                    val streams = if (!item.mediaStreams.isNullOrEmpty() || !item.mediaSources.isNullOrEmpty()) item else runCatching { browse.withStreams(item.id) }.getOrNull()
+                    _state.update { it.copy(badges = techBadges(streams), badgesKnown = true) }
                 }
-            }
-            if (!_state.value.hasTrailer && (item.type == BaseItemKind.MOVIE || item.type == BaseItemKind.SERIES)) {
-                launch { if (browse.seedyTrailer(item.id) != null) _state.update { it.copy(hasTrailer = true) } }
             }
         }
     }
@@ -213,6 +229,7 @@ class DetailsViewModel(private val session: UserSession, private val id: UUID) :
         }
         val item = _state.value.item ?: return
         viewModelScope.launch {
+            delay(PlayerCloses)
             if (item.type == BaseItemKind.SERIES) return@launch refreshSeries()
             val fresh = runCatching { browse.item(item.id) }.getOrNull() ?: return@launch
             _state.update { it.copy(item = fresh) }
@@ -221,13 +238,20 @@ class DetailsViewModel(private val session: UserSession, private val id: UUID) :
 
     private suspend fun loadSeries(series: BaseItemDto) {
         _state.update { it.copy(item = series) }
-        viewModelScope.launch {
+        val place = viewModelScope.launch {
             val target = browse.seriesTarget(series.id)
             _state.update { it.copy(target = target) }
-            loadNextToAir()
-            val streams = target?.let { runCatching { browse.withStreams(it.item.id) }.getOrNull() }
-            _state.update { it.copy(badges = techBadges(streams)) }
             pickSeason()
+        }
+        viewModelScope.launch {
+            place.join()
+            launch { loadNextToAir() }
+            val streams = _state.value.target?.let { runCatching { browse.withStreams(it.item.id) }.getOrNull() }
+            _state.update {
+                // Its files too: Play has them at hand.
+                val target = it.target?.let { p -> if (p.item.id == streams?.id) p.copy(item = p.item.copy(mediaSources = streams.mediaSources, mediaStreams = streams.mediaStreams)) else p }
+                it.copy(badges = techBadges(streams), badgesKnown = true, target = target)
+            }
         }
         viewModelScope.launch {
             val tmdb = _state.value.tmdbId
@@ -241,6 +265,8 @@ class DetailsViewModel(private val session: UserSession, private val id: UUID) :
             _state.update { it.copy(similar = s) }
         }
         val seasons = runCatching { browse.seasons(series.id) }.getOrDefault(emptyList())
+        // What Play starts is on its way too: better to open on its season at once than on the first one for a moment.
+        if (!picked) withTimeoutOrNull(PlaceWait) { place.join() }
         _state.update { it.copy(seasons = seasons.filter { (it.indexNumber ?: 1) != 0 } + seasons.filter { it.indexNumber == 0 }) }
         pickSeason()
     }
@@ -262,7 +288,8 @@ class DetailsViewModel(private val session: UserSession, private val id: UUID) :
             ?: ok(s.selected)
             ?: shown.firstOrNull { (it.indexNumber ?: 1) > 0 }?.id
             ?: shown.firstOrNull()?.id
-        if (pick != null && (pick != s.selected || s.episodesFor != pick)) open(pick)
+        val onItsWay = pick == s.selected && episodesJob?.isActive == true
+        if (pick != null && !onItsWay && (pick != s.selected || s.episodesFor != pick)) open(pick)
     }
 
     /** The person picked a season. */
@@ -306,7 +333,8 @@ class DetailsViewModel(private val session: UserSession, private val id: UUID) :
     fun play(onPlay: (BaseItemDto) -> Unit, onStart: (BaseItemDto) -> Unit = onPlay) {
         val s = _state.value
         val item = s.item ?: return
-        if (s.again) {
+        // (Not on the word of the card that opened the page: it may have been started again since.)
+        if (s.again && s.whole) {
             if (item.type == BaseItemKind.SERIES) viewModelScope.launch { browse.firstEpisode(item.id)?.let(onStart) } else onStart(item)
             return
         }
@@ -371,21 +399,37 @@ class DetailsViewModel(private val session: UserSession, private val id: UUID) :
         }
     }
 
-    /** After a watched mark: the show's counts, its seasons' checks, what Play starts and the open season's episodes. */
+    /**
+     * After a watched mark: the show's counts, its seasons' checks, what Play starts and the open season's episodes, asked
+     * together and shown together. With two marks set quickly, only the last one's answers count.
+     */
     private suspend fun refreshSeries() {
         val item = _state.value.item ?: return
-        val target = browse.seriesTarget(item.id)
-        val fresh = runCatching { browse.item(item.id) }.getOrNull()
-        val seasons = runCatching { browse.seasons(item.id) }.getOrNull()
-        _state.update { s ->
-            s.copy(
-                target = target, item = fresh ?: s.item,
-                seasons = seasons?.let { list -> list.filter { (it.indexNumber ?: 1) != 0 } + list.filter { it.indexNumber == 0 } } ?: s.seasons,
-            )
+        val turn = ++refreshes
+        val season = _state.value.selected
+        coroutineScope {
+            val target = async { browse.seriesTarget(item.id) }
+            val fresh = async { runCatching { browse.item(item.id) }.getOrNull() }
+            val seasons = async { runCatching { browse.seasons(item.id) }.getOrNull() }
+            val episodes = async { season?.let { runCatching { browse.episodes(item.id, it) }.getOrNull() } }
+            val place = target.await()
+            val now = fresh.await()
+            val list = seasons.await()
+            val eps = episodes.await()
+            if (turn == refreshes) _state.update { s ->
+                // Another season picked meanwhile brings its own episodes.
+                val same = eps != null && s.selected == season
+                s.copy(
+                    target = place, item = now ?: s.item,
+                    seasons = list?.let { l -> l.filter { (it.indexNumber ?: 1) != 0 } + l.filter { it.indexNumber == 0 } } ?: s.seasons,
+                    episodes = if (same) eps else s.episodes, episodesFor = if (same) season else s.episodesFor,
+                )
+            }
         }
-        loadNextToAir()
-        _state.value.selected?.let { open(it) }
+        if (turn == refreshes) loadNextToAir()
     }
+
+    private var refreshes = 0
 
     private fun patch(item: BaseItemDto, change: (UserItemDataDto) -> UserItemDataDto) {
         val data = item.userData ?: blankUserData(item)
@@ -426,6 +470,15 @@ class DetailsViewModel(private val session: UserSession, private val id: UUID) :
     }
 
     companion object {
+        /**
+         * How long a page back on screen waits before it asks again (ms). The player reports where it stopped as it closes,
+         * once its page has moved away: asked sooner, the server would still tell the old place.
+         */
+        private const val PlayerCloses = 600L
+
+        /** How long the seasons wait for what Play starts, when that takes longer (ms). */
+        private const val PlaceWait = 400L
+
         /** The web's useMissingSeasons: seasons Seerr knows that aren't on the server and aren't blocked. */
         fun gapsFor(seasons: List<BaseItemDto>, seerr: SeerrDetails?): Gaps {
             if (seerr == null) return Gaps()

@@ -70,6 +70,12 @@ class TvBrowseShots {
     }
 
     /** No board: the series page without seasons, "More like this" in their place. */
+    /** No board: a movie's page as it opens, with what its card knew. */
+    @Test
+    fun detailsOpening() = shot("TVDetailsOpening") {
+        TvDetailsScreen(TvBrowseSamples.movieDetails.copy(whole = false, badges = emptyList(), badgesKnown = false, hasTrailer = false, similar = null), TvDetailsActions(), canRequest = true, today = TvBrowseSamples.today)
+    }
+
     @Test
     fun movieDetails() = shot("TVMovieDetails") {
         TvDetailsScreen(TvBrowseSamples.movieDetails, TvDetailsActions(), canRequest = true, today = TvBrowseSamples.today)

@@ -81,7 +81,11 @@ class TvSavedUi(
 /** The details page's downloads: the button, the Download dialog and "Remove from this TV?". */
 @Stable
 class TvSaved {
-    var ui: TvSavedUi? by mutableStateOf(null)
+    /**
+     * What the page's buttons show and do. Not state: it's made anew each time the page composes and read right after,
+     * so as state it would make the page compose again, every frame for as long as it's open.
+     */
+    var ui: TvSavedUi? = null
         internal set
     var message: String? by mutableStateOf(null)
     internal var choice by mutableStateOf<TvDownloadChoice?>(null)

@@ -64,6 +64,26 @@ object WatchNext {
     /** One refresh at a time (the hourly one and the app's may meet). */
     private val lock = Mutex()
 
+    /** How [who] says someone is signed in. */
+    private const val SignedIn = "in:"
+
+    /** Seconds before the row's first refresh once Seedy opens. */
+    internal const val AfterOpening = 60L
+
+    /** What the row was last put in step with (the setting, [who]) since Seedy opened. */
+    private var last: Pair<Boolean, String>? = null
+
+    /**
+     * How long the row's refresh waits as [last] becomes [now], in seconds. Seedy just opened: Home needs the server and
+     * the processor first, and the row was refreshed when Seedy was last left. The setting turned on, another profile or
+     * none any more: at once. Null: nothing changed, only the screens started over (in another language).
+     */
+    internal fun wait(last: Pair<Boolean, String>?, now: Pair<Boolean, String>): Long? = when {
+        now == last -> null
+        last == null && now.second.startsWith(SignedIn) -> AfterOpening
+        else -> 0
+    }
+
     /** Keeps the row in step with the setting and whoever is signed in while [activity] lives; refreshes it on leaving. */
     fun watch(activity: ComponentActivity, core: SeedyCore) {
         val context = activity.applicationContext
@@ -71,14 +91,17 @@ object WatchNext {
             combine(core.device.flow.map { it.googleTvContinue }, core.sessions.state.map(::who)) { on, who -> who?.let { on to it } }
                 .filterNotNull()
                 .distinctUntilChanged()
-                .collectLatest { (on, _) ->
-                    if (on) {
-                        start(context)
+                .collectLatest { now ->
+                    val wait = wait(last, now) ?: return@collectLatest
+                    if (now.first) {
+                        start(context, wait)
                         // Another profile opened: the cards of the one before go now, not once the new ones are ready.
                         withContext(Dispatchers.IO) { lock.withLock { lastProfile(context, core) } }
                     } else {
                         stop(context)
                     }
+                    // (Last: cut short by another change, it's still to be done.)
+                    last = now
                 }
         }
         activity.lifecycle.addObserver(LifecycleEventObserver { _, event ->
@@ -93,7 +116,7 @@ object WatchNext {
         SessionState.NoServer -> "none"
         is SessionState.SignedOut -> "out:" + state.server.id
         is SessionState.Unreachable -> "away:" + state.server.id
-        is SessionState.SignedIn -> "in:" + state.session.server.id + ":" + state.session.account.userId
+        is SessionState.SignedIn -> SignedIn + state.session.server.id + ":" + state.session.account.userId
         is SessionState.Offline -> "offline:" + state.session.server.id
     }
 
@@ -105,10 +128,10 @@ object WatchNext {
         WorkManager.getInstance(context).enqueueUniqueWork(Now, ExistingWorkPolicy.REPLACE, request)
     }
 
-    private fun start(context: Context) {
+    private fun start(context: Context, delaySeconds: Long) {
         val hourly = PeriodicWorkRequestBuilder<WatchNextWorker>(1, TimeUnit.HOURS).setConstraints(online).build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(Hourly, ExistingPeriodicWorkPolicy.KEEP, hourly)
-        refresh(context)
+        refresh(context, delaySeconds)
     }
 
     /** The setting is off: no more refreshes, and Seedy's cards leave the home screen. */

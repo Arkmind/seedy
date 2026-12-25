@@ -14,14 +14,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * While signed in (phone and TV): starts the download engine (downloads pick up where they stopped), keeps Smart
- * Download's background pass scheduled, tidies watched downloads, saves the pictures of shows and the styled subtitles
- * of titles saved before they came along, and switches to offline mode (outside the player) when this profile has something saved and Settings › Go
- * offline on its own is on: a few seconds after the connection goes, or when the server stops answering.
+ * While signed in (phone and TV): starts the download engine when there's something for it (downloads pick up where they
+ * stopped; otherwise the first download starts it), keeps Smart Download's background pass scheduled, tidies watched
+ * downloads, saves the pictures of shows and the styled subtitles of titles saved before they came along, and switches to
+ * offline mode (outside the player) when this profile has something saved and Settings › Go offline on its own is on: a
+ * few seconds after the connection goes, or when the server stops answering.
  */
 object OfflineWatch {
     suspend fun run(context: Context, core: SeedyCore, session: UserSession, playing: () -> Boolean): Unit = coroutineScope {
-        OfflineEngine.get(context)
+        // Its cache and database cost a slow device a good moment, just as Home draws: most never save anything.
+        core.offline.load()
+        val needed = core.offline.keys().isNotEmpty() || core.device.current.smartDownload ||
+            withContext(Dispatchers.IO) { OfflineEngine.hasVideos(context) }
+        if (needed) OfflineEngine.get(context)
         SmartDownload.schedule(context)
         runCatching { SmartDownload.tidy(context, core, OfflineSync.keyOf(session)) }
         if (core.device.current.smartDownload) SmartDownload.soon(context)

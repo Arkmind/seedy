@@ -46,9 +46,18 @@ class LivePreview(context: Context, session: UserSession, private val scope: Cor
 
     private var job: Job? = null
     private var open: ActiveStream? = null
+    /** A channel opened in the player: this one is done, the guide needs a new one. */
+    var released = false
+        private set
+    private val putAway: () -> Unit = ::release
+
+    init {
+        OneDecoder.take(putAway)
+    }
 
     /** Shows [channel] (null: nothing), waiting [dwellMs] first so scrolling past channels doesn't open them all. */
     fun show(channel: BaseItemDto?, dwellMs: Long = 900) {
+        if (released) return
         job?.cancel()
         close()
         _state.value = State.Idle
@@ -62,6 +71,7 @@ class LivePreview(context: Context, session: UserSession, private val scope: Cor
                 return@launch
             }
             open = s
+            OneDecoder.free()
             exo.setMediaItem(MediaItem.Builder().setUri(s.url).setMimeType(MimeTypes.APPLICATION_M3U8).build())
             exo.prepare()
             exo.playWhenReady = true
@@ -80,9 +90,12 @@ class LivePreview(context: Context, session: UserSession, private val scope: Cor
         }
     }
 
+    /** The guide closes, or a channel opens in the player (which does this itself). Again is fine. */
     fun release() {
+        if (released) return
+        released = true
         job?.cancel()
         close()
-        exo.release()
+        OneDecoder.give(exo, putAway)
     }
 }

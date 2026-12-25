@@ -4,15 +4,19 @@ import android.content.Context
 import io.github.arkmind.seedy.core.data.AppStore
 import io.github.arkmind.seedy.core.data.SavedAccount
 import io.github.arkmind.seedy.core.data.SavedServer
+import io.github.arkmind.seedy.core.format.uuidOf
 import io.github.arkmind.seedy.core.home.HomeSettings
 import io.github.arkmind.seedy.core.offline.Connectivity
 import io.github.arkmind.seedy.core.offline.OfflineIndex
 import io.github.arkmind.seedy.core.offline.OfflineSync
 import io.github.arkmind.seedy.core.seedy.SeedyApi
+import io.github.arkmind.seedy.core.seedy.SeedyClient
 import io.github.arkmind.seedy.core.seedy.SeedyMe
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -59,6 +63,8 @@ class UserSession internal constructor(
     me: SeedyMe?,
     /** Opened without the server (offline mode): only what's saved on the device plays. */
     val offline: Boolean = false,
+    /** What Home starts from, on its way since the session was asked for. */
+    internal val early: EarlyHome? = null,
 ) {
     private val _user = MutableStateFlow(user)
 
@@ -147,9 +153,9 @@ class Sessions(context: Context, private val jellyfin: Jellyfin, private val sto
     /**
      * On launch: reopens the last profile's session on the last server, or shows where to start. [answered] runs once
      * the server has answered, just before the session opens: "Server unreachable" holds the hand-over there while
-     * Medu says it's back online.
+     * Medu says it's back online. [words] waits for the app's language, for what's asked in it from the start.
      */
-    suspend fun start(answered: suspend () -> Unit = {}) {
+    suspend fun start(words: suspend () -> Unit = {}, answered: suspend () -> Unit = {}) {
         val server = store.current().currentServer ?: return set(SessionState.NoServer)
         val account = server.account(server.lastUserId)
         val token = account?.let { tokenFor(server, it) }
@@ -159,7 +165,7 @@ class Sessions(context: Context, private val jellyfin: Jellyfin, private val sto
         } else {
             // No connection at all: straight to what's saved, without waiting for the server.
             if (autoOffline() && openOffline(server, account, token)) return
-            resume(server, account, token, answered)
+            resume(server, account, token, words, answered)
         }
     }
 
@@ -208,8 +214,8 @@ class Sessions(context: Context, private val jellyfin: Jellyfin, private val sto
         return withContext(Dispatchers.IO) {
             val api = apiFor(session.server, session.account.deviceId, token)
             try {
-                val user = api.userApi.getCurrentUser().content
-                open(fresh(session.server), session.account, api, user, answered)
+                val server = fresh(session.server)
+                open(server, session.account, api, ask(server, api), answered = answered)
                 true
             } catch (e: InvalidStatusException) {
                 if (e.status == 401) {
@@ -236,11 +242,15 @@ class Sessions(context: Context, private val jellyfin: Jellyfin, private val sto
      * Opens a saved session. False when it can't: the token was revoked (sign in again) or the server is away.
      * [answered] runs once the server has answered, just before the session opens.
      */
-    suspend fun resume(server: SavedServer, account: SavedAccount, token: String, answered: suspend () -> Unit = {}): Boolean = withContext(Dispatchers.IO) {
+    suspend fun resume(
+        server: SavedServer, account: SavedAccount, token: String, words: suspend () -> Unit = {}, answered: suspend () -> Unit = {},
+    ): Boolean = withContext(Dispatchers.IO) {
         val api = apiFor(server, account.deviceId, token)
+        val home = earlyHome(server, account, api, words)
+        var opened = false
         try {
-            val user = api.userApi.getCurrentUser().content
-            open(server, account, api, user, answered)
+            open(server, account, api, ask(server, api), home, answered)
+            opened = true
             true
         } catch (e: InvalidStatusException) {
             if (e.status == 401) forget(server, account.userId)
@@ -251,8 +261,14 @@ class Sessions(context: Context, private val jellyfin: Jellyfin, private val sto
             // which offers the downloads.
             if (!(autoOffline() && openOffline(server, account, token))) set(SessionState.Unreachable(server))
             false
+        } finally {
+            if (!opened) home?.cancel()
         }
     }
+
+    /** Only where Seedy was last seen: plain Jellyfin has no list of rows to give. */
+    private fun earlyHome(server: SavedServer, account: SavedAccount, api: ApiClient, words: suspend () -> Unit = {}): EarlyHome? =
+        if (server.seedy != null) uuidOf(account.userId)?.let { EarlyHome(background, api, it, words) } else null
 
     /** Saves a new session (password or Quick Connect) and opens it. */
     suspend fun completeSignIn(server: SavedServer, deviceId: String, result: AuthenticationResult, remember: Boolean) {
@@ -267,7 +283,15 @@ class Sessions(context: Context, private val jellyfin: Jellyfin, private val sto
         )
         if (remember) memoryTokens.remove(key(server, account.userId)) else memoryTokens[key(server, account.userId)] = token
         store.updateServer(server.id) { s -> s.copy(accounts = s.accounts.filter { it.userId != account.userId } + account) }
-        open(fresh(server), account, apiFor(server, deviceId, token), user)
+        val saved = fresh(server)
+        val api = apiFor(server, deviceId, token)
+        val home = earlyHome(saved, account, api)
+        try {
+            open(saved, account, api, ask(saved, api, user), home)
+        } catch (e: Throwable) {
+            home?.cancel()
+            throw e
+        }
     }
 
     /**
@@ -282,10 +306,8 @@ class Sessions(context: Context, private val jellyfin: Jellyfin, private val sto
         val token = tokenFor(server, account) ?: return null
         return withContext(Dispatchers.IO) {
             val api = apiFor(server, account.deviceId, token)
-            val user = api.userApi.getCurrentUser().content
-            val seedy = SeedyApi.probe(api, unanswered = server.seedy)
-            val me = if (seedy != null) runCatching { SeedyApi(api).me() }.getOrNull() else null
-            UserSession(server.copy(seedy = seedy), account, api, user, me)
+            val now = ask(server, api)
+            UserSession(server.copy(seedy = now.seedy), account, api, now.user, now.me)
         }
     }
 
@@ -323,18 +345,36 @@ class Sessions(context: Context, private val jellyfin: Jellyfin, private val sto
         start()
     }
 
-    private suspend fun open(server: SavedServer, account: SavedAccount, api: ApiClient, user: UserDto, answered: suspend () -> Unit = {}) {
-        // Asked again each time: the plugin may have been installed, updated or removed since the server was added.
-        val seedy = withContext(Dispatchers.IO) { SeedyApi.probe(api, unanswered = server.seedy) }
-        val me = if (seedy != null) withContext(Dispatchers.IO) { runCatching { SeedyApi(api).me() }.getOrNull() } else null
+    /** What the server says when a session opens: the person, its Seedy (null: plain Jellyfin) and Seedy's view of them. */
+    private class Answer(val user: UserDto, val seedy: SeedyClient?, val me: SeedyMe?)
+
+    /**
+     * Everything a session opens with, asked at once: one trip to the server instead of three. Seedy is asked for again
+     * each time (the plugin may have been installed, updated or removed since the server was added), and its view of the
+     * person counts only when it's there. [known] is the person a sign-in just gave. When the server refuses the token or
+     * doesn't answer, that error alone comes out and the other two requests stop.
+     */
+    private suspend fun ask(server: SavedServer, api: ApiClient, known: UserDto? = null): Answer = withContext(Dispatchers.IO) {
+        coroutineScope {
+            // Their errors wait until the person is known: a refused token must come out as just that.
+            val seedy = async { runCatching { SeedyApi.probe(api, unanswered = server.seedy) } }
+            val me = async { runCatching { SeedyApi(api).me() }.getOrNull() }
+            val user = known ?: api.userApi.getCurrentUser().content
+            val client = seedy.await().getOrThrow()
+            if (client == null) me.cancel()
+            Answer(user, client, if (client == null) null else me.await())
+        }
+    }
+
+    private suspend fun open(server: SavedServer, account: SavedAccount, api: ApiClient, now: Answer, home: EarlyHome? = null, answered: suspend () -> Unit = {}) {
         answered()
         store.update { d ->
             d.copy(
                 currentServerId = server.id,
-                servers = d.servers.map { if (it.id == server.id) it.copy(lastUserId = account.userId, seedy = seedy) else it },
+                servers = d.servers.map { if (it.id == server.id) it.copy(lastUserId = account.userId, seedy = now.seedy) else it },
             )
         }
-        val session = UserSession(server.copy(seedy = seedy), account, api, user, me)
+        val session = UserSession(server.copy(seedy = now.seedy), account, api, now.user, now.me, early = home)
         set(SessionState.SignedIn(session))
         // Back online: what was watched offline goes to the server, and what's saved learns the server's marks.
         background.launch {

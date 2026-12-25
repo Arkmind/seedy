@@ -77,6 +77,8 @@ object AppUpdates {
     private var checkedAt: Long? = null
     /** How long each try of a check waits first. */
     private val tries = listOf(0L, 15_000L, 60_000L)
+    /** And at launch, the first one more: Home's rows and pictures come before an update. */
+    private const val AtLaunch = 10_000L
 
     /**
      * Checks when the app comes to the front (ON_START): always on a [launch], and otherwise unless this run got an
@@ -90,6 +92,7 @@ object AppUpdates {
         if (!launch) checkedAt?.let { if (SystemClock.elapsedRealtime() - it < UpdateStore.RecheckMs) return }
         manual = UpdateCheck.Idle
         checking = scope.launch {
+            if (launch) delay(AtLaunch)
             for (wait in tries) {
                 delay(wait)
                 val answer = runCatching { check(app) }
@@ -162,7 +165,7 @@ object AppUpdates {
         val url = offer.apkUrl ?: return
         if (download?.isActive == true) return
         val app = context.applicationContext
-        download = scope.launch { ApkInstaller.install(app, url, offer.code, offer.bytes, offer.apkSha256) }
+        download = scope.launch { ApkInstaller.install(app, url, offer.code, offer.bytes, offer.apkSha256, offer.profile) }
     }
 
     /** "Later": stops a download, and isn't offered again for a week (unless a newer version comes out). */

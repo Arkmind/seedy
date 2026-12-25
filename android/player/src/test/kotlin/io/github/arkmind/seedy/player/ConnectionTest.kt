@@ -36,6 +36,17 @@ class ConnectionTest {
     }
 
     @Test
+    fun theBufferTakesAQuarterOfTheAppsMemory() {
+        val mb = 1024 * 1024
+        assertEquals(96 * mb, Connection.bufferBytes(192))
+        assertEquals(128 * mb, Connection.bufferBytes(256))
+        // Never less than 32 MB (nor when the memory isn't known), never more than ExoPlayer's own.
+        assertEquals(32 * mb, Connection.bufferBytes(48))
+        assertEquals(32 * mb, Connection.bufferBytes(0))
+        assertEquals(144_179_200, Connection.bufferBytes(4096))
+    }
+
+    @Test
     fun attemptsWaitLongerEachTimeThenGiveUp() {
         val r = Reconnects(delaysMs = listOf(1_000, 3_000, 5_000))
         assertEquals(1_000L, r.next(0))

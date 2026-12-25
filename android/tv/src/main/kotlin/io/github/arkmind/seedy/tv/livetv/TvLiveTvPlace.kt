@@ -1,5 +1,7 @@
 package io.github.arkmind.seedy.tv.livetv
 
+import io.github.arkmind.seedy.core.SeedyCore
+import io.github.arkmind.seedy.core.session.UserSession
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -29,6 +31,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +56,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.util.UnstableApi
@@ -73,6 +78,7 @@ import io.github.arkmind.seedy.tv.parts.bp
 import io.github.arkmind.seedy.tv.parts.bsp
 import io.github.arkmind.seedy.tv.parts.focusRing
 import io.github.arkmind.seedy.tv.parts.maybeFocus
+import io.github.arkmind.seedy.tv.parts.rememberRowGlide
 import io.github.arkmind.seedy.tv.shell.RailInset
 import io.github.arkmind.seedy.ui.components.Artwork
 import io.github.arkmind.seedy.ui.components.ChannelLogo
@@ -97,6 +103,10 @@ private val RecRed = Color(0xFFFF5C5C)
 private const val SpanMinutes = 120
 
 
+/** The page's, or the one the rail made as it rested here (TvApp's WarmPlace). */
+@Composable
+internal fun liveTvViewModel(session: UserSession, core: SeedyCore): LiveTvViewModel = viewModel { LiveTvViewModel(session, core.store) }
+
 /** The rail's Live TV: board "Android TV · Live TV guide". */
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
@@ -105,14 +115,17 @@ fun TvLiveTvPlace() {
     val core = checkNotNull(LocalCore.current)
     val nav = LocalTvNav.current
     val context = LocalContext.current
-    val vm = viewModel { LiveTvViewModel(session, core.store) }
+    val vm = liveTvViewModel(session, core)
+    LaunchedEffect(vm) { vm.opened() }
     val state by vm.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val preview = remember { LivePreview(context, session, scope) }
+    var preview by remember { mutableStateOf(LivePreview(context, session, scope)) }
+    // Back so soon that the guide never left: the channel's player had already put its preview away.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (preview.released) preview = LivePreview(context, session, scope) }
     DisposableEffect(preview) { onDispose { preview.release() } }
 
     var focused by remember { mutableStateOf<Pair<LiveChannel, BaseItemDto?>?>(null) }
-    LaunchedEffect(focused?.first?.id) { preview.show(focused?.first?.item) }
+    LaunchedEffect(focused?.first?.id, preview) { preview.show(focused?.first?.item) }
 
     TvGuide(
         state = state,
@@ -120,7 +133,7 @@ fun TvLiveTvPlace() {
         previewPlayer = { ContentFrame(player = preview.exo, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) },
         previewPlaying = preview.state.collectAsStateWithLifecycle().value == LivePreview.State.Playing,
         onFocus = { c, p -> focused = c to p },
-        onWatch = { c -> vm.watched(c.id); nav.go(TvRoute.Player(c.id)) },
+        onWatch = { c -> vm.watched(c.id); nav.play(c.item) },
         onRecord = vm::toggleRecord,
         onFavoritesOnly = vm::setFavoritesOnly,
         onDay = vm::setDay,
@@ -142,6 +155,7 @@ fun TvGuide(
 ) {
     val accent = LocalAccent.current
     val list = rememberLazyListState()
+    val glide = rememberRowGlide(list)
     val scope = rememberCoroutineScope()
     val first = remember { FocusRequester() }
     // Minutes past the window's start shown at the grid's left edge (moves when the remote goes past either side).
@@ -228,8 +242,8 @@ fun TvGuide(
                             if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                             val page = 5
                             when (e.key) {
-                                Key.ChannelUp, Key.PageUp -> { scope.launch { list.animateScrollToItem((list.firstVisibleItemIndex - page).coerceAtLeast(0)) }; true }
-                                Key.ChannelDown, Key.PageDown -> { scope.launch { list.animateScrollToItem((list.firstVisibleItemIndex + page).coerceAtMost((shown.size - 1).coerceAtLeast(0))) }; true }
+                                Key.ChannelUp, Key.PageUp -> { scope.launch { glide.to((list.firstVisibleItemIndex - page).coerceAtLeast(0)) }; true }
+                                Key.ChannelDown, Key.PageDown -> { scope.launch { glide.to((list.firstVisibleItemIndex + page).coerceAtMost((shown.size - 1).coerceAtLeast(0))) }; true }
                                 else -> false
                             }
                         },
@@ -238,14 +252,14 @@ fun TvGuide(
                         itemsIndexed(shown, key = { _, c -> c.id }) { index, c ->
                             GuideRow(
                                 c = c, state = state, offset = offset, perMinute = perMinute, nowMin = nowMin,
-                                focusedId = focused?.second?.id,
+                                rowFocused = focused?.second?.id?.let { id -> state.programs[c.id].orEmpty().any { it.id == id } } == true,
                                 firstFocus = if (index == 0) first else null,
                                 onFocus = { p, start, end ->
                                     onFocus(c, p)
                                     // Keep the focused programme in view: past the right edge, start it at the left.
                                     if (end <= offset || start >= offset + SpanMinutes) offset = start.coerceAtLeast(0)
                                     else if (start < offset) offset = start.coerceAtLeast(0)
-                                    scope.launch { list.animateScrollToItem(index) }
+                                    scope.launch { glide.to(index) }
                                 },
                                 onWatch = { onWatch(c) },
                                 onRecord = onRecord,
@@ -295,6 +309,22 @@ private fun ProgramDetails(c: LiveChannel, p: BaseItemDto?, now: LocalDateTime) 
     }
 }
 
+/** A programme in a channel's row: its place in the list, and when it starts and ends (minutes into the guide). */
+private data class GuideCell(val index: Int, val program: BaseItemDto, val start: Long, val end: Long)
+
+private fun guideCells(programs: List<BaseItemDto>, from: LocalDateTime): List<GuideCell> = programs.mapIndexedNotNull { i, p ->
+    val start = p.startDate?.let { Duration.between(from, it).toMinutes() } ?: return@mapIndexedNotNull null
+    val end = p.endDate?.let { Duration.between(from, it).toMinutes() } ?: return@mapIndexedNotNull null
+    if (end <= 0) null else GuideCell(i, p, start.coerceAtLeast(0), end)
+}
+
+/** The cells to draw at [offset]: those in view, and two more each way for the remote to move to. */
+private fun nearCells(cells: List<GuideCell>, offset: Long): IntRange {
+    val first = cells.indexOfFirst { it.end > offset }.let { if (it < 0) cells.size else it }
+    val last = cells.indexOfLast { it.start < offset + SpanMinutes }
+    return (minOf(first, last + 1) - 2)..(maxOf(last, first - 1) + 2)
+}
+
 @Composable
 private fun GuideRow(
     c: LiveChannel,
@@ -302,14 +332,13 @@ private fun GuideRow(
     offset: Long,
     perMinute: androidx.compose.ui.unit.Dp,
     nowMin: Long,
-    focusedId: java.util.UUID?,
+    rowFocused: Boolean,
     firstFocus: FocusRequester?,
     onFocus: (BaseItemDto?, Long, Long) -> Unit,
     onWatch: () -> Unit,
     onRecord: (BaseItemDto) -> Unit,
 ) {
     val accent = LocalAccent.current
-    val rowFocused = state.programs[c.id].orEmpty().any { it.id == focusedId }
     Row(Modifier.fillMaxWidth().height(74.bp).drawBehind { drawLine(SeedyColors.Row, Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 2.bp.toPx()) }) {
         Row(
             Modifier.width(300.bp).fillMaxHeight().background(if (rowFocused) Color(0xFF1A1A1A) else Color.Transparent)
@@ -338,43 +367,49 @@ private fun GuideRow(
                     ) { SText(t("No guide information"), size = 19.bsp, weight = 700, color = if (f) SeedyColors.InkInverse else SeedyColors.Text2, maxLines = 1) }
                 }
             }
-            programs.forEachIndexed { i, p ->
-                val start = p.startDate?.let { Duration.between(state.windowStart, it).toMinutes() } ?: return@forEachIndexed
-                val end = p.endDate?.let { Duration.between(state.windowStart, it).toMinutes() } ?: return@forEachIndexed
-                if (end <= 0) return@forEachIndexed
-                val a = start.coerceAtLeast(0)
-                val left = perMinute * (a - offset).toFloat()
-                val width = perMinute * (end - a).toFloat()
+            val cells = remember(programs, state.windowStart) { guideCells(programs, state.windowStart) }
+            val near = nearCells(cells, offset)
+            for ((at, cell) in cells.withIndex()) {
+                val (i, p, a, end) = cell
+                // The rest of the day waits until the remote gets near it. What's airing stays: the remote comes back to it.
+                if (at !in near && !LiveTv.isAiring(p, state.now)) continue
+                // What's airing keeps one cell as it changes (and as the day's programmes come in): the remote stays on it.
                 val airing = LiveTv.isAiring(p, state.now)
-                var longPressed by remember { mutableStateOf(false) }
-                TvPressable(
-                    // OK watches the channel, whichever programme is under the remote; holding OK records that one.
-                    onClick = onWatch,
-                    modifier = Modifier.offset(x = left).width(width).fillMaxHeight().padding(start = 3.bp, end = 3.bp, top = 6.bp, bottom = 8.bp)
-                        .maybeFocus(if (i == 0) firstFocus else null)
-                        .then(if (airing) Modifier.focusRequester(airingCell) else Modifier)
-                        .onFocusChanged { if (it.isFocused) onFocus(p, a, end) }
-                        .onPreviewKeyEvent { e ->
-                            val center = e.key == Key.DirectionCenter || e.key == Key.Enter
-                            when {
-                                center && e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 1 -> { longPressed = true; onRecord(p); true }
-                                center && e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount > 1 -> true
-                                center && e.type == KeyEventType.KeyUp && longPressed -> { longPressed = false; true }
-                                else -> false
+                key(if (airing || programs.size == 1) c.id else p.id) {
+                    val left = perMinute * (a - offset).toFloat()
+                    val width = perMinute * (end - a).toFloat()
+                    var longPressed by remember { mutableStateOf(false) }
+                    TvPressable(
+                        // OK watches the channel, whichever programme is under the remote; holding OK records that one.
+                        onClick = onWatch,
+                        modifier = Modifier.offset(x = left).width(width).fillMaxHeight().padding(start = 3.bp, end = 3.bp, top = 6.bp, bottom = 8.bp)
+                            .maybeFocus(if (i == 0) firstFocus else null)
+                            .then(if (airing) Modifier.focusRequester(airingCell) else Modifier)
+                            .onFocusChanged { if (it.isFocused) onFocus(p, a, end) }
+                            .onPreviewKeyEvent { e ->
+                                val center = e.key == Key.DirectionCenter || e.key == Key.Enter
+                                when {
+                                    center && e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 1 -> { longPressed = true; onRecord(p); true }
+                                    center && e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount > 1 -> true
+                                    center && e.type == KeyEventType.KeyUp && longPressed -> { longPressed = false; true }
+                                    else -> false
+                                }
+                            },
+                    ) { f ->
+                        // Another programme came into the cell under the remote: the top of the page follows.
+                        if (f) LaunchedEffect(p.id) { onFocus(p, a, end) }
+                        Column(
+                            Modifier.fillMaxSize().clip(RoundedCornerShape(12.bp))
+                                .background(if (f) SeedyColors.Inverse else if (airing) Color(0xFF232323) else SeedyColors.Row)
+                                .padding(horizontal = 16.bp),
+                            verticalArrangement = Arrangement.spacedBy(2.bp, Alignment.CenterVertically),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.bp)) {
+                                if (LiveTv.recState(p, state.timers) != null) Box(Modifier.size(10.bp).background(RecRed, CircleShape))
+                                SText(LiveTv.programTitle(p), size = 19.bsp, weight = 700, color = if (f) SeedyColors.InkInverse else SeedyColors.White, maxLines = 1)
                             }
-                        },
-                ) { f ->
-                    Column(
-                        Modifier.fillMaxSize().clip(RoundedCornerShape(12.bp))
-                            .background(if (f) SeedyColors.Inverse else if (airing) Color(0xFF232323) else SeedyColors.Row)
-                            .padding(horizontal = 16.bp),
-                        verticalArrangement = Arrangement.spacedBy(2.bp, Alignment.CenterVertically),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.bp)) {
-                            if (LiveTv.recState(p, state.timers) != null) Box(Modifier.size(10.bp).background(RecRed, CircleShape))
-                            SText(LiveTv.programTitle(p), size = 19.bsp, weight = 700, color = if (f) SeedyColors.InkInverse else SeedyColors.White, maxLines = 1)
+                            SText(LiveTv.timeRange(p), size = 15.bsp, color = if (f) Color(0xFF4A4A4A) else SeedyColors.Text3, maxLines = 1)
                         }
-                        SText(LiveTv.timeRange(p), size = 15.bsp, color = if (f) Color(0xFF4A4A4A) else SeedyColors.Text3, maxLines = 1)
                     }
                 }
             }

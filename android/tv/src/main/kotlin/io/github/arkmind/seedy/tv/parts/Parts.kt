@@ -1,5 +1,6 @@
 package io.github.arkmind.seedy.tv.parts
 
+import android.os.SystemClock
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -17,8 +18,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,8 +36,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.constrain
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.arkmind.seedy.ui.components.boxShadow
@@ -41,6 +51,7 @@ import io.github.arkmind.seedy.ui.icons.SIcon
 import io.github.arkmind.seedy.ui.theme.SText
 import io.github.arkmind.seedy.ui.theme.SeedyColors
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 /*
  * The TV boards are drawn at 1920×1080 px, which is 960×540 dp on a 1080p television: a board pixel is half a dp.
@@ -76,6 +87,47 @@ fun Modifier.focusRing(
 fun Modifier.focusScale(focused: Boolean, scale: Float): Modifier {
     val s by animateFloatAsState(if (focused) scale else 1f, label = "focus-scale")
     return this.graphicsLayer { scaleX = s; scaleY = s }
+}
+
+/**
+ * A size that animates, read while laying out: only the layout follows it. (`width(animated)` would compose the whole
+ * card again on every frame of its growth.)
+ */
+fun Modifier.animatedSize(width: () -> Dp, height: (Dp) -> Dp): Modifier = layout { measurable, room ->
+    val w = width()
+    val size = room.constrain(IntSize(w.roundToPx(), height(w).roundToPx()))
+    val placeable = measurable.measure(Constraints.fixed(size.width, size.height))
+    layout(size.width, size.height) { placeable.place(0, 0) }
+}
+
+/** [animatedSize] for the width alone; the height is the content's. */
+fun Modifier.animatedWidth(width: () -> Dp): Modifier = layout { measurable, room ->
+    val w = room.constrainWidth(width().roundToPx())
+    val placeable = measurable.measure(room.copy(minWidth = w, maxWidth = w))
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
+
+/**
+ * What the remote rests on. A single move shows at once (or after [quiet] ms with [always]); while a direction is held
+ * down, only where it stops: what passes by isn't drawn, nor its pictures loaded.
+ */
+@Composable
+fun <T> rememberSettled(quiet: Long, always: Boolean = false, value: () -> T): State<T> {
+    val latest by rememberUpdatedState(value)
+    val settled = remember { mutableStateOf(value()) }
+    LaunchedEffect(quiet, always) {
+        // The first change isn't part of a held key, however soon it comes.
+        var last = -quiet
+        snapshotFlow { latest() }.collectLatest { v ->
+            val now = SystemClock.uptimeMillis()
+            val held = now - last < quiet
+            last = now
+            // Nothing shown yet: no reason to wait.
+            if (settled.value != null && settled.value != v && (always || held)) delay(quiet)
+            settled.value = v
+        }
+    }
+    return settled
 }
 
 /** Something the remote can land on and press: OK (or Enter) calls [onClick]. [content] gets whether it's focused. */

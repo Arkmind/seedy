@@ -142,17 +142,19 @@ class OfflineEngine private constructor(private val context: Context, private va
         scope.launch {
             index.load()
             val (key, entry) = index.byDownloadId(id) ?: return@launch
-            if (entry.state == state && state != OfflineState.Done) return@launch
+            val bytes = download.bytesDownloaded.takeIf { b -> b > 0 } ?: entry.size
+            // Already known: every finished download comes by here at each launch.
+            if (entry.state == state && (state != OfflineState.Done || entry.size == bytes)) return@launch
             index.edit(key, entry.itemId) {
                 when (state) {
                     OfflineState.Done -> it.copy(
-                        state = state, size = download.bytesDownloaded.takeIf { b -> b > 0 } ?: it.size,
+                        state = state, size = bytes,
                         doneAt = it.doneAt.takeIf { d -> d > 0 } ?: System.currentTimeMillis(),
                     )
                     else -> it.copy(state = state)
                 }
             }
-            if (state == OfflineState.Done) {
+            if (state == OfflineState.Done && entry.state != OfflineState.Done) {
                 _live.value = _live.value - id
                 OfflineDownloads.finished(core, key, entry, download.request.data.takeIf { it.isNotEmpty() }?.decodeToString())
             }
@@ -264,6 +266,13 @@ class OfflineEngine private constructor(private val context: Context, private va
             instance = null
             get(context)
         }
+
+        /**
+         * Videos on the device, whether or not a title still goes with them (a removal cut short leaves some: the engine
+         * clears those as it starts).
+         */
+        fun hasVideos(context: Context): Boolean =
+            listOfNotNull(context.filesDir, memoryCard(context)).any { root -> File(root, "offline-media").walk().any { it.name.endsWith(".exo") } }
 
         /** A memory card the app may write to, when one is in. */
         fun memoryCard(context: Context): File? =

@@ -10,11 +10,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jellyfin.sdk.api.client.extensions.systemApi
 import java.net.URI
+import java.util.concurrent.ConcurrentHashMap
 
 /** Where this device is, for Settings · Playback › Quality: at home with the server, away, or on mobile data. */
 enum class NetworkPlace { Home, Away, Mobile }
 
 object Network {
+    /** What each server answered on each network: it only changes with the network, and Play shouldn't wait for it again. */
+    private val answers = ConcurrentHashMap<Pair<String, Long>, Boolean>()
+
     /** Mobile data: a cellular network with no Wi-Fi or Ethernet. */
     fun onMobileData(context: Context): Boolean {
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
@@ -28,10 +32,12 @@ object Network {
         if (onMobileData(context)) return NetworkPlace.Mobile
         val host = runCatching { URI(session.server.address).host }.getOrNull().orEmpty()
         if (host.isNotEmpty() && isPrivateHost(host)) return NetworkPlace.Home
-        val inNetwork = withContext(Dispatchers.IO) {
-            runCatching { session.api.systemApi.getEndpointInfo().content.let { it.isInNetwork || it.isLocal } }.getOrDefault(false)
-        }
-        return if (inNetwork) NetworkPlace.Home else NetworkPlace.Away
+        val network = context.getSystemService(ConnectivityManager::class.java)?.activeNetwork?.networkHandle
+        val key = network?.let { session.server.address to it }
+        val inNetwork = key?.let { answers[it] } ?: withContext(Dispatchers.IO) {
+            runCatching { session.api.systemApi.getEndpointInfo().content.let { it.isInNetwork || it.isLocal } }.getOrNull()
+        }?.also { if (key != null) answers[key] = it }
+        return if (inNetwork == true) NetworkPlace.Home else NetworkPlace.Away
     }
 
     /** What Auto stands for here: this device's choice for where it is, else the most the admin allows away from home. */

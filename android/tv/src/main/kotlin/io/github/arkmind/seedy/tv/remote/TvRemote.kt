@@ -11,11 +11,13 @@ import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import io.github.arkmind.seedy.core.remote.ScreenCommand
 import io.github.arkmind.seedy.core.remote.ScreenReceiver
 import io.github.arkmind.seedy.core.remote.ScreenReport
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
@@ -66,7 +68,13 @@ fun showMessage(activity: Activity, text: String) {
 @Composable
 fun AskingForText(text: String, focused: String?) {
     val screen = LocalTvScreen.current ?: return
-    LaunchedEffect(text, focused) { screen.report(ScreenReport(asking = "search", text = text, itemId = focused)) }
+    val told = remember { arrayOf<String?>(null) }
+    LaunchedEffect(text, focused) {
+        // Typing is told at once; the title under the remote once it rests there.
+        if (told[0] == text) delay(400)
+        told[0] = text
+        screen.report(ScreenReport(asking = "search", text = text, itemId = focused))
+    }
     val latest = rememberUpdatedState(screen)
     DisposableEffect(Unit) {
         onDispose {

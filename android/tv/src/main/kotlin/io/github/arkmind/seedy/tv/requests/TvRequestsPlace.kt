@@ -1,5 +1,6 @@
 package io.github.arkmind.seedy.tv.requests
 
+import io.github.arkmind.seedy.core.session.UserSession
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -60,10 +61,12 @@ import io.github.arkmind.seedy.tv.parts.FocusWhen
 import io.github.arkmind.seedy.tv.parts.NoFocusScroll
 import io.github.arkmind.seedy.tv.parts.TvPressable
 import io.github.arkmind.seedy.tv.parts.TvToast
+import io.github.arkmind.seedy.tv.parts.animatedWidth
 import io.github.arkmind.seedy.tv.parts.bp
 import io.github.arkmind.seedy.tv.parts.bsp
 import io.github.arkmind.seedy.tv.parts.focusRing
 import io.github.arkmind.seedy.tv.parts.focusScale
+import io.github.arkmind.seedy.tv.parts.rememberRowGlide
 import io.github.arkmind.seedy.tv.shell.RailInset
 import io.github.arkmind.seedy.ui.components.Artwork
 import io.github.arkmind.seedy.ui.icons.SIcon
@@ -87,12 +90,16 @@ class TvRequestsActions(
     val onMessageShown: () -> Unit = {},
 )
 
+/** The page's, or the one the rail made as it rested here (TvApp's WarmPlace). */
+@Composable
+internal fun requestsViewModel(session: UserSession): RequestsViewModel = viewModel { RequestsViewModel(session) }
+
 /** Board "Android TV · Requests" (the rail's Requests place). */
 @Composable
 fun TvRequestsPlace(onSearch: () -> Unit) {
     val session = currentSession()
     val nav = LocalTvNav.current
-    val vm = viewModel { RequestsViewModel(session) }
+    val vm = requestsViewModel(session)
     val state by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.refresh() }
     TvRequestsScreen(
@@ -130,6 +137,7 @@ fun TvRequestsScreen(
     firstCard: FocusRequester = remember { FocusRequester() },
 ) {
     val list = rememberLazyListState()
+    val glide = rememberRowGlide(list)
     val scope = rememberCoroutineScope()
     var activeRow by remember { mutableIntStateOf(0) }
     val mine = state.latest.orEmpty()
@@ -137,7 +145,7 @@ fun TvRequestsScreen(
     // List items: 0 the header, 1 the person's requests (when there are any), then the rows.
     val rowBase = if (mine.isEmpty()) 1 else 2
     fun focusAt(index: Int) {
-        scope.launch { list.animateScrollToItem(if (index <= rowBase) 0 else index) }
+        scope.launch { glide.to(if (index <= rowBase) 0 else index) }
     }
     val cardRows = LocalBringIntoViewSpec.current
     Box(Modifier.fillMaxSize().background(SeedyColors.Bg)) {
@@ -189,7 +197,7 @@ fun TvRequestsScreen(
                                 contentPadding = PaddingValues(start = CardRowRingRoom, end = 96.bp, top = CardRowRingRoom, bottom = CardRowRingRoom),
                             ) {
                                 if (items == null) {
-                                    items(7) { Box(Modifier.width(196.bp).aspectRatio(2f / 3f).clip(RoundedCornerShape(16.bp)).background(SeedyColors.Surface)) }
+                                    items(7) { TitleCardSkeleton() }
                                 } else {
                                     itemsIndexed(items, key = { _, it -> "${it.mediaType}:${it.tmdbId}" }) { j, title ->
                                         TitleCard(
@@ -210,6 +218,18 @@ fun TvRequestsScreen(
     }
     val firstLoaded = rows.firstOrNull()?.items?.firstOrNull()
     FocusWhen(firstLoaded != null, firstCard)
+}
+
+/** A [TitleCard]'s stand-in while its row loads: as tall, so the rows under it stay put. */
+@Composable
+fun TitleCardSkeleton() {
+    Column(Modifier.width(196.bp), verticalArrangement = Arrangement.spacedBy(10.bp)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(16.bp)).background(SeedyColors.Surface))
+        Column(verticalArrangement = Arrangement.spacedBy(3.bp)) {
+            SText("", size = 18.bsp, weight = 800, maxLines = 1)
+            SText("", size = 16.bsp, maxLines = 1)
+        }
+    }
 }
 
 /** The board's 60 px "Search Seerr" button, translucent at rest, light when focused. */
@@ -272,8 +292,8 @@ fun TitleCard(
     today: LocalDate = LocalDate.now(),
 ) {
     TvPressable(onClick, modifier) { focused ->
-        val width by animateDpAsState(if (focused) 224.bp else 196.bp, label = "card")
-        Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(10.bp)) {
+        val width = animateDpAsState(if (focused) 224.bp else 196.bp, label = "card")
+        Column(Modifier.animatedWidth { width.value }, verticalArrangement = Arrangement.spacedBy(10.bp)) {
             Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).focusRing(focused, radius = 16.bp).clip(RoundedCornerShape(16.bp)).background(SeedyColors.Surface)) {
                 val poster = tmdbImage(title.posterPath, "w342")
                 if (poster == null) {

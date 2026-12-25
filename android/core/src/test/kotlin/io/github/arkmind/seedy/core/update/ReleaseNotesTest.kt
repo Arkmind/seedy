@@ -82,4 +82,20 @@ class ReleaseNotesTest {
         assertEquals("0.5.0-beta.1", Releases.newest(releases, versionCodeOf("0.5.0-beta.0")!!)?.version)
         assertNull(Releases.newest(releases, versionCodeOf("0.4.7")!!))
     }
+
+    @Test
+    fun picksTheCompileProfileForTheAndroidVersion() {
+        val json = """[
+          {"tag_name":"v1.4.0","prerelease":false,"draft":false,"body":"","html_url":"u","assets":[
+            {"name":"seedy-android-1.4.0-api28.dm","size":9,"browser_download_url":"old","digest":"sha256:28"},
+            {"name":"seedy-android-1.4.0-api31.dm","size":9,"browser_download_url":"new","digest":"sha256:31"},
+            {"name":"seedy-android-1.4.0.apk","size":1,"browser_download_url":"apk","digest":"sha256:a"}]}
+        ]"""
+        fun profile(api: Int) = Releases.parse(json, api).single().offer().profile
+        assertEquals(ProfileFile("new", "31"), profile(36))
+        assertEquals(ProfileFile("old", "28"), profile(30))
+        assertNull(profile(26))
+        // Without a checksum it can't be trusted, and an update goes on without it.
+        assertNull(Releases.parse(json.replace(""","digest":"sha256:31"""", ""), 36).single().profile)
+    }
 }

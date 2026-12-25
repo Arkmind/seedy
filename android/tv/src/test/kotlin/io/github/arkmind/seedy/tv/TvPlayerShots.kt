@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
+import io.github.arkmind.seedy.player.PlayerClock
 import io.github.arkmind.seedy.player.PlayerState
 import io.github.arkmind.seedy.tv.parts.focusSoon
 import io.github.arkmind.seedy.tv.player.PictureSize
@@ -67,8 +68,10 @@ class TvPlayerShots {
             isTextSubtitleStream = type == MediaStreamType.SUBTITLE, supportsExternalStream = true,
         )
 
+    private val clock = PlayerClock(positionMs = 108_000, durationMs = runtime, bufferedMs = (runtime * 0.24).toLong())
+
     private val state = PlayerState(
-        item = item, loading = false, playing = true, positionMs = 108_000, durationMs = runtime, bufferedMs = (runtime * 0.24).toLong(),
+        item = item, loading = false, playing = true,
         method = PlayMethod.DIRECT_PLAY, streamLabel = "Direct play · 4K HDR10 · 5.1",
         lines = listOf("We won't make the pass before dark."),
         segments = listOf(
@@ -104,7 +107,7 @@ class TvPlayerShots {
             val focus = remember { TvPlayerFocus() }
             SeedyTheme {
                 TvPlayerScreen(
-                    state = state, controls = panel == null, seekBack = 10, seekForward = 30, actions = actions, focus = focus,
+                    state = state, time = { clock }, controls = panel == null, seekBack = 10, seekForward = 30, actions = actions, focus = focus,
                     video = { Box(Modifier.fillMaxSize().background(Color(0xFF1A232E))) }, now = { java.time.LocalTime.of(21, 51) }, panelOpen = panel != null, panel = { panel?.invoke() },
                 )
             }
@@ -118,12 +121,12 @@ class TvPlayerShots {
 
     @Test fun tracks() = shot("TVPlayerTracks") { TvTracksPanel(state, startOnAudio = false, onAudio = {}, onSubtitle = {}, onOffset = {}) }
 
-    @Test fun episodes() = shot("TVPlayerEpisodes") { TvEpisodesPanel(state, state.seasons[2].id, listOf(Samples.thePass, Samples.glassHarbor), {}, {}) }
+    @Test fun episodes() = shot("TVPlayerEpisodes") { TvEpisodesPanel(state, { clock }, state.seasons[2].id, listOf(Samples.thePass, Samples.glassHarbor), {}, {}) }
 
     /** No board: a long-running show's twenty seasons scroll in the bar and leave the episodes where they are. */
     @Test fun episodesManySeasons() = shot("TVPlayerEpisodesManySeasons") {
         val many = state.copy(seasons = (1..20).map { n -> Samples.northbound.copy(id = UUID.nameUUIDFromBytes("Season $n".toByteArray()), name = "Season $n") })
-        TvEpisodesPanel(many, many.seasons[2].id, listOf(Samples.thePass, Samples.glassHarbor), {}, {})
+        TvEpisodesPanel(many, { clock }, many.seasons[2].id, listOf(Samples.thePass, Samples.glassHarbor), {}, {})
     }
 
     /** Board "Android TV · Still watching?": S3 E3 ended the third episode in a row, the stream stops in 14:32. */
@@ -213,6 +216,6 @@ class TvPlayerShots {
     }
 
     @Test fun settings() = shot("TVPlayerSettings") {
-        TvSettingsPanel(state, SettingsPage.Main, PictureSize.Fit, false, {}, {}, {}, {}, {}, {})
+        TvSettingsPanel(state, { clock }, SettingsPage.Main, PictureSize.Fit, false, {}, {}, {}, {}, {}, {})
     }
 }

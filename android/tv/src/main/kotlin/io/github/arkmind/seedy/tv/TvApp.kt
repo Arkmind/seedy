@@ -1,5 +1,13 @@
 package io.github.arkmind.seedy.tv
 
+import io.github.arkmind.seedy.tv.shell.TvLanding
+import io.github.arkmind.seedy.tv.shell.TvLandingSpot
+import io.github.arkmind.seedy.ui.theme.currentSession
+import io.github.arkmind.seedy.tv.favorites.favoritesViewModel
+import io.github.arkmind.seedy.tv.watchlist.watchlistViewModel
+import io.github.arkmind.seedy.tv.requests.requestsViewModel
+import io.github.arkmind.seedy.tv.livetv.liveTvViewModel
+import io.github.arkmind.seedy.tv.library.libraryViewModel
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -30,6 +38,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import io.github.arkmind.seedy.core.SeedyCore
 import io.github.arkmind.seedy.core.offline.OfflineSync
+import io.github.arkmind.seedy.player.CapabilitiesCache
 import io.github.arkmind.seedy.player.offline.OfflineWatch
 import io.github.arkmind.seedy.tv.offline.TvBackOnlineNote
 import io.github.arkmind.seedy.tv.offline.TvDownloadsPlace
@@ -49,6 +58,7 @@ import io.github.arkmind.seedy.tv.library.TvLibraryRoute
 import io.github.arkmind.seedy.tv.livetv.TvLiveTvPlace
 import io.github.arkmind.seedy.tv.nav.LocalTvNav
 import io.github.arkmind.seedy.tv.nav.TvNav
+import io.github.arkmind.seedy.tv.nav.TvPageMotion
 import io.github.arkmind.seedy.tv.nav.TvRoute
 import io.github.arkmind.seedy.tv.player.TvPlayerRoute
 import io.github.arkmind.seedy.tv.requests.TvRequestsPlace
@@ -105,6 +115,7 @@ import io.github.arkmind.seedy.ui.update.AppUpdates
 import io.github.arkmind.seedy.ui.update.rememberUpdateAllowed
 import io.github.arkmind.seedy.tv.watchnext.WatchNextLinks
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
@@ -177,6 +188,9 @@ private fun SignInFlow(core: SeedyCore, server: SavedServer, quickConnectFirst: 
         backStack = stack,
         onBack = { stack.removeLastOrNull() },
         entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
+        transitionSpec = { TvPageMotion.open },
+        popTransitionSpec = { TvPageMotion.back },
+        predictivePopTransitionSpec = { TvPageMotion.back },
         entryProvider = entryProvider {
             entry<ProfilesKey> {
                 val vm = viewModel { ProfilesViewModel(core, server) }
@@ -311,12 +325,20 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
     // Downloads pick up, Smart Download runs, and a lost connection opens what's saved (not during a video).
     val inPlayer by rememberUpdatedState(stack.lastOrNull() is TvRoute.Player)
     LaunchedEffect(session) { OfflineWatch.run(context, core, session) { inPlayer } }
+    // What this device can play, looked up once Home is done, so the first Play doesn't wait for it.
+    LaunchedEffect(Unit) {
+        delay(3_000)
+        CapabilitiesCache.warm(context)
+    }
         CompositionLocalProvider(LocalViewer provides viewer, LocalSession provides session, LocalCore provides core, LocalTvNav provides nav, LocalTvScreen provides screen) {
         Box(Modifier.fillMaxSize()) {
             NavDisplay(
                 backStack = stack,
                 onBack = { nav.back() },
                 entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
+                transitionSpec = { TvPageMotion.open },
+                popTransitionSpec = { TvPageMotion.back },
+                predictivePopTransitionSpec = { TvPageMotion.back },
                 entryProvider = entryProvider {
                     entry<PlacesKey> {
                         // Back on a place other than Home goes Home first.
@@ -324,7 +346,11 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
                         // A place's dialogs are drawn over the rail too.
                         val overlay = remember { OverlayHost() }
                         val quick = remember { TvQuickMenu() }
+                        val landing = remember { TvLanding() }
+                        var rested by remember { mutableStateOf<TvPlace?>(null) }
+                        rested?.let { WarmPlace(it, home) }
                         Box(Modifier.fillMaxSize()) {
+                            TvLandingSpot(landing)
                             CompositionLocalProvider(LocalOverlayHost provides overlay, LocalTvQuickMenu provides quick) {
                                 when (place) {
                                     TvPlace.Home -> {
@@ -352,15 +378,17 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
                                 onPlace = { place = it },
                                 onProfile = { scope.launch { core.sessions.switchProfile() } },
                                 onSettings = { nav.go(TvRoute.Settings) },
+                                landing = landing,
+                                onRest = { rested = it },
                             )
                             // A poster's short menu (hold OK) goes over the rail too.
                             CompositionLocalProvider(LocalOverlayHost provides overlay) { TvQuickMenuHost(quick, start = RailInset) }
                             overlay.content?.invoke()
                         }
                     }
-                    entry<TvRoute.Details> { WithQuickMenu { TvDetailsRoute(it.id) } }
-                    entry<TvRoute.Library> { WithQuickMenu { TvLibraryRoute(it.id) } }
-                    entry<TvRoute.Player> { TvPlayerRoute(it.id, it.startTicks) }
+                    entry<TvRoute.Details> { WithQuickMenu { TvDetailsRoute(it.id, it.known) } }
+                    entry<TvRoute.Library> { WithQuickMenu { TvLibraryRoute(it.id, it.known) } }
+                    entry<TvRoute.Player> { TvPlayerRoute(it.id, it.startTicks, it.known) }
                     entry<TvRoute.Settings> { TvSettingsRoute(appVersion, onPlace = { place = it; nav.back() }) }
                     entry<TvRoute.SeerrTitle> { TvSeerrTitleRoute(it.mediaType, it.tmdbId) }
                     entry<TvRoute.Wrapped> { io.github.arkmind.seedy.tv.wrapped.TvWrappedRoute(it.year) }
@@ -396,13 +424,34 @@ private fun WithQuickMenu(content: @Composable () -> Unit) {
     }
 }
 
+/**
+ * [place], where the rail rests, starts loading before OK opens it: its page finds this same view model, its titles
+ * there or on their way.
+ */
+@Composable
+private fun WarmPlace(place: TvPlace, home: HomeViewModel) {
+    val session = currentSession()
+    when (place) {
+        TvPlace.Movies, TvPlace.Shows -> {
+            val state by home.state.collectAsStateWithLifecycle()
+            val type = if (place == TvPlace.Movies) CollectionType.MOVIES else CollectionType.TVSHOWS
+            state.libraries.firstOrNull { it.collectionType == type }?.let { libraryViewModel(session, it.id, it) }
+        }
+        TvPlace.Watchlist -> watchlistViewModel(session)
+        TvPlace.Favorites -> favoritesViewModel(session)
+        TvPlace.Requests -> requestsViewModel(session)
+        TvPlace.LiveTv -> LocalCore.current?.let { liveTvViewModel(session, it) }
+        TvPlace.Home, TvPlace.Search, TvPlace.Downloads -> Unit
+    }
+}
+
 /** The rail's Movies and Shows: the first library of that kind. */
 @Composable
 private fun LibraryPlace(home: HomeViewModel, type: CollectionType) {
     val state by home.state.collectAsStateWithLifecycle()
     val library = state.libraries.firstOrNull { it.collectionType == type }
     if (library != null) {
-        key(library.id) { TvLibraryRoute(library.id) }
+        key(library.id) { TvLibraryRoute(library.id, library) }
     } else {
         Box(Modifier.fillMaxSize().padding(start = RailInset).background(SeedyColors.Bg).then(if (state.loading) Modifier else Modifier.holdsRemote()), contentAlignment = Alignment.Center) {
             SText(if (state.loading) "" else t("No library of this kind on this server"), size = 24.bsp, color = SeedyColors.Text2)

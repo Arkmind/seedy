@@ -63,6 +63,12 @@ update screen skips web releases. The newest full release stays GitHub's **Lates
 **Set as the latest release** as it is. Write the notes the same way; their items only reach Jellyfin's plugin
 catalogue.
 
+The release also carries two small `.dm` files, the app's compile profile for Android 9–11 and for 12 and later: the
+app's updater installs the right one with the APK, so the new version runs at full speed at once. They come from the
+rules in `android/app/src/main/baselineProfiles/`. Record them again with `make android-profile` after large changes to
+the app's screens or a Compose update, with a TV and a phone emulator signed in to a server
+([`scripts/android-profile.py`](scripts/android-profile.py)).
+
 Once, after the first release: in the repository's **Settings › Pages**, choose **Deploy from a branch**, branch
 `gh-pages`, folder `/`. The repository address is then `https://arkmind.github.io/seedy/manifest.json`.
 

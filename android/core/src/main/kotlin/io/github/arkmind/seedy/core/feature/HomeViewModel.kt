@@ -25,8 +25,10 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jellyfin.sdk.model.api.BaseItemDto
 
 /** Home for both screen sets: the hero's titles and the rows, each filling in as its titles arrive. */
@@ -44,6 +46,8 @@ class HomeViewModel(private val session: UserSession) : ViewModel() {
         val seerr: List<SeerrTitle>? = null,
     ) {
         val seerrRow: Boolean get() = row.kind in Home.SeerrKinds
+        /** Its titles aren't here yet. */
+        val loading: Boolean get() = if (seerrRow) seerr == null else items == null
     }
 
     data class State(
@@ -58,8 +62,12 @@ class HomeViewModel(private val session: UserSession) : ViewModel() {
         val wrapped: WrappedTeaser? = null,
     ) {
         /** Rows with titles to show (still-loading rows included, empty ones dropped). */
-        val visibleRows: List<Row>
-            get() = rows.filter { if (it.seerrRow) it.seerr == null || it.seerr.isNotEmpty() else it.items == null || it.items.isNotEmpty() }
+        val visibleRows: List<Row> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+            rows.filter { if (it.seerrRow) it.seerr == null || it.seerr.isNotEmpty() else it.items == null || it.items.isNotEmpty() }
+        }
+
+        /** How many of [visibleRows], from the top, are in their final place: the first one still loading may turn out empty and go. */
+        val placedRows: Int by lazy(LazyThreadSafetyMode.PUBLICATION) { visibleRows.indexOfFirst { it.loading }.let { if (it < 0) visibleRows.size else it } }
     }
 
     private val _state = MutableStateFlow(State())
@@ -89,8 +97,9 @@ class HomeViewModel(private val session: UserSession) : ViewModel() {
     fun load() {
         loading?.cancel()
         loading = viewModelScope.launch {
-            val libraries = runCatching { home.libraries() }.getOrDefault(emptyList())
-            val rows = runCatching { home.rows(libraries) }.getOrDefault(emptyList())
+            val views = async { runCatching { home.libraries() }.getOrDefault(emptyList()) }
+            val rows = runCatching { home.rows { views.await() } }.getOrDefault(emptyList())
+            val libraries = views.await()
             ensureActive()
             val hasHero = rows.any { it.kind == "featured" }
             val list = rows.filter { it.kind != "featured" }
@@ -100,9 +109,18 @@ class HomeViewModel(private val session: UserSession) : ViewModel() {
                 ensureActive()
                 _state.update { it.copy(featured = featured) }
             }
-            for (row in list) launch { fill(row, libraries) }
+            // The rows on screen first, then the others: a server asked for all of them at once answers each one later.
+            val onScreen = list.take(OnScreen).map { row -> launch { fill(row, libraries) } }
+            withTimeoutOrNull(HeadStartMs) { onScreen.joinAll() }
+            for (row in list.drop(OnScreen)) launch { fill(row, libraries) }
             launch { loadWrapped() }
         }
+    }
+
+    private companion object {
+        /** Rows a TV or a phone shows without scrolling, and how long the ones under them wait for these. */
+        const val OnScreen = 3
+        const val HeadStartMs = 600L
     }
 
     private suspend fun loadWrapped() {
@@ -121,8 +139,9 @@ class HomeViewModel(private val session: UserSession) : ViewModel() {
     private fun reload() {
         loading?.cancel()
         loading = viewModelScope.launch {
-            val libraries = runCatching { home.libraries() }.getOrDefault(_state.value.libraries)
-            val rows = runCatching { home.rows(libraries) }.getOrNull()
+            val views = async { runCatching { home.libraries() }.getOrDefault(_state.value.libraries) }
+            val rows = runCatching { home.rows { views.await() } }.getOrNull()
+            val libraries = views.await()
             ensureActive()
             if (rows == null) {
                 _state.update { it.copy(loading = false, refreshing = false) }

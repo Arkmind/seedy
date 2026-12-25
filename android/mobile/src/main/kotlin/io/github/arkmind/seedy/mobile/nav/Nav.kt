@@ -81,7 +81,11 @@ class MobileNav(private val stack: SnapshotStateList<Any>, private val selectTab
     }
 
     fun go(route: Route) {
-        if (route is Route.Player && beforePlay?.invoke(route) == true) return
+        if (route is Route.Player) {
+            if (beforePlay?.invoke(route) == true) return
+            // A player still under other pages makes way for the new one, which stops it.
+            stack.removeAll { it is Route.Player }
+        }
         stack.add(route)
     }
 

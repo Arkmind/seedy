@@ -26,7 +26,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -106,9 +105,10 @@ val LocalQuickMenu = staticCompositionLocalOf<QuickMenu?> { null }
  * page has one, else does nothing more than a tap.
  */
 @OptIn(ExperimentalFoundationApi::class)
-fun Modifier.quickPress(item: BaseItemDto, onClick: () -> Unit, extras: QuickExtras? = null): Modifier = composed {
+@Composable
+fun Modifier.quickPress(item: BaseItemDto, onClick: () -> Unit, extras: QuickExtras? = null): Modifier {
     val menu = LocalQuickMenu.current
-    if (menu == null || item.type == BaseItemKind.PERSON || item.type == BaseItemKind.TV_CHANNEL) {
+    return if (menu == null || item.type == BaseItemKind.PERSON || item.type == BaseItemKind.TV_CHANNEL) {
         tap(onClick = onClick)
     } else {
         val haptics = LocalHapticFeedback.current

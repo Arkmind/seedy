@@ -1,5 +1,6 @@
 package io.github.arkmind.seedy.tv.library
 
+import io.github.arkmind.seedy.core.session.UserSession
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,18 +79,23 @@ import io.github.arkmind.seedy.ui.theme.currentSession
 import org.jellyfin.sdk.model.api.BaseItemDto
 import java.util.UUID
 
+/** The page's, or the one the rail made as it rested here (TvApp's WarmPlace). */
+@Composable
+internal fun libraryViewModel(session: UserSession, id: UUID, known: BaseItemDto?): LibraryViewModel = viewModel(key = "library:$id") { LibraryViewModel(session, id, known) }
+
 /** Board "Android TV · Movies library": one library's grid (also the rail's Movies and Shows). */
 @Composable
-fun TvLibraryRoute(id: UUID) {
+fun TvLibraryRoute(id: UUID, known: BaseItemDto? = null) {
     val session = currentSession()
     val nav = LocalTvNav.current
-    val vm = viewModel(key = "library:$id") { LibraryViewModel(session, id) }
+    val vm = libraryViewModel(session, id, known)
+    LaunchedEffect(vm) { vm.opened() }
     val state by vm.state.collectAsStateWithLifecycle()
     var panel by remember { mutableStateOf<String?>(null) }
     var jumpTo by remember { mutableStateOf<Int?>(null) }
     Box(Modifier.fillMaxSize()) {
-        TvLibraryScreen(
-            state,
+        // Kept, so the cards in view don't compose again each time a page of titles arrives.
+        val actions = remember(vm, nav) {
             TvLibraryActions(
                 onSort = { panel = "sort" },
                 onFilters = { vm.loadOptions(); panel = "filters" },
@@ -99,7 +105,11 @@ fun TvLibraryRoute(id: UUID) {
                 onGenre = vm::openGenre,
                 onMore = { vm.loadMore() },
                 onLetter = { letter -> vm.jump(letter) { jumpTo = it } },
-            ),
+            )
+        }
+        TvLibraryScreen(
+            state,
+            actions,
             jumpTo = jumpTo,
             onJumped = { jumpTo = null },
             panel = panel,
@@ -164,7 +174,7 @@ fun TvLibraryScreen(
         jump.focusSoon()
         onJumped()
     }
-    val current by remember { derivedStateOf { state.items.getOrNull(grid.firstVisibleItemIndex)?.let(::letterOf) } }
+    val current by remember(state.items) { derivedStateOf { state.items.getOrNull(grid.firstVisibleItemIndex)?.let(::letterOf) } }
 
     Column(
         Modifier.fillMaxSize().background(SeedyColors.Bg).padding(start = RailInset, top = 64.bp),

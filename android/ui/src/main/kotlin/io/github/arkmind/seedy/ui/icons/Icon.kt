@@ -3,7 +3,6 @@ package io.github.arkmind.seedy.ui.icons
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -23,13 +22,17 @@ data class IconPart(val d: String, val filled: Boolean = false)
 /** An icon as the boards draw it: shapes on a 24 px grid with round caps; [stroke] is the line width (0: solid). */
 data class IconDef(val stroke: Float, val parts: List<IconPart>) {
     constructor(stroke: Float, vararg paths: String) : this(stroke, paths.map { IconPart(it) })
+
+    /** The icon's shapes by line width, read from its path data once for the whole app (only used while composing). */
+    private val vectors = HashMap<Float, ImageVector>(2)
+
+    internal fun vector(stroke: Float): ImageVector = synchronized(vectors) { vectors.getOrPut(stroke) { toVector(stroke) } }
 }
 
 /** Draws [icon] at [size] in [color]. [stroke] overrides the line width where a board draws it thicker or thinner. */
 @Composable
 fun SIcon(icon: IconDef, modifier: Modifier = Modifier, size: Dp = 24.dp, color: Color = SeedyColors.Text, stroke: Float = icon.stroke) {
-    val vector = remember(icon, stroke) { icon.toVector(stroke) }
-    Image(rememberVectorPainter(vector), contentDescription = null, modifier = modifier.size(size), colorFilter = ColorFilter.tint(color))
+    Image(rememberVectorPainter(icon.vector(stroke)), contentDescription = null, modifier = modifier.size(size), colorFilter = ColorFilter.tint(color))
 }
 
 private fun IconDef.toVector(stroke: Float): ImageVector =

@@ -1,6 +1,8 @@
 package io.github.arkmind.seedy.player
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -66,6 +68,40 @@ class StyledScriptTest {
             assertTrue(part.contains("[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"))
             assertTrue(!part.contains("Comment:"))
         }
+    }
+
+    @Test
+    fun aPartWithoutALineIsLeftOut() {
+        val both = StyledScript.of(script, emptyList())
+        assertNotNull(both.dialogue)
+        assertNotNull(both.rest)
+        // Dialogue alone (most shows), signs alone, and nothing at all.
+        val lines = script.lines()
+        val plain = StyledScript.of(lines.filterNot { it.startsWith("Dialogue:") && "Un génie" !in it }.joinToString("\n"), emptyList())
+        assertNotNull(plain.dialogue)
+        assertNull(plain.rest)
+        val signs = StyledScript.of(lines.filterNot { it.startsWith("Dialogue:") && "Épisode 9" !in it }.joinToString("\n"), emptyList())
+        assertNull(signs.dialogue)
+        assertNotNull(signs.rest)
+        val none = StyledScript.of(lines.filterNot { it.startsWith("Dialogue:") }.joinToString("\n"), emptyList())
+        assertNull(none.dialogue)
+        assertNull(none.rest)
+    }
+
+    @Test
+    fun subtitlesMoveWithTheVideosFrames() {
+        val fps = 24000f / 1001
+        // Every millisecond of a second draws at one of its 24 frames, in order.
+        val drawn = (0L until 1_000L).map { videoFrameMs(it, fps) }
+        assertEquals(24, drawn.distinct().size)
+        assertEquals(drawn.sorted(), drawn)
+        // A frame's own start, rounded to the millisecond as files do, is that frame.
+        for (n in listOf(0, 1, 2, 3, 1_000, 100_000)) {
+            val start = Math.round(n * 1000.0 / fps)
+            assertEquals(start, videoFrameMs(start, fps))
+        }
+        // The rate isn't known: as before.
+        assertEquals(1_234L, videoFrameMs(1_234, 0f))
     }
 
     @Test

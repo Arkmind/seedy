@@ -4,6 +4,8 @@ import io.github.arkmind.seedy.core.data.io
 import io.github.arkmind.seedy.core.format.isVirtual
 import io.github.arkmind.seedy.core.format.premiereDay
 import io.github.arkmind.seedy.core.session.UserSession
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.Serializable
 import org.jellyfin.sdk.api.client.extensions.get
 import org.jellyfin.sdk.api.client.extensions.libraryApi
@@ -78,10 +80,16 @@ class Browse(private val session: UserSession) {
     }
 
     /** What Play starts on a series: where the person stopped, their next episode, or the first one on the server. */
-    suspend fun seriesTarget(seriesId: UUID): Target? {
-        runCatching { resume(seriesId) }.getOrNull()?.let { return Target(it, resume = true) }
-        runCatching { nextUp(seriesId) }.getOrNull()?.let { return Target(it, resume = false) }
-        return firstEpisode(seriesId)?.let { Target(it, resume = false) }
+    suspend fun seriesTarget(seriesId: UUID): Target? = coroutineScope {
+        // Asked together: most shows have nothing in progress, and finding that out first made Play wait a trip longer.
+        val next = async { runCatching { nextUp(seriesId) }.getOrNull() }
+        val stopped = runCatching { resume(seriesId) }.getOrNull()
+        if (stopped != null) {
+            next.cancel()
+            Target(stopped, resume = true)
+        } else {
+            (next.await() ?: firstEpisode(seriesId))?.let { Target(it, resume = false) }
+        }
     }
 
     /** A show's first real episode (a regular season's, on the server), else whatever comes first. */

@@ -5,6 +5,7 @@ import io.github.arkmind.seedy.core.remote.VolumeKeys
 import android.app.UiModeManager
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -23,6 +24,7 @@ import io.github.arkmind.seedy.mobile.twostep.SignInNotes
 import io.github.arkmind.seedy.tv.TvApp
 import io.github.arkmind.seedy.tv.watchnext.WatchNext
 import io.github.arkmind.seedy.tv.watchnext.WatchNextLinks
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -48,12 +50,19 @@ class MainActivity : ComponentActivity() {
         tv = isTelevision()
         if (tv) WatchNextLinks.take(intent) else takeLinks(intent)
 
+        // The language this device showed last, so the first screen is already in it.
+        val words = lifecycleScope.launch(Dispatchers.Default) { I18n.load(this@MainActivity, I18n.resolve(core.store.current().lang)) }
+        // The server is asked meanwhile. The session opens once the words are in: what follows it (titles, notifications)
+        // is in that language.
         lifecycleScope.launch {
-            // The language this device showed last, so the first screen is already in it; then the session.
-            I18n.load(this@MainActivity, I18n.resolve(core.store.current().lang))
+            if (core.sessions.state.value == SessionState.Starting) core.sessions.start(words = { words.join() }, answered = { words.join() })
+        }
+        lifecycleScope.launch {
+            words.join()
             setContent { if (tv) TvApp(core, BuildConfig.VERSION_NAME) else MobileApp(core, BuildConfig.VERSION_NAME) }
+            // The app paints every pixel itself from here on: on a TV's small graphics chip, one full screen less each frame.
+            if (tv) window.setBackgroundDrawable(null)
             ready = true
-            if (core.sessions.state.value == SessionState.Starting) core.sessions.start()
         }
 
         if (tv) WatchNext.watch(this, core) else {
@@ -64,6 +73,7 @@ class MainActivity : ComponentActivity() {
         // The profile's language (Settings · Display) wins once someone is signed in with Seedy; without the plugin,
         // the one chosen on this device. A change reloads the activity into it.
         lifecycleScope.launch {
+            words.join()
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 core.sessions.state.flatMapLatest { s ->
                     val session = (s as? SessionState.SignedIn)?.session
@@ -131,7 +141,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun isTelevision(): Boolean =
-        packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
-            getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
 }
+
+/** A TV, or a box plugged into one. */
+internal fun Context.isTelevision(): Boolean =
+    packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
+        getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
