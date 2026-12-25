@@ -96,8 +96,9 @@ fun TvRowFrame(
             .onKeyEvent { e -> e.type == KeyEventType.KeyDown && onKey(e.key) },
     ) { f ->
         Box(
-            Modifier.focusScale(f, 1.02f)
-                .then(if (f) Modifier.boxShadow(Color.Black.copy(alpha = 0.5f), 30.bp, 14.bp, 18.bp) else Modifier)
+            // The shadow keeps its size: grown with the row, its blur was worked out again on each frame.
+            Modifier.then(if (f) Modifier.boxShadow(Color.Black.copy(alpha = 0.5f), 30.bp, 14.bp, 18.bp) else Modifier)
+                .focusScale(f, 1.02f)
                 .clip(RoundedCornerShape(18.bp)).background(if (f) SeedyColors.Inverse else Color.Transparent),
         ) { content(f) }
     }

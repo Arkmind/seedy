@@ -1,6 +1,7 @@
 package io.github.arkmind.seedy.tv.details
 
 import org.jellyfin.sdk.model.api.BaseItemDto
+import androidx.compose.animation.EnterExitState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -15,6 +16,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import io.github.arkmind.seedy.core.feature.DetailsViewModel
 import io.github.arkmind.seedy.core.seedy.canRequest
 import io.github.arkmind.seedy.tv.nav.LocalTvNav
@@ -28,6 +30,20 @@ import io.github.arkmind.seedy.ui.theme.LocalViewer
 import io.github.arkmind.seedy.ui.theme.currentSession
 import java.util.UUID
 
+/**
+ * [latest], except while the page fades in: until it's there it shows what it opened with, and the server's answers wait
+ * (140 ms at most), as laying the page out again would hold the fade. Not [ready] (nothing to show yet): the latest.
+ */
+@Composable
+private fun <T> heldWhileEntering(latest: T, ready: Boolean): T {
+    val page = LocalNavAnimatedContentScope.current.transition
+    val entering = page.currentState == EnterExitState.PreEnter && page.targetState == EnterExitState.Visible
+    val first = remember { arrayOfNulls<Any?>(1) }
+    if (ready && first[0] == null) first[0] = latest
+    @Suppress("UNCHECKED_CAST")
+    return if (entering && first[0] != null) first[0] as T else latest
+}
+
 /** Boards "Android TV · Series details" and "· Request seasons". */
 @Composable
 fun TvDetailsRoute(id: UUID, known: BaseItemDto? = null) {
@@ -36,7 +52,8 @@ fun TvDetailsRoute(id: UUID, known: BaseItemDto? = null) {
     val context = LocalContext.current
     val images = LocalViewer.current.images
     val vm = viewModel(key = "details:$id") { DetailsViewModel(session, id, known) }
-    val state by vm.state.collectAsStateWithLifecycle()
+    val latest by vm.state.collectAsStateWithLifecycle()
+    val state = heldWhileEntering(latest, ready = latest.item != null)
     val watchlist = session.watchlist
     val keys = watchlist?.keys?.collectAsStateWithLifecycle()
     // Back from the player: progress and watched marks may have changed.
@@ -49,7 +66,7 @@ fun TvDetailsRoute(id: UUID, known: BaseItemDto? = null) {
             state,
             TvDetailsActions(
                 onPlay = { vm.play(nav::play, nav::playFromStart) },
-                onStartOver = { state.item?.let(nav::playFromStart) },
+                onStartOver = { latest.item?.let(nav::playFromStart) },
                 onEpisode = nav::play,
                 onOpen = nav::open,
                 onTrailer = {
@@ -63,7 +80,7 @@ fun TvDetailsRoute(id: UUID, known: BaseItemDto? = null) {
                 },
                 onPlayed = vm::togglePlayed,
                 onFavorite = vm::toggleFavorite,
-                onWatchlist = watchlist?.let { list -> { state.item?.let { list.set(it, !list.has(it)) } } },
+                onWatchlist = watchlist?.let { list -> { latest.item?.let { list.set(it, !list.has(it)) } } },
                 watchlisted = state.item?.let { keys?.value?.has(it) } == true,
                 onShuffle = { vm.shuffle(nav::play) },
                 onSeason = vm::selectSeason,

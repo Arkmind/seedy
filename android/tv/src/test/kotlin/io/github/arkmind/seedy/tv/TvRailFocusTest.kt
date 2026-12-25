@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -23,14 +24,18 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import io.github.arkmind.seedy.core.feature.FavoritesViewModel
+import io.github.arkmind.seedy.core.feature.HomeViewModel
 import io.github.arkmind.seedy.core.feature.WatchlistViewModel
+import io.github.arkmind.seedy.core.seedy.HomeRow
 import io.github.arkmind.seedy.tv.favorites.TvFavoritesScreen
+import io.github.arkmind.seedy.tv.home.TvHomeScreen
 import io.github.arkmind.seedy.tv.requests.TvRequestsActions
 import io.github.arkmind.seedy.tv.requests.TvRequestsScreen
 import io.github.arkmind.seedy.tv.shell.TvLanding
 import io.github.arkmind.seedy.tv.shell.TvLandingSpot
 import io.github.arkmind.seedy.tv.shell.TvPlace
 import io.github.arkmind.seedy.tv.shell.TvRail
+import io.github.arkmind.seedy.tv.shell.homeGroup
 import io.github.arkmind.seedy.tv.shell.tvPlaces
 import io.github.arkmind.seedy.tv.watchlist.TvWatchlistScreen
 import io.github.arkmind.seedy.ui.theme.LocalViewer
@@ -98,6 +103,24 @@ class TvRailFocusTest {
         compose.onNode(hasText(place.label) and hasClickAction() and isFocused()).performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
         assertInPage()
+    }
+
+    private val homeRows = HomeViewModel.State(
+        loading = false, hasHero = false,
+        rows = (1..3).map { HomeViewModel.Row(HomeRow("because$it", "because"), "Row $it", listOf(Samples.thePass, Samples.paperLanterns)) },
+    )
+
+    /** Home is a group of its own, kept behind the other pages: the menu still leads into it, unless it's closed. */
+    @Test
+    fun home() {
+        val page = FocusRequester()
+        var closed by mutableStateOf(false)
+        open(TvPlace.Home) { Box(Modifier.fillMaxSize().homeGroup(page) { !closed }) { TvHomeScreen(homeRows, onOpen = {}) } }
+        leavesAndComesBack(TvPlace.Home)
+        move(FocusDirection.Left)
+        closed = true
+        move(FocusDirection.Right)
+        assertOnRail()
     }
 
     @Test

@@ -74,6 +74,7 @@ import io.github.arkmind.seedy.core.format.year
 import io.github.arkmind.seedy.core.format.yearRange
 import io.github.arkmind.seedy.core.i18n.t
 import io.github.arkmind.seedy.core.i18n.tn
+import io.github.arkmind.seedy.core.offline.OfflineState
 import io.github.arkmind.seedy.tv.browse.TvGridCard
 import io.github.arkmind.seedy.tv.parts.TvPressable
 import io.github.arkmind.seedy.tv.parts.bp
@@ -122,7 +123,7 @@ class TvDetailsActions(
  * and the open season's episodes. Movies show "More like this" there; collections and people their titles.
  */
 @Composable
-fun TvDetailsScreen(state: DetailsViewModel.State, actions: TvDetailsActions, canRequest: Boolean, playFocus: FocusRequester = remember { FocusRequester() }, today: LocalDate = LocalDate.now()) {
+fun TvDetailsScreen(state: DetailsViewModel.State, actions: TvDetailsActions, canRequest: Boolean, playFocus: FocusRequester = remember { FocusRequester() }, today: LocalDate = remember { LocalDate.now() }) {
     val item = state.item
     val viewer = LocalViewer.current
     val episodesFocus = remember { FocusRequester() }
@@ -320,6 +321,11 @@ private fun Progress(state: DetailsViewModel.State, item: BaseItemDto, canReques
 
 @Composable
 private fun Episodes(state: DetailsViewModel.State, actions: TvDetailsActions, focus: FocusRequester, list: LazyListState, start: Int, today: LocalDate) {
+    // The actions come anew with each answer of the server's; what the cards need of them doesn't, so they stay as they are.
+    val onSeason = actions.onSeason
+    val onRequest = actions.onRequest
+    val onEpisode = actions.onEpisode
+    val saved = actions.saved
     // 10 px of room around tabs and cards keeps the focus ring inside their rows (they clip). Coming down from the
     // buttons lands on the open season's tab; OK on another opens it.
     val currentTab = remember { FocusRequester() }
@@ -332,13 +338,13 @@ private fun Episodes(state: DetailsViewModel.State, actions: TvDetailsActions, f
         itemsIndexed(state.tabs, key = { _, tab -> tab.key }) { _, tab ->
             when (tab) {
                 is DetailsViewModel.SeasonTab.OnServer -> SeasonTab(
-                    tab.season.name.orEmpty(), null, tab.season.id == state.selected, missing = false, onClick = { actions.onSeason(tab.season.id) },
+                    tab.season.name.orEmpty(), null, tab.season.id == state.selected, missing = false, onClick = { onSeason(tab.season.id) },
                     watched = tab.season.userData?.played == true,
                     modifier = if (tab.season.id == state.selected) Modifier.focusRequester(currentTab) else Modifier,
                 )
                 is DetailsViewModel.SeasonTab.Missing -> SeasonTab(
                     tab.season.name, if (tab.season.requested) t("Requested") else tab.season.year?.toString() ?: t("Not on the server"),
-                    current = false, missing = true, onClick = { if (!tab.season.requested) actions.onRequest(listOf(tab.season.n)) },
+                    current = false, missing = true, onClick = { if (!tab.season.requested) onRequest(listOf(tab.season.n)) },
                 )
             }
         }
@@ -353,7 +359,7 @@ private fun Episodes(state: DetailsViewModel.State, actions: TvDetailsActions, f
         horizontalArrangement = Arrangement.spacedBy(32.bp),
     ) {
         itemsIndexed(eps, key = { _, it -> it.id }) { i, ep ->
-            EpisodeCard(ep, today, { actions.onEpisode(ep) }, if (i == start) Modifier.focusRequester(focus) else Modifier, actions.saved)
+            EpisodeCard(ep, today, { onEpisode(ep) }, if (i == start) Modifier.focusRequester(focus) else Modifier, saved?.episode?.invoke(ep), saved?.offline == true)
         }
     }
 }
@@ -419,13 +425,20 @@ private fun Modifier.dashed(width: Dp, radius: Dp, color: Color): Modifier = thi
 
 /** An episode: its picture (Watched or New, progress), "2 · The Pass" and "52 min · 34 min left". */
 @Composable
-private fun EpisodeCard(ep: BaseItemDto, today: LocalDate, onPlay: () -> Unit, modifier: Modifier, saved: io.github.arkmind.seedy.tv.offline.TvSavedUi? = null) {
+private fun EpisodeCard(
+    ep: BaseItemDto,
+    today: LocalDate,
+    onPlay: () -> Unit,
+    modifier: Modifier,
+    /** Its download: the state and how far it got. */
+    download: Pair<OfflineState, Float>? = null,
+    offline: Boolean = false,
+) {
     val viewer = LocalViewer.current
     val accent = LocalAccent.current
     val upcoming = ep.isVirtual
-    val download = saved?.episode?.invoke(ep)
     // Offline, only what's on this TV plays: the rest is faded.
-    TvPressable(onPlay, modifier.width(372.bp).alpha(io.github.arkmind.seedy.tv.offline.offlineAlpha(download, saved?.offline == true))) { focused ->
+    TvPressable(onPlay, modifier.width(372.bp).alpha(io.github.arkmind.seedy.tv.offline.offlineAlpha(download, offline))) { focused ->
         Column(verticalArrangement = Arrangement.spacedBy(12.bp)) {
             Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).focusRing(focused, radius = 18.bp, gap = 4.bp, ring = 5.bp).clip(RoundedCornerShape(18.bp)).background(SeedyColors.Surface)) {
                 Artwork(viewer.images?.landscape(ep, 640, viewer.episodeImages), Modifier.matchParentSize().alpha(if (upcoming) 0.35f else 1f))

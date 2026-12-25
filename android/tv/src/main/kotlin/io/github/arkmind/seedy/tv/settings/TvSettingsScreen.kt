@@ -33,6 +33,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,6 +50,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
@@ -91,6 +94,8 @@ import io.github.arkmind.seedy.ui.theme.SeedyColors
 import io.github.arkmind.seedy.ui.theme.parseHexColor
 import io.github.arkmind.seedy.ui.update.UpdateCheck
 import io.github.arkmind.seedy.ui.update.UpdateRow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -107,6 +112,9 @@ enum class TvSection(val label: String, val icon: IconDef) {
 }
 
 private val CardBg = Color(0xFF161616)
+
+/** Passing over a section takes less. */
+private const val SectionRestMs = 120L
 
 /**
  * Boards "Android TV · Settings · …": the profile and the sections on the left, the section on the right. Rows change
@@ -131,6 +139,8 @@ fun TvSettingsScreen(
     updates: UpdateRow? = null,
 ) {
     var section by remember { mutableStateOf(start) }
+    // The section on the right follows once the remote rests on its name: made in the same frame, it held the move.
+    var shown by remember { mutableStateOf(start) }
     var inPane by remember { mutableStateOf(false) }
     var hint by remember { mutableStateOf<String?>(null) }
     val categories = remember { TvSection.entries.associateWith { FocusRequester() } }
@@ -139,7 +149,26 @@ fun TvSettingsScreen(
     val density = LocalDensity.current
     val scrollSpec = remember(density) { EdgeScroll(top = 60.bp.value * density.density, bottom = 170.bp.value * density.density) }
 
+    val scope = rememberCoroutineScope()
+
     BackHandler { if (inPane) categories.getValue(section).requestFocus() else onLeave() }
+    LaunchedEffect(section) {
+        if (shown == section) return@LaunchedEffect
+        delay(SectionRestMs)
+        val inside = inPane
+        shown = section
+        if (inside) { withFrameNanos { }; pane.focusSoon() }
+    }
+    // Entered before that: the remote goes into the section named, not the one still on the right.
+    val enterEarly = { s: TvSection ->
+        if (shown == s) false
+        else {
+            section = s
+            shown = s
+            scope.launch { withFrameNanos { }; pane.focusSoon() }
+            true
+        }
+    }
 
     Box(Modifier.fillMaxSize().background(SeedyColors.Bg)) {
         // Left: Settings, the profile, the sections, Switch profile and Sign out.
@@ -156,7 +185,7 @@ fun TvSettingsScreen(
                 }
             }
             for (s in TvSection.entries) {
-                Category(s, s == section, categories.getValue(s), pane) { section = s }
+                Category(s, s == section, categories.getValue(s), pane, enterEarly = { enterEarly(s) }) { section = s }
             }
             if (onWrapped != null && state.wrappedYears.isNotEmpty()) io.github.arkmind.seedy.tv.wrapped.TvWrappedSettingsRow(onWrapped)
             Row(Modifier.padding(top = 14.bp), horizontalArrangement = Arrangement.spacedBy(10.bp)) {
@@ -177,15 +206,15 @@ fun TvSettingsScreen(
                     .verticalScroll(rememberScrollState())
                     .padding(start = 16.bp, end = 16.bp, bottom = 160.bp),
             ) {
-                key(section) {
-                    SText(t(section.label), Modifier.padding(horizontal = 24.bp).cssBox(40f, io.github.arkmind.seedy.ui.theme.NotoLineRatio), size = 40.bsp, weight = 900, color = SeedyColors.White)
+                key(shown) {
+                    SText(t(shown.label), Modifier.padding(horizontal = 24.bp).cssBox(40f, io.github.arkmind.seedy.ui.theme.NotoLineRatio), size = 40.bsp, weight = 900, color = SeedyColors.White)
                     SText(
-                        lede(section, state), Modifier.padding(start = 24.bp, end = 24.bp, top = 8.bp, bottom = 6.bp).widthIn(max = 948.bp).cssBox(19f, 1.45f),
+                        lede(shown, state), Modifier.padding(start = 24.bp, end = 24.bp, top = 8.bp, bottom = 6.bp).widthIn(max = 948.bp).cssBox(19f, 1.45f),
                         size = 19.bsp, lineHeight = 1.45f, color = SeedyColors.Text2,
                     )
                     val focusKey = focusRow
                     val f: (String) -> FocusRequester? = { k -> if (k == focusKey) rowFocus else null }
-                    when (section) {
+                    when (shown) {
                         TvSection.Profile -> ProfileSection(state, actions, f)
                         TvSection.Home -> HomeSection(state, actions, f, moving) { hint = it }
                         TvSection.Playback -> PlaybackSection(state, actions, f)
@@ -203,7 +232,7 @@ fun TvSettingsScreen(
                 .background(Brush.verticalGradient(0f to Color.Transparent, 0.65f to SeedyColors.Bg, 1f to SeedyColors.Bg)),
         )
         SText(
-            if (section == TvSection.Home && hint != null) hint!! else t("Left and right change the value · Back returns to the list"),
+            if (shown == TvSection.Home && hint != null) hint!! else t("Left and right change the value · Back returns to the list"),
             Modifier.align(Alignment.BottomEnd).padding(end = 96.bp, bottom = 44.bp), size = 17.bsp, color = SeedyColors.Text3,
         )
     }
@@ -223,10 +252,11 @@ private fun lede(s: TvSection, state: SettingsState): String = when (s) {
 
 /** A section in the left list: lit while it's on screen, light while the remote is on it. Moving onto it shows it. */
 @Composable
-private fun Category(s: TvSection, current: Boolean, requester: FocusRequester, pane: FocusRequester, onShow: () -> Unit) {
+private fun Category(s: TvSection, current: Boolean, requester: FocusRequester, pane: FocusRequester, enterEarly: () -> Boolean, onShow: () -> Unit) {
     TvPressable(
-        onClick = { onShow(); pane.requestFocus() },
-        modifier = Modifier.focusRequester(requester).focusProperties { right = pane }.onFocusChanged { if (it.isFocused) onShow() },
+        onClick = { if (!enterEarly()) { onShow(); pane.requestFocus() } },
+        modifier = Modifier.focusRequester(requester).focusProperties { right = pane }.onFocusChanged { if (it.isFocused) onShow() }
+            .onKeyEvent { e -> e.type == KeyEventType.KeyDown && e.key == Key.DirectionRight && enterEarly() },
     ) { f ->
         val ink = when {
             f -> SeedyColors.InkInverse

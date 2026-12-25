@@ -14,6 +14,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -52,6 +53,8 @@ class TvQuickMenu {
         private set
     var note by mutableStateOf<String?>(null)
     internal var card: FocusRequester? = null
+    /** The card the remote is on, for the page to find it again. */
+    internal var under by mutableStateOf<FocusRequester?>(null)
     internal var refocus by mutableStateOf<FocusRequester?>(null)
 
     fun open(item: BaseItemDto, card: FocusRequester?, extras: TvQuickExtras? = null) {
@@ -75,9 +78,11 @@ val LocalTvQuickMenu = staticCompositionLocalOf<TvQuickMenu?> { null }
 @Composable
 fun Modifier.tvQuickHold(item: BaseItemDto, extras: TvQuickExtras? = null): Modifier {
     val menu = LocalTvQuickMenu.current
-    if (menu == null || item.type == BaseItemKind.PERSON || item.type == BaseItemKind.TV_CHANNEL) return this
+    if (menu == null) return this
     val self = remember { FocusRequester() }
-    return tvHold { menu.open(item, self, extras) }.focusRequester(self)
+    val found = onFocusChanged { if (it.isFocused) menu.under = self else if (menu.under === self) menu.under = null }
+    val held = if (item.type == BaseItemKind.PERSON || item.type == BaseItemKind.TV_CHANNEL) found else found.tvHold { menu.open(item, self, extras) }
+    return held.focusRequester(self)
 }
 
 /** OK held down, or the Menu key: [onMenu]. */

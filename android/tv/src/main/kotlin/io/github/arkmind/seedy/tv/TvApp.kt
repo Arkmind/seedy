@@ -1,15 +1,6 @@
 package io.github.arkmind.seedy.tv
 
-import io.github.arkmind.seedy.tv.shell.TvLanding
-import io.github.arkmind.seedy.tv.shell.TvLandingSpot
-import io.github.arkmind.seedy.ui.theme.currentSession
-import io.github.arkmind.seedy.tv.favorites.favoritesViewModel
-import io.github.arkmind.seedy.tv.watchlist.watchlistViewModel
-import io.github.arkmind.seedy.tv.requests.requestsViewModel
-import io.github.arkmind.seedy.tv.livetv.liveTvViewModel
-import io.github.arkmind.seedy.tv.library.libraryViewModel
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -26,7 +17,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,7 +27,6 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import io.github.arkmind.seedy.core.SeedyCore
-import io.github.arkmind.seedy.core.offline.OfflineSync
 import io.github.arkmind.seedy.player.CapabilitiesCache
 import io.github.arkmind.seedy.player.offline.OfflineWatch
 import io.github.arkmind.seedy.tv.offline.TvBackOnlineNote
@@ -48,38 +37,22 @@ import io.github.arkmind.seedy.core.feature.HomeViewModel
 import io.github.arkmind.seedy.core.feature.PasswordViewModel
 import io.github.arkmind.seedy.core.feature.ProfilesViewModel
 import io.github.arkmind.seedy.core.format.Images
-import io.github.arkmind.seedy.core.i18n.t
 import io.github.arkmind.seedy.core.session.SessionState
 import io.github.arkmind.seedy.core.session.UserSession
 import io.github.arkmind.seedy.tv.details.TvDetailsRoute
-import io.github.arkmind.seedy.tv.favorites.TvFavoritesPlace
-import io.github.arkmind.seedy.tv.watchlist.TvWatchlistPlace
 import io.github.arkmind.seedy.tv.library.TvLibraryRoute
-import io.github.arkmind.seedy.tv.livetv.TvLiveTvPlace
 import io.github.arkmind.seedy.tv.nav.LocalTvNav
 import io.github.arkmind.seedy.tv.nav.TvNav
 import io.github.arkmind.seedy.tv.nav.TvPageMotion
 import io.github.arkmind.seedy.tv.nav.TvRoute
 import io.github.arkmind.seedy.tv.player.TvPlayerRoute
-import io.github.arkmind.seedy.tv.requests.TvRequestsPlace
-import io.github.arkmind.seedy.tv.requests.openSeerr
 import io.github.arkmind.seedy.tv.requests.TvSeerrTitleRoute
-import io.github.arkmind.seedy.tv.search.TvSearchPlace
 import io.github.arkmind.seedy.tv.settings.TvSettingsRoute
-import io.github.arkmind.seedy.tv.shell.tvPlaces
-import io.github.arkmind.seedy.tv.shell.tvQuietPlaces
 import io.github.arkmind.seedy.ui.theme.LocalCore
 import io.github.arkmind.seedy.ui.theme.LocalSession
 import io.github.arkmind.seedy.ui.theme.SessionTheme
-import org.jellyfin.sdk.model.api.CollectionType
-import io.github.arkmind.seedy.tv.home.TvHomeScreen
 import io.github.arkmind.seedy.tv.parts.bp
-import io.github.arkmind.seedy.tv.parts.bsp
-import io.github.arkmind.seedy.tv.shell.RailInset
-import io.github.arkmind.seedy.tv.parts.bp
-import io.github.arkmind.seedy.tv.parts.holdsRemote
 import io.github.arkmind.seedy.tv.shell.TvPlace
-import io.github.arkmind.seedy.tv.shell.TvRail
 import io.github.arkmind.seedy.tv.browse.LocalTvQuickMenu
 import io.github.arkmind.seedy.tv.browse.TvQuickMenu
 import io.github.arkmind.seedy.tv.browse.TvQuickMenuHost
@@ -94,8 +67,6 @@ import io.github.arkmind.seedy.tv.signin.TvUnreachableScreen
 import io.github.arkmind.seedy.ui.theme.rememberRetryClock
 import io.github.arkmind.seedy.ui.theme.LocalViewer
 import io.github.arkmind.seedy.ui.theme.rememberViewer
-import io.github.arkmind.seedy.ui.theme.SText
-import io.github.arkmind.seedy.ui.theme.SeedyColors
 import androidx.compose.ui.platform.LocalContext
 import androidx.activity.compose.LocalActivity
 import androidx.activity.ComponentActivity
@@ -118,7 +89,10 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
-
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import io.github.arkmind.seedy.tv.shell.TvPlaces
 /** The Android TV app: the same journey as the phone (server, profile, home), drawn for the remote. */
 @Composable
 fun TvApp(core: SeedyCore, appVersion: String = "") {
@@ -270,18 +244,19 @@ private data object PlacesKey
 
 @Composable
 private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) {
-    val scope = rememberCoroutineScope()
     // Pictures saved with downloads are drawn from the TV.
     val images = remember(session) { Images(session.api, core.offline::art) }
     val viewer = rememberViewer(session, images)
-    val places = tvPlaces(viewer.watchlist, viewer.requests)
-    val saved by core.offline.entries.collectAsStateWithLifecycle()
-    val quiet = tvQuietPlaces(viewer.watchlist, downloads = saved[OfflineSync.keyOf(session)].orEmpty().isNotEmpty())
-    var place by rememberSaveable { mutableStateOf(TvPlace.Home) }
+    // Read where they're used ([TvPlaces], [UpdateOffer]): a page or a place opened doesn't compose all of this again.
+    val chosen = rememberSaveable { mutableStateOf(TvPlace.Home) }
     val stack = remember(session) { mutableStateListOf<Any>(PlacesKey) }
     val nav = remember(stack) { TvNav(stack) }
+    // The places are on screen: no page over them, or one still coming in or going out.
+    val placesDrawn = remember { mutableStateOf(true) }
+    val placesUp by remember(stack) { derivedStateOf { stack.size == 1 || placesDrawn.value } }
     // Kept while this profile is open, not by the activity: the next profile would get this one's Home.
-    val home = viewModel(rememberViewModelStoreOwner()) { HomeViewModel(session) }
+    val owner = rememberViewModelStoreOwner()
+    val home = viewModel(owner) { HomeViewModel(session) }
     // Phones can control the TV while Seedy is in front (the phone's "Remote for a TV").
     val context = LocalContext.current
     val activity = LocalActivity.current
@@ -295,10 +270,10 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
             val toPlaces = { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
             when (c) {
                 is ScreenCommand.Key -> (activity as? ComponentActivity)?.let { press(it, c.code, focusManager::moveFocus) }
-                ScreenCommand.Home -> { toPlaces(); place = TvPlace.Home }
-                ScreenCommand.Search -> { toPlaces(); place = TvPlace.Search }
+                ScreenCommand.Home -> { toPlaces(); chosen.value = TvPlace.Home }
+                ScreenCommand.Search -> { toPlaces(); chosen.value = TvPlace.Search }
                 is ScreenCommand.Text -> {
-                    if (stack.size > 1 || place != TvPlace.Search) { toPlaces(); place = TvPlace.Search }
+                    if (stack.size > 1 || chosen.value != TvPlace.Search) { toPlaces(); chosen.value = TvPlace.Search }
                     screen.text.value = c.text
                 }
                 is ScreenCommand.Show -> nav.go(TvRoute.Details(c.id))
@@ -318,13 +293,12 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
             if (l == null || l.server != session.server.id || l.user != session.account.userId) return@collect
             WatchNextLinks.clear()
             while (stack.size > 1) stack.removeAt(stack.lastIndex)
-            place = TvPlace.Home
+            chosen.value = TvPlace.Home
             nav.go(TvRoute.Player(l.itemId))
         }
     }
     // Downloads pick up, Smart Download runs, and a lost connection opens what's saved (not during a video).
-    val inPlayer by rememberUpdatedState(stack.lastOrNull() is TvRoute.Player)
-    LaunchedEffect(session) { OfflineWatch.run(context, core, session) { inPlayer } }
+    LaunchedEffect(session) { OfflineWatch.run(context, core, session) { stack.lastOrNull() is TvRoute.Player } }
     // What this device can play, looked up once Home is done, so the first Play doesn't wait for it.
     LaunchedEffect(Unit) {
         delay(3_000)
@@ -332,6 +306,7 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
     }
         CompositionLocalProvider(LocalViewer provides viewer, LocalSession provides session, LocalCore provides core, LocalTvNav provides nav, LocalTvScreen provides screen) {
         Box(Modifier.fillMaxSize()) {
+            TvPlaces(core, session, stack, nav, owner, home, chosen, shown = { placesUp })
             NavDisplay(
                 backStack = stack,
                 onBack = { nav.back() },
@@ -340,56 +315,18 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
                 popTransitionSpec = { TvPageMotion.back },
                 predictivePopTransitionSpec = { TvPageMotion.back },
                 entryProvider = entryProvider {
+                    // Nothing of its own: the places are under the pages, drawn and in use for as long as this is here.
                     entry<PlacesKey> {
-                        // Back on a place other than Home goes Home first.
-                        BackHandler(enabled = place != TvPlace.Home) { place = TvPlace.Home }
-                        // A place's dialogs are drawn over the rail too.
-                        val overlay = remember { OverlayHost() }
-                        val quick = remember { TvQuickMenu() }
-                        val landing = remember { TvLanding() }
-                        var rested by remember { mutableStateOf<TvPlace?>(null) }
-                        rested?.let { WarmPlace(it, home) }
-                        Box(Modifier.fillMaxSize()) {
-                            TvLandingSpot(landing)
-                            CompositionLocalProvider(LocalOverlayHost provides overlay, LocalTvQuickMenu provides quick) {
-                                when (place) {
-                                    TvPlace.Home -> {
-                                        val state by home.state.collectAsStateWithLifecycle()
-                                        TvHomeScreen(
-                                            state, onOpen = nav::open, onPlay = nav::play, onSeerr = { nav.openSeerr(it.mediaType, it.tmdbId, it.jellyfinItemId) },
-                                            onFinish = home::finishWatching,
-                                            onWrapped = { nav.go(TvRoute.Wrapped(it)) },
-                                        )
-                                    }
-                                    TvPlace.Search -> TvSearchPlace()
-                                    TvPlace.Movies -> LibraryPlace(home, CollectionType.MOVIES)
-                                    TvPlace.Shows -> LibraryPlace(home, CollectionType.TVSHOWS)
-                                    TvPlace.LiveTv -> TvLiveTvPlace()
-                                    TvPlace.Watchlist -> TvWatchlistPlace()
-                                    TvPlace.Favorites -> TvFavoritesPlace()
-                                    TvPlace.Requests -> TvRequestsPlace(onSearch = { place = TvPlace.Search })
-                                    TvPlace.Downloads -> TvDownloadsPlace(session, onOpen = nav::open, onSettings = { nav.go(TvRoute.Settings) })
-                                }
-                            }
-                            TvRail(
-                                places = places,
-                                quiet = quiet,
-                                current = place,
-                                onPlace = { place = it },
-                                onProfile = { scope.launch { core.sessions.switchProfile() } },
-                                onSettings = { nav.go(TvRoute.Settings) },
-                                landing = landing,
-                                onRest = { rested = it },
-                            )
-                            // A poster's short menu (hold OK) goes over the rail too.
-                            CompositionLocalProvider(LocalOverlayHost provides overlay) { TvQuickMenuHost(quick, start = RailInset) }
-                            overlay.content?.invoke()
+                        DisposableEffect(Unit) {
+                            placesDrawn.value = true
+                            onDispose { placesDrawn.value = false }
                         }
+                        Box(Modifier.fillMaxSize())
                     }
                     entry<TvRoute.Details> { WithQuickMenu { TvDetailsRoute(it.id, it.known) } }
                     entry<TvRoute.Library> { WithQuickMenu { TvLibraryRoute(it.id, it.known) } }
                     entry<TvRoute.Player> { TvPlayerRoute(it.id, it.startTicks, it.known) }
-                    entry<TvRoute.Settings> { TvSettingsRoute(appVersion, onPlace = { place = it; nav.back() }) }
+                    entry<TvRoute.Settings> { TvSettingsRoute(appVersion, onPlace = { chosen.value = it; nav.back() }) }
                     entry<TvRoute.SeerrTitle> { TvSeerrTitleRoute(it.mediaType, it.tmdbId) }
                     entry<TvRoute.Wrapped> { io.github.arkmind.seedy.tv.wrapped.TvWrappedRoute(it.year) }
                     entry<TvRoute.Downloads> {
@@ -403,15 +340,22 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
                     }
                 },
             )
-            // Board "Android TV · Update ready": a newer Seedy, offered over the places (never over a page, nor on a return
-            // to the player, nor while a Continue watching card is about to play; over Settings when asked from there).
-            val card by WatchNextLinks.pending.collectAsState()
-            val allowed = rememberUpdateAllowed(atTop = stack.size == 1, inPlayer = stack.lastOrNull() is TvRoute.Player)
-            TvUpdatePrompt(visible = AppUpdates.asked || (allowed && card == null), brand = session.server.seedy?.name ?: "Seedy")
+            UpdateOffer(stack, session)
             // Back from offline: what the server got from this TV.
             TvBackOnlineNote(Modifier.align(Alignment.BottomCenter).padding(bottom = 56.bp))
         }
     }
+}
+
+/**
+ * Board "Android TV · Update ready": a newer Seedy, offered over the places (never over a page, nor on a return to the
+ * player, nor while a Continue watching card is about to play; over Settings when asked from there).
+ */
+@Composable
+private fun UpdateOffer(stack: SnapshotStateList<Any>, session: UserSession) {
+    val card by WatchNextLinks.pending.collectAsState()
+    val allowed = rememberUpdateAllowed(atTop = stack.size == 1, inPlayer = stack.lastOrNull() is TvRoute.Player)
+    TvUpdatePrompt(visible = AppUpdates.asked || (allowed && card == null), brand = session.server.seedy?.name ?: "Seedy")
 }
 
 /** A page whose posters open their short menu when OK is held (More like this, a library), drawn over it. */
@@ -421,40 +365,5 @@ private fun WithQuickMenu(content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalTvQuickMenu provides quick, content = content)
         TvQuickMenuHost(quick, start = 96.bp)
-    }
-}
-
-/**
- * [place], where the rail rests, starts loading before OK opens it: its page finds this same view model, its titles
- * there or on their way.
- */
-@Composable
-private fun WarmPlace(place: TvPlace, home: HomeViewModel) {
-    val session = currentSession()
-    when (place) {
-        TvPlace.Movies, TvPlace.Shows -> {
-            val state by home.state.collectAsStateWithLifecycle()
-            val type = if (place == TvPlace.Movies) CollectionType.MOVIES else CollectionType.TVSHOWS
-            state.libraries.firstOrNull { it.collectionType == type }?.let { libraryViewModel(session, it.id, it) }
-        }
-        TvPlace.Watchlist -> watchlistViewModel(session)
-        TvPlace.Favorites -> favoritesViewModel(session)
-        TvPlace.Requests -> requestsViewModel(session)
-        TvPlace.LiveTv -> LocalCore.current?.let { liveTvViewModel(session, it) }
-        TvPlace.Home, TvPlace.Search, TvPlace.Downloads -> Unit
-    }
-}
-
-/** The rail's Movies and Shows: the first library of that kind. */
-@Composable
-private fun LibraryPlace(home: HomeViewModel, type: CollectionType) {
-    val state by home.state.collectAsStateWithLifecycle()
-    val library = state.libraries.firstOrNull { it.collectionType == type }
-    if (library != null) {
-        key(library.id) { TvLibraryRoute(library.id, library) }
-    } else {
-        Box(Modifier.fillMaxSize().padding(start = RailInset).background(SeedyColors.Bg).then(if (state.loading) Modifier else Modifier.holdsRemote()), contentAlignment = Alignment.Center) {
-            SText(if (state.loading) "" else t("No library of this kind on this server"), size = 24.bsp, color = SeedyColors.Text2)
-        }
     }
 }
