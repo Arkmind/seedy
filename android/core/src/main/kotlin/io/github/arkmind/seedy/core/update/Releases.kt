@@ -5,6 +5,8 @@ import io.github.arkmind.seedy.core.data.bool
 import io.github.arkmind.seedy.core.data.long
 import io.github.arkmind.seedy.core.data.objects
 import io.github.arkmind.seedy.core.data.str
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -64,6 +66,8 @@ data class UpdateOffer(
     val apkSha256: String? = null,
     /** The APK's compile profile for this Android version, installed with it ([ApkInstaller]). */
     val profile: ProfileFile? = null,
+    /** Google Play's page for Seedy updates it, not Play's own update screen inside the app ([playFirst]). */
+    val playPage: Boolean = false,
 )
 
 /**
@@ -86,6 +90,19 @@ data class Release(
     val profile: ProfileFile? = null,
 ) {
     fun offer() = UpdateOffer(version, code, ReleaseNotes.parse(body), url, apkBytes, false, apkUrl, apkSha256, profile)
+
+    /** For an app from Google Play: this version, updated from its page there (Play's download has another size). */
+    fun playPageOffer() = UpdateOffer(version, code, ReleaseNotes.parse(body), url, fromPlay = true, playPage = true)
+}
+
+/**
+ * An app from Google Play: [play]'s answer, or [gitHub]'s when Play can't tell. Google only supports in-app updates on
+ * phones, tablets and Chromebooks, so on a [tv] "no update" isn't taken for an answer. Fails when neither can tell.
+ */
+suspend fun playFirst(tv: Boolean, play: suspend () -> UpdateOffer?, gitHub: suspend () -> UpdateOffer?): UpdateOffer? {
+    val answer = runCatching { play() }
+    currentCoroutineContext().ensureActive()
+    return answer.getOrNull() ?: if (tv || answer.isFailure) gitHub() else null
 }
 
 object Releases {

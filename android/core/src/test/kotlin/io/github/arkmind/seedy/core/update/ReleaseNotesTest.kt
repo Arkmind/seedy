@@ -1,7 +1,9 @@
 package io.github.arkmind.seedy.core.update
 
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReleaseNotesTest {
@@ -81,6 +83,23 @@ class ReleaseNotesTest {
         // Someone on a pre-release is offered the next one.
         assertEquals("0.5.0-beta.1", Releases.newest(releases, versionCodeOf("0.5.0-beta.0")!!)?.version)
         assertNull(Releases.newest(releases, versionCodeOf("0.4.7")!!))
+    }
+
+    @Test
+    fun asksGitHubWhenGooglePlayCantTell() = runTest {
+        val play = UpdateOffer("1.4.0", 1_040_099, fromPlay = true)
+        val gitHub = Release("1.4.0", 1_040_099, false, "- <!-- icon:tv --> TV", "u", "apk", 5).playPageOffer()
+        assertEquals(UpdateOffer("1.4.0", 1_040_099, listOf(ReleaseItem("tv", "TV")), "u", fromPlay = true, playPage = true), gitHub)
+        val fails: suspend () -> UpdateOffer? = { error("API not available") }
+        for (tv in listOf(true, false)) {
+            assertEquals(play, playFirst(tv, { play }, { gitHub }))
+            assertEquals(gitHub, playFirst(tv, fails, { gitHub }))
+            assertTrue(runCatching { playFirst(tv, fails, fails) }.isFailure)
+        }
+        // "No update" is Play's answer on a phone; on a TV it only means Play doesn't do in-app updates there.
+        assertNull(playFirst(tv = false, { null }, { gitHub }))
+        assertEquals(gitHub, playFirst(tv = true, { null }, { gitHub }))
+        assertTrue(runCatching { playFirst(tv = true, { null }, fails) }.isFailure)
     }
 
     @Test

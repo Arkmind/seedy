@@ -111,9 +111,9 @@ fun TvUpdateScreen(offer: UpdateOffer, installed: String, brand: String, onUpdat
                 size = 72.bsp, weight = 900, lineHeight = 1.04f, tracking = -.02f, color = SeedyColors.White,
             )
             val intro = t("Version {version} brings a few things Medu is very excited about.", "version" to offer.version)
-            // Google Play restarts the app after its update; the APK's install leaves it closed.
+            // Google Play's update screen restarts the app; its page and the APK's install leave it closed.
             SText(
-                if (offer.fromPlay) intro + " " + t("Seedy reopens right where you were.") else intro,
+                if (offer.fromPlay && !offer.playPage) intro + " " + t("Seedy reopens right where you were.") else intro,
                 Modifier.padding(top = 16.bp).widthIn(max = 860.bp),
                 size = 28.bsp, lineHeight = 1.45f, color = DeepText,
             )
