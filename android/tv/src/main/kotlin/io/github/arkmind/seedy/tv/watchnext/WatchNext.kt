@@ -62,23 +62,34 @@ object WatchNext {
     /** How [who] says someone is signed in. */
     private const val SignedIn = "in:"
 
-    /** Seconds before the row's first refresh once a profile opens. */
-    private const val AfterOpening = 60L
+    /** Seconds before the row's first refresh once Seedy opens. */
+    internal const val AfterOpening = 60L
+
+    /** What the row was last put in step with (the setting, [who]) since Seedy opened. */
+    private var last: Pair<Boolean, String>? = null
+
+    /**
+     * How long the row's refresh waits as [last] becomes [now], in seconds. Seedy just opened: Home needs the server and
+     * the processor first, and the row was refreshed when Seedy was last left. The setting turned on, another profile or
+     * none any more: at once. Null: nothing changed, only the screens started over (in another language).
+     */
+    internal fun wait(last: Pair<Boolean, String>?, now: Pair<Boolean, String>): Long? = when {
+        now == last -> null
+        last == null && now.second.startsWith(SignedIn) -> AfterOpening
+        else -> 0
+    }
 
     /** Keeps the row in step with the setting and whoever is signed in while [activity] lives; refreshes it on leaving. */
     fun watch(activity: ComponentActivity, core: SeedyCore) {
         val context = activity.applicationContext
         activity.lifecycleScope.launch {
-            var last: String? = null
             combine(core.device.flow.map { it.googleTvContinue }, core.sessions.state.map(::who)) { on, who -> who?.let { on to it } }
                 .filterNotNull()
                 .distinctUntilChanged()
-                .collect { (on, who) ->
-                    // Seedy just opened: Home needs the server and the processor first, and the row was refreshed when Seedy
-                    // was last left. The setting turned on, another profile or none any more: at once.
-                    val opening = who.startsWith(SignedIn) && last?.startsWith(SignedIn) != true
-                    last = who
-                    if (on) start(context, if (opening) AfterOpening else 0) else stop(context)
+                .collect { now ->
+                    val wait = wait(last, now) ?: return@collect
+                    last = now
+                    if (now.first) start(context, wait) else stop(context)
                 }
         }
         activity.lifecycle.addObserver(LifecycleEventObserver { _, event ->
