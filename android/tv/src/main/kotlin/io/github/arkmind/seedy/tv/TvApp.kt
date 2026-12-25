@@ -30,6 +30,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import io.github.arkmind.seedy.core.SeedyCore
 import io.github.arkmind.seedy.core.offline.OfflineSync
+import io.github.arkmind.seedy.player.CapabilitiesCache
 import io.github.arkmind.seedy.player.offline.OfflineWatch
 import io.github.arkmind.seedy.tv.offline.TvBackOnlineNote
 import io.github.arkmind.seedy.tv.offline.TvDownloadsPlace
@@ -106,6 +107,7 @@ import io.github.arkmind.seedy.ui.update.AppUpdates
 import io.github.arkmind.seedy.ui.update.rememberUpdateAllowed
 import io.github.arkmind.seedy.tv.watchnext.WatchNextLinks
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
@@ -315,6 +317,11 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
     // Downloads pick up, Smart Download runs, and a lost connection opens what's saved (not during a video).
     val inPlayer by rememberUpdatedState(stack.lastOrNull() is TvRoute.Player)
     LaunchedEffect(session) { OfflineWatch.run(context, core, session) { inPlayer } }
+    // What this device can play, looked up once Home is done, so the first Play doesn't wait for it.
+    LaunchedEffect(Unit) {
+        delay(3_000)
+        CapabilitiesCache.warm(context)
+    }
         CompositionLocalProvider(LocalViewer provides viewer, LocalSession provides session, LocalCore provides core, LocalTvNav provides nav, LocalTvScreen provides screen) {
         Box(Modifier.fillMaxSize()) {
             NavDisplay(

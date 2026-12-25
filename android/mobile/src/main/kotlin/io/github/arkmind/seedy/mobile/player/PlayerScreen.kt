@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +46,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
@@ -56,10 +58,12 @@ import io.github.arkmind.seedy.core.format.playbackSpeedLabel
 import io.github.arkmind.seedy.core.i18n.t
 import io.github.arkmind.seedy.mobile.parts.blockTaps
 import io.github.arkmind.seedy.mobile.parts.tap
+import io.github.arkmind.seedy.player.PlayerClock
 import io.github.arkmind.seedy.player.PlayerState
 import io.github.arkmind.seedy.core.settings.ResolvedStyle
 import io.github.arkmind.seedy.ui.components.SubtitleLine
 import io.github.arkmind.seedy.ui.components.SeekGlyph
+import io.github.arkmind.seedy.ui.components.rememberNow
 import io.github.arkmind.seedy.ui.icons.AppIcons
 import io.github.arkmind.seedy.ui.icons.IconDef
 import io.github.arkmind.seedy.ui.icons.IconPart
@@ -96,11 +100,13 @@ private object PlayerIcons {
 
 /**
  * Board "Android · Player": the video under a dimmed layer while the controls show — the title bar, seek and pause
- * in the middle, the episode's name, Skip intro, the scrubber with its marks and the four actions.
+ * in the middle, the episode's name, Skip intro, the scrubber with its marks and the four actions. [time] changes
+ * several times a second: only the scrubber asks for it, so a tick draws that and not the screen.
  */
 @Composable
 fun PhonePlayerScreen(
     state: PlayerState,
+    time: () -> PlayerClock,
     controls: Boolean,
     locked: Boolean,
     seekBack: Int,
@@ -171,7 +177,7 @@ fun PhonePlayerScreen(
                 }
             }
         } else if (controls && shownSwipe == null) {
-            Controls(state, seekBack, seekForward, actions)
+            Controls(state, time, seekBack, seekForward, actions)
         }
         shownSwipe?.let { SwipeOverlay(it) }
         if (!controls && state.skip != null && !locked && shownSwipe == null) {
@@ -185,7 +191,7 @@ fun PhonePlayerScreen(
 private val ControlsPlace = BiasAlignment(0f, 2f * 128f / (390f - 68f) - 1f)
 
 @Composable
-private fun Controls(state: PlayerState, seekBack: Int, seekForward: Int, actions: PlayerActions) {
+private fun Controls(state: PlayerState, time: () -> PlayerClock, seekBack: Int, seekForward: Int, actions: PlayerActions) {
     val item = state.item
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)))
@@ -237,7 +243,7 @@ private fun Controls(state: PlayerState, seekBack: Int, seekForward: Int, action
                 }
                 if (state.skip != null) SkipButton(state, actions.onSkip)
             }
-            if (state.live) LiveProgress(state) else Scrubber(state, actions.onSeekTo)
+            if (state.live) LiveProgress(state) else Scrubber(state, time, actions.onSeekTo)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 val episode = item?.type == BaseItemKind.EPISODE
                 if (episode) Action(AppIcons.PlayerEpisodes, t("Episodes")) { actions.onPanel(PlayerPanel.Episodes) }
@@ -309,18 +315,20 @@ private fun SkipButton(state: PlayerState, onSkip: () -> Unit) {
 
 /**
  * The board's scrubber: times either side of a 6 px track with what's buffered, the intro and credits in the accent,
- * chapter marks, and a 14 px knob. Drag or tap to move.
+ * chapter marks, and a 14 px knob. Drag or tap to move. The time is only read by the time on its left and while placing
+ * and drawing: nothing else is composed again for it.
  */
 @Composable
-private fun Scrubber(state: PlayerState, onSeekTo: (Long) -> Unit) {
+private fun Scrubber(state: PlayerState, time: () -> PlayerClock, onSeekTo: (Long) -> Unit) {
     val accent = LocalAccent.current
     var dragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
-    val duration = state.durationMs.coerceAtLeast(1)
-    val fraction = if (dragging) dragFraction else (state.positionMs.toFloat() / duration).coerceIn(0f, 1f)
+    val durationMs by remember(time) { derivedStateOf { time().durationMs } }
+    val duration = durationMs.coerceAtLeast(1)
+    val fraction = { if (dragging) dragFraction else time().fraction }
     val chapters = state.item?.chapters.orEmpty().map { (it.startPositionTicks / 10_000f) / duration }.filter { it > 0.01f && it < 0.99f }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        TimeText(clock(if (dragging) (dragFraction * duration).toLong() else state.positionMs))
+        PlaceText { if (dragging) (dragFraction * duration).toLong() else time().positionMs }
         BoxWithConstraints(
             Modifier.weight(1f).height(28.dp)
                 .pointerInput(duration) {
@@ -339,7 +347,7 @@ private fun Scrubber(state: PlayerState, onSeekTo: (Long) -> Unit) {
             Box(
                 Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = 0.2f))
                     .drawBehind {
-                        val buffered = (state.bufferedMs.toFloat() / duration).coerceIn(0f, 1f)
+                        val buffered = (time().bufferedMs.toFloat() / duration).coerceIn(0f, 1f)
                         if (buffered > 0f) drawRect(Color.White.copy(alpha = 0.34f), size = size.copy(width = size.width * buffered))
                         for (s in state.segments) {
                             val a = (s.startTicks / 10_000f) / duration
@@ -349,25 +357,29 @@ private fun Scrubber(state: PlayerState, onSeekTo: (Long) -> Unit) {
                                 drawRect(accent.copy(alpha = alpha), Offset(size.width * a, 0f), size.copy(width = size.width * (b - a)))
                             }
                         }
-                        drawRect(Color.White, size = size.copy(width = size.width * fraction))
+                        drawRect(Color.White, size = size.copy(width = size.width * fraction()))
                         for (c in chapters) drawRect(Color(0xFF0A0A0A), Offset(size.width * c, 0f), size.copy(width = 2.dp.toPx()))
                     },
             )
             Box(
-                Modifier.offset(x = w * fraction - 7.dp).size(14.dp)
+                Modifier.offset { IntOffset((w * fraction() - 7.dp).roundToPx(), 0) }.size(14.dp)
                     .drawBehind { drawCircle(Color.White.copy(alpha = 0.18f), radius = size.minDimension / 2 + 4.dp.toPx()) }
                     .background(Color.White, CircleShape),
             )
         }
-        TimeText(clock(state.durationMs))
+        TimeText(clock(durationMs))
     }
 }
+
+/** The time at [ms], composed again by itself as it goes on. */
+@Composable
+private fun PlaceText(ms: () -> Long) = TimeText(clock(ms()))
 
 /** A live channel's programme: how far into it, with its start and end on either side. */
 @Composable
 private fun LiveProgress(state: PlayerState) {
     val p = state.program
-    val now = java.time.LocalDateTime.now()
+    val now = rememberNow()
     Row(Modifier.height(28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         TimeText(io.github.arkmind.seedy.core.livetv.LiveTv.clockOf(p?.startDate))
         Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = 0.2f))) {

@@ -57,6 +57,7 @@ import io.github.arkmind.seedy.player.problemText
 import io.github.arkmind.seedy.ui.theme.LocalCore
 import io.github.arkmind.seedy.mobile.nav.LocalMobileNav
 import io.github.arkmind.seedy.mobile.parts.PrimaryButton
+import io.github.arkmind.seedy.player.PlayerClock
 import io.github.arkmind.seedy.player.PlayerViewModel
 import io.github.arkmind.seedy.player.StillWatchingStopMs
 import io.github.arkmind.seedy.ui.components.VideoSpinner
@@ -75,9 +76,12 @@ fun PlayerRoute(id: UUID, startTicks: Long? = null, maxBitrate: Int? = null) {
     val session = currentSession()
     val context = LocalContext.current
     val nav = LocalMobileNav.current
-    val vm = viewModel { PlayerViewModel(context, session, id, startTicks, maxBitrate) }
+    val vm = viewModel { PlayerViewModel(context, session, id, startTicks, maxBitrate, crops = true) }
     val player = vm.controller
     val state by player.state.collectAsStateWithLifecycle()
+    // Only read by what shows it (the scrubber, the times…): read here, every tick would draw the whole player again.
+    val clock = player.clock.collectAsStateWithLifecycle()
+    val time = remember(clock) { { clock.value } }
     val core = checkNotNull(LocalCore.current)
     // This phone's settings as they change: the Subtitle style panel changes the look while the video plays.
     val device by core.device.flow.collectAsStateWithLifecycle()
@@ -101,6 +105,8 @@ fun PlayerRoute(id: UUID, startTicks: Long? = null, maxBitrate: Int? = null) {
     // Videos stop in the background (a picture-in-picture window keeps the app started until it's closed), unless
     // Settings · Playback › Keep the sound going with the screen off is on.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (!player.playsInBackground) player.pause() }
+    // Back on a player another one took over from: there's nothing left to play here.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (player.released) nav.back() }
     // Settings · Playback › Picture in picture: going to the home screen while a video plays keeps it in a window.
     val autoPip = player.settings.pictureInPicture && state.playing
     DisposableEffect(activity, autoPip) {
@@ -169,6 +175,7 @@ fun PlayerRoute(id: UUID, startTicks: Long? = null, maxBitrate: Int? = null) {
     ) {
         PhonePlayerScreen(
             state = state,
+            time = time,
             controls = controls && !pip && panel == null && state.problem == null && !state.endShown,
             locked = locked,
             seekBack = player.seekBackSeconds,
@@ -240,9 +247,9 @@ fun PlayerRoute(id: UUID, startTicks: Long? = null, maxBitrate: Int? = null) {
         }
         state.problem?.let { problem -> Problem(problem, onBack = { nav.back() }) }
         val item = state.item
-        if (state.endShown && item != null && !pip) {
+        if (state.endShown && item != null && !pip) WithTime(time) { c ->
             EndOfMovieScreen(
-                item = item, picks = state.picks, positionMs = state.positionMs, durationMs = state.durationMs,
+                item = item, picks = state.picks, positionMs = c.positionMs, durationMs = c.durationMs,
                 left = state.pickLeft, total = player.pickSeconds,
                 onWatchCredits = { if (state.ended) leave() else player.watchCredits() },
                 onBack = leave,
@@ -264,15 +271,21 @@ fun PlayerRoute(id: UUID, startTicks: Long? = null, maxBitrate: Int? = null) {
                 }
                 leave()
             }
-            StillWatchingScreen(
-                item = item, next = next, ask = ask, secondsLeft = left,
-                fraction = if (state.durationMs > 0) state.positionMs.toFloat() / state.durationMs else 1f,
-                onKeep = player::keepWatching,
-                onDone = leave,
-            )
+            WithTime(time) { c ->
+                StillWatchingScreen(
+                    item = item, next = next, ask = ask, secondsLeft = left,
+                    fraction = if (c.durationMs > 0) c.positionMs.toFloat() / c.durationMs else 1f,
+                    onKeep = player::keepWatching,
+                    onDone = leave,
+                )
+            }
         }
     }
 }
+
+/** [content] with the time, composed again by itself as it goes on (not with all that's around it). */
+@Composable
+private fun WithTime(time: () -> PlayerClock, content: @Composable (PlayerClock) -> Unit) = content(time())
 
 /** Sideways, edge to edge, system bars hidden and the screen kept on while the player is open. */
 @Composable

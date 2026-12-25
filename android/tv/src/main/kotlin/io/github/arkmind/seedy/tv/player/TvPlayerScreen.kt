@@ -43,6 +43,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import androidx.media3.common.text.Cue
@@ -51,6 +52,7 @@ import io.github.arkmind.seedy.core.format.duration
 import io.github.arkmind.seedy.core.format.hourMinute
 import io.github.arkmind.seedy.core.format.join
 import io.github.arkmind.seedy.core.i18n.t
+import io.github.arkmind.seedy.player.PlayerClock
 import io.github.arkmind.seedy.player.PlayerState
 import io.github.arkmind.seedy.core.settings.ResolvedStyle
 import io.github.arkmind.seedy.ui.components.SubtitleLine
@@ -59,6 +61,7 @@ import io.github.arkmind.seedy.tv.parts.bp
 import io.github.arkmind.seedy.tv.parts.bsp
 import io.github.arkmind.seedy.tv.parts.focusRing
 import io.github.arkmind.seedy.ui.components.SeekGlyph
+import io.github.arkmind.seedy.ui.components.rememberNow
 import io.github.arkmind.seedy.ui.icons.AppIcons
 import io.github.arkmind.seedy.ui.icons.IconDef
 import io.github.arkmind.seedy.ui.icons.SIcon
@@ -108,11 +111,13 @@ class TvPlayerFocus {
 
 /**
  * Board "Android TV · Player": the title and the stream's pill on top, subtitles, then the episode's name with
- * Skip intro, the scrubber, the times and the transport and tool buttons.
+ * Skip intro, the scrubber, the times and the transport and tool buttons. [time] changes several times a second: only
+ * what shows it asks for it, so a tick draws the scrubber and not the screen.
  */
 @Composable
 fun TvPlayerScreen(
     state: PlayerState,
+    time: () -> PlayerClock,
     controls: Boolean,
     seekBack: Int,
     seekForward: Int,
@@ -144,13 +149,21 @@ fun TvPlayerScreen(
             if (look != null) LookSubtitles(state, look, if (controls && look.position == "lifted") 400.bp else 96.bp)
             else Subtitles(state, if (controls) 400.bp else 96.bp, subtitleSize)
         }
-        if (controls) Controls(state, seekBack, seekForward, actions, focus, now)
+        if (controls) Controls(state, time, seekBack, seekForward, actions, focus, now)
         panel()
     }
 }
 
 @Composable
-private fun Controls(state: PlayerState, seekBack: Int, seekForward: Int, actions: TvPlayerActions, focus: TvPlayerFocus, now: () -> LocalTime) {
+private fun Controls(
+    state: PlayerState,
+    time: () -> PlayerClock,
+    seekBack: Int,
+    seekForward: Int,
+    actions: TvPlayerActions,
+    focus: TvPlayerFocus,
+    now: () -> LocalTime,
+) {
     val item = state.item
     Box(Modifier.fillMaxSize()) {
         Row(
@@ -193,7 +206,7 @@ private fun Controls(state: PlayerState, seekBack: Int, seekForward: Int, action
                         )
                     }
                     SText(if (state.live) state.program?.name ?: item?.name.orEmpty() else item?.name.orEmpty(), size = 48.bsp, weight = 800, lineHeight = 1.05f, color = SeedyColors.White, maxLines = 1)
-                    SText(if (state.live) liveLine(state) else endsLine(state, now()), size = 18.bsp, color = SeedyColors.Text2)
+                    if (state.live) SText(liveLine(state), size = 18.bsp, color = SeedyColors.Text2) else EndsLine(state.speed, time, now)
                 }
                 if (state.skip != null) SkipButton(state, actions.onSkip, focus.skip)
             }
@@ -201,7 +214,7 @@ private fun Controls(state: PlayerState, seekBack: Int, seekForward: Int, action
                 val p = state.program
                 Box(Modifier.fillMaxWidth().height(32.bp), contentAlignment = Alignment.CenterStart) {
                     Box(Modifier.fillMaxWidth().height(10.bp).clip(RoundedCornerShape(5.bp)).background(Color.White.copy(alpha = 0.2f))) {
-                        Box(Modifier.fillMaxHeight().fillMaxWidth(io.github.arkmind.seedy.core.livetv.LiveTv.fraction(p, java.time.LocalDateTime.now())).background(Color(0xFFD63C3C)))
+                        Box(Modifier.fillMaxHeight().fillMaxWidth(io.github.arkmind.seedy.core.livetv.LiveTv.fraction(p, rememberNow())).background(Color(0xFFD63C3C)))
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -209,11 +222,8 @@ private fun Controls(state: PlayerState, seekBack: Int, seekForward: Int, action
                     TimeText(io.github.arkmind.seedy.core.livetv.LiveTv.clockOf(p?.endDate))
                 }
             } else {
-                Scrubber(state, seekBack, seekForward, actions, focus.scrubber)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TimeText(clock(state.positionMs))
-                    TimeText(clock(state.durationMs))
-                }
+                Scrubber(state, time, seekBack, seekForward, actions, focus.scrubber)
+                Times(time)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.bp), verticalAlignment = Alignment.CenterVertically) {
@@ -250,16 +260,29 @@ private fun streamLabel(label: String): String =
     label.split(" · ").joinToString(" · ") { part -> if (part in setOf("Direct play", "Direct stream", "Transcoding", "Stereo", "Mono")) t(part) else part }
 
 /** "Ends at 22:41 · 50 min left" (allowing for the playback speed). */
-private fun endsLine(state: PlayerState, now: LocalTime): String {
-    val leftMs = ((state.durationMs - state.positionMs) / state.speed.coerceAtLeast(0.25f)).toLong().coerceAtLeast(0)
-    val ends = hourMinute(now.plusSeconds(leftMs / 1000))
-    return join(t("Ends at {time}", "time" to ends), t("{time} left", "time" to duration(leftMs / 1000.0)))
+@Composable
+private fun EndsLine(speed: Float, time: () -> PlayerClock, now: () -> LocalTime) {
+    val c = time()
+    val leftMs = ((c.durationMs - c.positionMs) / speed.coerceAtLeast(0.25f)).toLong().coerceAtLeast(0)
+    val ends = hourMinute(now().plusSeconds(leftMs / 1000))
+    SText(join(t("Ends at {time}", "time" to ends), t("{time} left", "time" to duration(leftMs / 1000.0))), size = 18.bsp, color = SeedyColors.Text2)
+}
+
+/** How far in, and how long it is, under the scrubber's ends. */
+@Composable
+private fun Times(time: () -> PlayerClock) {
+    val c = time()
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        TimeText(clock(c.positionMs))
+        TimeText(clock(c.durationMs))
+    }
 }
 
 /** A live programme's line: "20:45 – 22:45 · 55 min left". */
+@Composable
 private fun liveLine(state: PlayerState): String {
     val p = state.program ?: return ""
-    return join(io.github.arkmind.seedy.core.livetv.LiveTv.timeRange(p), io.github.arkmind.seedy.core.livetv.LiveTv.leftLabel(p, java.time.LocalDateTime.now()))
+    return join(io.github.arkmind.seedy.core.livetv.LiveTv.timeRange(p), io.github.arkmind.seedy.core.livetv.LiveTv.leftLabel(p, rememberNow()))
 }
 
 @Composable
@@ -298,17 +321,13 @@ private fun SkipButton(state: PlayerState, onSkip: () -> Unit, requester: FocusR
 
 /**
  * The 10 px scrubber with the intro and credits in the accent and the chapters marked. With the remote on it, left
- * and right move back and forward.
+ * and right move back and forward. The time is only read while placing and drawing: nothing is composed again for it.
  */
 @Composable
-private fun Scrubber(state: PlayerState, seekBack: Int, seekForward: Int, actions: TvPlayerActions, requester: FocusRequester) {
+private fun Scrubber(state: PlayerState, time: () -> PlayerClock, seekBack: Int, seekForward: Int, actions: TvPlayerActions, requester: FocusRequester) {
     val accent = LocalAccent.current
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val duration = state.durationMs.coerceAtLeast(1)
-    val fraction = (state.positionMs.toFloat() / duration).coerceIn(0f, 1f)
-    val buffered = (state.bufferedMs.toFloat() / duration).coerceIn(0f, 1f)
-    val chapters = state.item?.chapters.orEmpty().map { (it.startPositionTicks / 10_000f) / duration }.filter { it > 0.01f && it < 0.995f }
     BoxWithConstraints(
         Modifier.fillMaxWidth().height(32.bp).focusRequester(requester)
             .onKeyEvent { e ->
@@ -328,20 +347,25 @@ private fun Scrubber(state: PlayerState, seekBack: Int, seekForward: Int, action
         Box(
             Modifier.fillMaxWidth().height(bar).clip(RoundedCornerShape(bar / 2)).background(Color.White.copy(alpha = 0.2f))
                 .drawBehind {
-                    drawRect(Color.White.copy(alpha = 0.34f), size = size.copy(width = size.width * buffered))
+                    val c = time()
+                    val duration = c.durationMs.coerceAtLeast(1)
+                    drawRect(Color.White.copy(alpha = 0.34f), size = size.copy(width = size.width * (c.bufferedMs.toFloat() / duration).coerceIn(0f, 1f)))
                     for (s in state.segments) {
                         if (s.type !in setOf(MediaSegmentType.INTRO, MediaSegmentType.OUTRO, MediaSegmentType.RECAP)) continue
                         val a = (s.startTicks / 10_000f) / duration
                         val b = (s.endTicks / 10_000f) / duration
                         drawRect(accent.copy(alpha = if (s.type == MediaSegmentType.OUTRO) 0.45f else 0.6f), Offset(size.width * a, 0f), size.copy(width = size.width * (b - a)))
                     }
-                    drawRect(Color.White, size = size.copy(width = size.width * fraction))
-                    for (c in chapters) drawRect(Color(0xFF0A0A0A), Offset(size.width * c, 0f), size.copy(width = 4.bp.toPx()))
+                    drawRect(Color.White, size = size.copy(width = size.width * c.fraction))
+                    for (chapter in state.item?.chapters.orEmpty()) {
+                        val at = (chapter.startPositionTicks / 10_000f) / duration
+                        if (at > 0.01f && at < 0.995f) drawRect(Color(0xFF0A0A0A), Offset(size.width * at, 0f), size.copy(width = 4.bp.toPx()))
+                    }
                 },
         )
         val knob = if (focused) 26.bp else 20.bp
         Box(
-            Modifier.offset(x = w * fraction - knob / 2).size(knob)
+            Modifier.offset { IntOffset((w * time().fraction - knob / 2).roundToPx(), 0) }.size(knob)
                 .drawBehind { drawCircle(Color.White.copy(alpha = 0.18f), radius = size.minDimension / 2 + 7.bp.toPx()) }
                 .background(Color.White, CircleShape),
         )

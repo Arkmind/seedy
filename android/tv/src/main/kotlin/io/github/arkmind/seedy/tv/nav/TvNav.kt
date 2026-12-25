@@ -41,6 +41,8 @@ object TvPageMotion {
 /** Moves between pages; every TV screen reaches it through [LocalTvNav]. */
 class TvNav(private val stack: SnapshotStateList<Any>) {
     fun go(route: TvRoute) {
+        // A player still under other pages makes way for the new one, which stops it.
+        if (route is TvRoute.Player) stack.removeAll { it is TvRoute.Player }
         stack.add(route)
     }
 

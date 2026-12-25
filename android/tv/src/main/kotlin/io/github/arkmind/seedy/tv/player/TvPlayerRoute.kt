@@ -47,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.ui.compose.ContentFrame
 import io.github.arkmind.seedy.core.i18n.t
+import io.github.arkmind.seedy.player.PlayerClock
 import io.github.arkmind.seedy.player.PlayerViewModel
 import io.github.arkmind.seedy.player.StillWatchingStopMs
 import io.github.arkmind.seedy.tv.nav.LocalTvNav
@@ -77,6 +78,9 @@ fun TvPlayerRoute(id: UUID, startTicks: Long? = null) {
     val vm = viewModel { PlayerViewModel(context, session, id, startTicks) }
     val player = vm.controller
     val state by player.state.collectAsStateWithLifecycle()
+    // Only read by what shows it (the scrubber, the times…): read here, every tick would draw the whole player again.
+    val clock = player.clock.collectAsStateWithLifecycle()
+    val time = remember(clock) { { clock.value } }
     val scope = rememberCoroutineScope()
     val activity = LocalActivity.current
 
@@ -92,9 +96,13 @@ fun TvPlayerRoute(id: UUID, startTicks: Long? = null) {
     var seasonEpisodes by remember { mutableStateOf<List<BaseItemDto>?>(null) }
     val focus = remember { TvPlayerFocus() }
     val root = remember { FocusRequester() }
+    // Left or Right held down since the controls were hidden: it goes on skipping, though they have the focus by now.
+    var held by remember { mutableStateOf<Key?>(null) }
 
     // Videos don't play in the background.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player.pause() }
+    // Back on a player another one took over from: there's nothing left to play here.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (player.released) nav.back() }
     DisposableEffect(activity) {
         activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose { activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
@@ -201,8 +209,21 @@ fun TvPlayerRoute(id: UUID, startTicks: Long? = null) {
                 }
                 // "Still watching?" and the end of a movie take the remote: their buttons and Back.
                 if (state.ask != null || state.endShown) return@onPreviewKeyEvent false
-                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val skip = when (e.key) {
+                    Key.DirectionLeft -> -player.seekBackSeconds * 1000L
+                    Key.DirectionRight -> player.seekForwardSeconds * 1000L
+                    else -> 0L
+                }
+                if (e.type != KeyEventType.KeyDown) {
+                    if (e.key == held) held = null
+                    return@onPreviewKeyEvent false
+                }
                 touched++
+                if (e.key == held && e.nativeKeyEvent.repeatCount > 0) {
+                    player.seekBy(skip)
+                    return@onPreviewKeyEvent true
+                }
+                held = null
                 when (e.key) {
                     Key.MediaPlayPause -> { player.playPause(); return@onPreviewKeyEvent true }
                     Key.MediaPlay -> { if (!state.playing) player.playPause(); return@onPreviewKeyEvent true }
@@ -221,8 +242,7 @@ fun TvPlayerRoute(id: UUID, startTicks: Long? = null) {
                 if (controls || tool != null) return@onPreviewKeyEvent false
                 when (e.key) {
                     Key.DirectionCenter, Key.Enter, Key.DirectionUp, Key.DirectionDown -> controls = true
-                    Key.DirectionLeft -> { player.seekBy(-player.seekBackSeconds * 1000L); controls = true }
-                    Key.DirectionRight -> { player.seekBy(player.seekForwardSeconds * 1000L); controls = true }
+                    Key.DirectionLeft, Key.DirectionRight -> { player.seekBy(skip); held = e.key; controls = true }
                     else -> return@onPreviewKeyEvent false
                 }
                 true
@@ -232,6 +252,7 @@ fun TvPlayerRoute(id: UUID, startTicks: Long? = null) {
     ) {
         TvPlayerScreen(
             state = state,
+            time = time,
             controls = controls && tool == null && state.problem == null && state.ask == null && !state.endShown,
             seekBack = player.seekBackSeconds,
             seekForward = player.seekForwardSeconds,
@@ -268,6 +289,7 @@ fun TvPlayerRoute(id: UUID, startTicks: Long? = null) {
                     )
                     TvTool.Episodes -> TvEpisodesPanel(
                         state = state,
+                        time = time,
                         seasonId = seasonId,
                         episodes = seasonEpisodes ?: state.episodes,
                         onSeason = { s ->
@@ -278,6 +300,7 @@ fun TvPlayerRoute(id: UUID, startTicks: Long? = null) {
                     )
                     TvTool.Settings, TvTool.Chapters -> TvSettingsPanel(
                         state = state,
+                        time = time,
                         page = page,
                         picture = picture,
                         info = info,
@@ -288,7 +311,7 @@ fun TvPlayerRoute(id: UUID, startTicks: Long? = null) {
                         onChapter = { player.seekTo(it); tool = null },
                         onInfo = { info = it },
                     )
-                    null -> if (info && controls) TvPlaybackInfo(state)
+                    null -> if (info && controls) TvPlaybackInfo(state, time)
                 }
             },
         )
@@ -297,9 +320,9 @@ fun TvPlayerRoute(id: UUID, startTicks: Long? = null) {
         if (state.waiting && tool == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { VideoSpinner(64.bp) }
         state.problem?.let { Problem(it, onBack = { nav.back() }) }
         val item = state.item
-        if (state.endShown && item != null) {
+        if (state.endShown && item != null) WithTime(time) { c ->
             TvEndOfMovie(
-                item = item, picks = state.picks, positionMs = state.positionMs, durationMs = state.durationMs,
+                item = item, picks = state.picks, positionMs = c.positionMs, durationMs = c.durationMs,
                 left = state.pickLeft, total = player.pickSeconds,
                 onWatchCredits = { if (state.ended) leave() else player.watchCredits() },
                 onBack = leave,
@@ -321,12 +344,14 @@ fun TvPlayerRoute(id: UUID, startTicks: Long? = null) {
                 }
                 leave()
             }
-            TvStillWatching(
-                item = item, next = next, ask = ask, secondsLeft = left,
-                fraction = if (state.durationMs > 0) state.positionMs.toFloat() / state.durationMs else 1f,
-                onKeep = player::keepWatching,
-                onDone = leave,
-            )
+            WithTime(time) { c ->
+                TvStillWatching(
+                    item = item, next = next, ask = ask, secondsLeft = left,
+                    fraction = if (c.durationMs > 0) c.positionMs.toFloat() / c.durationMs else 1f,
+                    onKeep = player::keepWatching,
+                    onDone = leave,
+                )
+            }
         }
         if (saver) state.item?.let { item ->
             val now by produceState(LocalDateTime.now()) {
@@ -335,10 +360,14 @@ fun TvPlayerRoute(id: UUID, startTicks: Long? = null) {
                     value = LocalDateTime.now()
                 }
             }
-            TvScreensaver(item, state.positionMs, state.durationMs, now, DateFormat.is24HourFormat(context))
+            WithTime(time) { c -> TvScreensaver(item, c.positionMs, c.durationMs, now, DateFormat.is24HourFormat(context)) }
         }
     }
 }
+
+/** [content] with the time, composed again by itself as it goes on (not with all that's around it). */
+@Composable
+private fun WithTime(time: () -> PlayerClock, content: @Composable (PlayerClock) -> Unit) = content(time())
 
 /** Why playback stopped, in words, and a way back. */
 @Composable

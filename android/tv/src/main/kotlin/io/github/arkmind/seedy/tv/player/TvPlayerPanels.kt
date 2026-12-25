@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +62,7 @@ import io.github.arkmind.seedy.core.format.subtitleTrackLabel
 import io.github.arkmind.seedy.core.format.timeLeft
 import io.github.arkmind.seedy.core.i18n.t
 import io.github.arkmind.seedy.core.i18n.tn
+import io.github.arkmind.seedy.player.PlayerClock
 import io.github.arkmind.seedy.player.PlayerState
 import io.github.arkmind.seedy.player.Quality
 import io.github.arkmind.seedy.player.offsetLabel
@@ -242,6 +244,7 @@ private fun timingSentence(ms: Long): String = when {
 @Composable
 fun TvEpisodesPanel(
     state: PlayerState,
+    time: () -> PlayerClock,
     seasonId: UUID?,
     episodes: List<BaseItemDto>,
     onSeason: (BaseItemDto) -> Unit,
@@ -296,7 +299,8 @@ fun TvEpisodesPanel(
                     TvPressable({ onEpisode(e) }, requesters) { f ->
                         val w by animateDpAsState(if (f) 380.bp else 330.bp, label = "episode")
                         // The playing episode shows where playback is now, not where its last report left it.
-                        val progress = if (playing && state.durationMs > 0) state.positionMs.toFloat() / state.durationMs else e.progress
+                        val now = if (playing) time().takeIf { it.durationMs > 0 } else null
+                        val progress = now?.let { it.positionMs.toFloat() / it.durationMs } ?: e.progress
                         Column(Modifier.width(w), verticalArrangement = Arrangement.spacedBy(12.bp)) {
                             Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).focusRing(f, radius = 18.bp, gap = 4.bp, ring = 5.bp, gapColor = GapColor).clip(RoundedCornerShape(18.bp)).alpha(if (future) 0.35f else 1f)) {
                                 Artwork(viewer.images?.landscape(e, 640, viewer.episodeImages), Modifier.matchParentSize())
@@ -315,7 +319,7 @@ fun TvEpisodesPanel(
                             Column(verticalArrangement = Arrangement.spacedBy(3.bp)) {
                                 SText("${e.indexNumber ?: ""} · ${e.name.orEmpty()}", size = 19.bsp, weight = 700, color = if (future) SeedyColors.Text2 else SeedyColors.White, maxLines = 1)
                                 val meta = when {
-                                    playing && state.durationMs > 0 -> join(episodeMeta(e).substringBefore(" · "), timeLeft((state.durationMs - state.positionMs).coerceAtLeast(0) / 1000.0))
+                                    now != null -> join(episodeMeta(e).substringBefore(" · "), timeLeft((now.durationMs - now.positionMs).coerceAtLeast(0) / 1000.0))
                                     e.userData?.played == true -> "${episodeMeta(e).substringBefore(" · ")} · ${t("Watched")}"
                                     else -> episodeMeta(e)
                                 }
@@ -359,6 +363,7 @@ enum class PictureSize(val label: String, val scale: ContentScale) {
 @Composable
 fun TvSettingsPanel(
     state: PlayerState,
+    time: () -> PlayerClock,
     page: SettingsPage,
     picture: PictureSize,
     info: Boolean,
@@ -371,7 +376,7 @@ fun TvSettingsPanel(
 ) {
     val first = remember(page) { FocusRequester() }
     val chapters = state.item?.chapters.orEmpty()
-    val currentChapter = chapters.lastOrNull { it.startPositionTicks / 10_000 <= state.positionMs }
+    val currentChapter by remember(chapters, time) { derivedStateOf { chapters.lastOrNull { it.startPositionTicks / 10_000 <= time().positionMs } } }
     when (page) {
         SettingsPage.Main -> SidePanel(680, t("Playback settings")) {
             Column(verticalArrangement = Arrangement.spacedBy(10.bp)) {
@@ -454,7 +459,7 @@ private fun SettingRow(icon: IconDef, label: String, sub: String, value: String,
 
 /** Playback settings › Playback info: what's playing and how, over the picture's top left. */
 @Composable
-fun TvPlaybackInfo(state: PlayerState, modifier: Modifier = Modifier) {
+fun TvPlaybackInfo(state: PlayerState, time: () -> PlayerClock, modifier: Modifier = Modifier) {
     Column(
         modifier.padding(start = 96.bp, top = 140.bp).clip(RoundedCornerShape(18.bp)).background(SeedyColors.Scrim).padding(24.bp),
         verticalArrangement = Arrangement.spacedBy(6.bp),
@@ -464,7 +469,7 @@ fun TvPlaybackInfo(state: PlayerState, modifier: Modifier = Modifier) {
             t("Stream") to state.streamLabel,
             audio?.let { t("Audio") to listOfNotNull(it.codec?.uppercase(), it.channelLayout, it.bitRate?.let { b -> "${b / 1000} kbps" }).joinToString(" · ") },
             state.subtitles.firstOrNull { it.index == state.subtitleIndex }?.let { t("Subtitles") to (it.codec?.uppercase() ?: "") },
-            t("Position") to "${clock(state.positionMs)} / ${clock(state.durationMs)}",
+            t("Position") to time().let { "${clock(it.positionMs)} / ${clock(it.durationMs)}" },
         )
         for ((k, v) in lines) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.bp)) {

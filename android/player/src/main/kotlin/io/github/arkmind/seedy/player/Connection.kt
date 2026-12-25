@@ -1,5 +1,7 @@
 package io.github.arkmind.seedy.player
 
+import android.app.ActivityManager
+import android.content.Context
 import androidx.annotation.OptIn
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
@@ -13,15 +15,15 @@ import androidx.media3.exoplayer.LoadControl
 object Connection {
     /**
      * Read ahead two minutes, kept topped up (ExoPlayer keeps 50 s), so a dip in the Wi-Fi or a server restart plays
-     * from the buffer. ExoPlayer's memory budget for the tracks still caps it: a 4K remux keeps its ~15 s.
+     * from the buffer. The memory it may use still caps it ([bufferBytes]): a 4K remux keeps its few seconds.
      */
     const val BufferMs = 120_000
 
-    /** To start, and after a seek: as soon as 2.5 s are in (ExoPlayer's own). */
-    const val StartMs = 2_500
+    /** To start, and after a seek: as soon as 1 s is in (ExoPlayer's own). */
+    const val StartMs = 1_000
 
     /**
-     * After running dry while playing: 10 s in before going on. ExoPlayer waits 5 s, which on a connection a little
+     * After running dry while playing: 10 s in before going on. ExoPlayer waits 2 s, which on a connection a little
      * slower than the stream froze the picture every few seconds.
      */
     const val RebufferMs = 10_000
@@ -42,9 +44,20 @@ object Connection {
      */
     const val GiveUpMs = 180_000L
 
+    /**
+     * The memory the buffer may take on a device whose apps get [heapMb] MB: half of it. ExoPlayer's own 138 MB is most
+     * of what a small TV box gives an app, and the rest of Seedy needs some too. At least 32 MB, at most ExoPlayer's own.
+     */
     @OptIn(UnstableApi::class)
-    fun loadControl(): LoadControl = DefaultLoadControl.Builder()
+    fun bufferBytes(heapMb: Int): Int {
+        val most = DefaultLoadControl.DEFAULT_VIDEO_BUFFER_SIZE + DefaultLoadControl.DEFAULT_AUDIO_BUFFER_SIZE
+        return (heapMb * 1024L * 1024L / 2).coerceIn(32L * 1024 * 1024, most.toLong()).toInt()
+    }
+
+    @OptIn(UnstableApi::class)
+    fun loadControl(context: Context): LoadControl = DefaultLoadControl.Builder()
         .setBufferDurationsMs(BufferMs, BufferMs, StartMs, RebufferMs)
+        .setTargetBufferBytes(bufferBytes(context.getSystemService(ActivityManager::class.java)?.memoryClass ?: 0))
         .build()
 
     /**

@@ -23,6 +23,8 @@ import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
+import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import androidx.media3.exoplayer.upstream.Loader
 import androidx.media3.session.MediaSession
 import io.github.arkmind.seedy.core.data.DevicePrefs
@@ -41,8 +43,12 @@ import io.github.arkmind.seedy.core.settings.StillWatchingRules
 import io.github.arkmind.seedy.core.settings.SystemCaptions
 import io.github.arkmind.seedy.core.session.UserSession
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -52,8 +58,10 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import org.jellyfin.sdk.api.client.extensions.libraryApi
@@ -72,8 +80,18 @@ import org.jellyfin.sdk.model.api.MediaType
 import org.jellyfin.sdk.model.api.PlayMethod
 import java.io.File
 import java.util.UUID
+import kotlin.concurrent.thread
 
-/** Everything the player screens draw. Stream indexes are Jellyfin's; subtitle -1 is off. */
+/**
+ * Where the video is and how far it has loaded, several times a second. Kept out of [PlayerState], so that only the
+ * scrubber, the times and the like are drawn again each time, and nothing at all while the controls are hidden.
+ */
+data class PlayerClock(val positionMs: Long = 0, val durationMs: Long = 0, val bufferedMs: Long = 0) {
+    /** How far in, 0 to 1. */
+    val fraction: Float get() = (positionMs.toFloat() / durationMs.coerceAtLeast(1)).coerceIn(0f, 1f)
+}
+
+/** Everything the player screens draw, but the time ([PlayerClock]). Stream indexes are Jellyfin's; subtitle -1 is off. */
 data class PlayerState(
     val item: BaseItemDto? = null,
     val loading: Boolean = true,
@@ -86,9 +104,6 @@ data class PlayerState(
     /** The stream broke and Seedy is opening it again where it stood. */
     val reconnecting: Boolean = false,
     val ended: Boolean = false,
-    val positionMs: Long = 0,
-    val durationMs: Long = 0,
-    val bufferedMs: Long = 0,
     val audio: List<MediaStream> = emptyList(),
     val subtitles: List<MediaStream> = emptyList(),
     val audioIndex: Int? = null,
@@ -135,10 +150,18 @@ data class PlayerState(
 
 /**
  * One playback session: asks the server for a stream fitted to this device, plays it in ExoPlayer, keeps the server
- * told (start, progress every 10 s, stop) and handles tracks, skips and the next episode.
+ * told (start, progress every 10 s, stop) and handles tracks, skips and the next episode. [crops]: the screen crops
+ * the black bars baked into the picture away.
  */
 @OptIn(UnstableApi::class)
-class PlayerController(private val context: Context, private val session: UserSession, private val scope: CoroutineScope) {
+class PlayerController(
+    private val context: Context,
+    private val session: UserSession,
+    parent: CoroutineScope,
+    private val crops: Boolean = false,
+) {
+    /** The screen's scope, or less: it ends with [release], which comes sooner when another player takes over. */
+    private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
     private val caps = CapabilitiesCache.get(context)
     /** This device's settings (Settings · Playback and Subtitles), as they were when the player opened. */
     private val device = DevicePrefs.get(context).current
@@ -174,6 +197,9 @@ class PlayerController(private val context: Context, private val session: UserSe
     )
     val state: StateFlow<PlayerState> = _state.asStateFlow()
 
+    private val _clock = MutableStateFlow(PlayerClock())
+    val clock: StateFlow<PlayerClock> = _clock.asStateFlow()
+
     private val streams = Streams(
         session,
         profile = { source -> Profiles.build(caps, bitrate(_state.value.quality), options, source) },
@@ -182,7 +208,7 @@ class PlayerController(private val context: Context, private val session: UserSe
     private val prefs = session.seedy?.prefs?.playback
 
     val exo: ExoPlayer = ExoPlayer.Builder(context)
-        .setLoadControl(Connection.loadControl())
+        .setLoadControl(Connection.loadControl(context))
         .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         .setHandleAudioBecomingNoisy(true)
         .setSeekBackIncrementMs(seekBackSeconds * 1000L)
@@ -228,7 +254,20 @@ class PlayerController(private val context: Context, private val session: UserSe
         DevicePrefs.get(context).flow.map { it.styledSubtitles }.distinctUntilChanged().drop(1).collect { loadText(_state.value.subtitleIndex) }
     }
     private var started = false
+    /** The start being told to the server, and the last stop: reports go in the order things happened. */
+    private var starting: Job? = null
+    private var lastStop: Job? = null
+    /** Another player took over (or the screen closed): nothing plays here any more. */
+    var released = false
+        private set
+    private val putAway: () -> Unit = ::release
     private var skipped = mutableSetOf<UUID>()
+    /** Skips back and forward still adding up, and the end of their run ([settleSkips]). */
+    private val skips = SkipRun()
+    private var settling: Job? = null
+    private var skipSlackMs = 0L
+    /** What comes after the title (the next episode, a movie's picks): loaded once it plays, or when it ends first. */
+    private var after: Job? = null
     private var jobs = mutableListOf<Job>()
     private val reconnects = Reconnects()
     private var reconnecting: Job? = null
@@ -307,36 +346,51 @@ class PlayerController(private val context: Context, private val session: UserSe
     private data class Picks(val seriesId: UUID?, val audioLang: String?, val subtitleLang: String?, val subtitleOff: Boolean, val forced: Boolean)
     private var picks: Picks? = null
 
-    init {
-        exo.addListener(object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                _state.update { it.copy(playing = isPlaying) }
-                if (started) report()
-            }
+    private val listener = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            _state.update { it.copy(playing = isPlaying) }
+            if (started) report()
+        }
 
-            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                _state.update { it.copy(wantsPlay = playWhenReady) }
-            }
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            _state.update { it.copy(wantsPlay = playWhenReady) }
+            // Paused (by a key, the system, another app) or played again: from where the skips lead.
+            settleSkips()
+        }
 
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                _state.update { it.copy(buffering = playbackState == Player.STATE_BUFFERING) }
-                if (playbackState == Player.STATE_READY) _state.update { it.copy(reconnecting = false) }
-                if (playbackState == Player.STATE_READY && !started) {
-                    started = true
-                    _state.update { it.copy(loading = false) }
-                    scope.launch { reportNow { streams.reportStart(it) } }
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            _state.update { it.copy(buffering = playbackState == Player.STATE_BUFFERING) }
+            if (playbackState == Player.STATE_READY) _state.update { it.copy(reconnecting = false) }
+            // (Without a stream it's the last title, playing on while the next one opens.)
+            if (stream == null) return
+            if (playbackState == Player.STATE_READY && !started) {
+                started = true
+                _state.update { it.copy(loading = false) }
+                starting = scope.launch {
+                    // The last title's stop comes first, or the server would think nothing plays.
+                    withTimeoutOrNull(5_000) { lastStop?.join() }
+                    reportNow { streams.reportStart(it) }
                 }
-                if (playbackState == Player.STATE_ENDED) onEnded()
+                after?.start()
             }
+            if (playbackState == Player.STATE_ENDED) onEnded()
+        }
 
-            override fun onTracksChanged(tracks: Tracks) = applyFileTracks()
+        override fun onTracksChanged(tracks: Tracks) = applyFileTracks()
 
-            override fun onCues(cueGroup: CueGroup) {
-                _state.update { it.copy(pictureCues = cueGroup.cues.filter { c -> c.bitmap != null }) }
-            }
+        override fun onCues(cueGroup: CueGroup) {
+            _state.update { it.copy(pictureCues = cueGroup.cues.filter { c -> c.bitmap != null }) }
+        }
 
-            override fun onPlayerError(error: PlaybackException) = onError(error)
-        })
+        // (The last title's troubles don't matter any more while the next one opens.)
+        override fun onPlayerError(error: PlaybackException) {
+            if (stream != null) onError(error)
+        }
+    }
+
+    init {
+        OneDecoder.take(putAway)
+        exo.addListener(listener)
     }
 
     /**
@@ -346,11 +400,14 @@ class PlayerController(private val context: Context, private val session: UserSe
     fun open(id: UUID, startTicks: Long? = null, maxBitrate: Int? = null) {
         scope.launch {
             if (session.offline) placed = true
-            if (!placed) {
+            // Asked alongside the title: neither waits for the other.
+            val place = if (placed) null else async {
                 autoBitrate = maxBitrate ?: Network.autoBitrate(device, Network.place(context, session), session.user.policy?.remoteClientBitrateLimit ?: 0)
                 placed = true
             }
             offline.load()
+            // The same title again: it starts where its stop leaves it, so that has to be there first.
+            if (id == item?.id) withTimeoutOrNull(5_000) { lastStop?.join() }
             val fetched = if (session.offline) null else runCatching {
                 withIo {
                     session.api.libraryApi.getItems(
@@ -359,6 +416,7 @@ class PlayerController(private val context: Context, private val session: UserSe
                     ).content.items.firstOrNull()
                 }
             }.getOrNull()
+            place?.await()
             // Without the server (offline, or it just went): the saved title, where it was left on this device.
             val loaded = fetched ?: offline.entry(offlineKey, id)?.takeIf { it.done }?.let(::localItem)
             if (loaded == null) return@launch _state.update { it.copy(loading = false, problem = if (session.offline) "offline" else "network") }
@@ -370,6 +428,13 @@ class PlayerController(private val context: Context, private val session: UserSe
     private suspend fun start(it: BaseItemDto, startTicks: Long? = null) {
         item = it
         started = false
+        dropSkips()
+        after?.cancel()
+        after = scope.launch(start = CoroutineStart.LAZY) {
+            if (crops) scope.launch { loadBars(it) }
+            launch { loadEpisodes(it) }
+            launch { loadPicks(it) }
+        }
         skipped.clear()
         reconnecting?.cancel()
         reconnects.reset()
@@ -383,6 +448,7 @@ class PlayerController(private val context: Context, private val session: UserSe
         endFlow = EndFlow.Idle
         finishOnRelease = false
         _state.update { s -> PlayerState(item = it, quality = s.quality, speed = s.speed, subtitleOffsetMs = s.subtitleOffsetMs) }
+        _clock.value = PlayerClock()
         val resumeTicks = startTicks ?: if (it.userData?.played == true) 0L else it.userData?.playbackPositionTicks ?: 0L
         saved = offline.entry(offlineKey, it.id)?.takeIf { e -> e.done }
         val source = saved?.source ?: it.mediaSources?.firstOrNull()
@@ -396,10 +462,8 @@ class PlayerController(private val context: Context, private val session: UserSe
         )
         openStream(opts)
         startTicking()
+        // (What comes after it waits until it plays: the picture needs the connection and the processor first.)
         scope.launch { loadSegments(it) }
-        scope.launch { loadBars(it) }
-        scope.launch { loadEpisodes(it) }
-        scope.launch { loadPicks(it) }
     }
 
     /** Asks the server for a stream with [opts] and plays it; false when it couldn't (said so, unless [quiet]). */
@@ -424,6 +488,7 @@ class PlayerController(private val context: Context, private val session: UserSe
         val media = MediaItem.Builder().setUri(s.url).setMediaMetadata(metadata(it))
             .apply { if (s.isHls) setMimeType(MimeTypes.APPLICATION_M3U8) }.build()
         val wasPlaying = exo.playWhenReady
+        OneDecoder.free()
         if (local != null) exo.setMediaSource(local.second, opts.startTicks / 10_000) else exo.setMediaItem(media, opts.startTicks / 10_000)
         exo.prepare()
         exo.playWhenReady = if (keepPaused) wasPlaying else true
@@ -518,7 +583,7 @@ class PlayerController(private val context: Context, private val session: UserSe
                 val opened = runCatching {
                     val script = if (savedScript != null) StyledScript.read(savedScript, savedFonts)
                     else StyledScript.load(streams.styledUrl(it, s.source, sub), streams.fontUrls(it, s.source))
-                    StyledSubtitles.open(script)
+                    StyledSubtitles.open(script, s.videoStream?.let { v -> maxOf(v.averageFrameRate ?: 0f, v.realFrameRate ?: 0f) } ?: 0f)
                 }.onFailure { e -> android.util.Log.w("Seedy", "Styled subtitles: libass failed, showing them as text", e) }.getOrNull()
                 if (opened != null) {
                     if (load != textLoads) {
@@ -544,13 +609,65 @@ class PlayerController(private val context: Context, private val session: UserSe
         exo.playWhenReady = false
     }
 
+    /** The furthest a seek goes: a little before the end, so the video ends by itself. */
+    private val lastPlace: Long get() = (_clock.value.durationMs - 250).coerceAtLeast(0)
+
     fun seekTo(ms: Long) {
-        exo.seekTo(ms.coerceIn(0, (_state.value.durationMs - 250).coerceAtLeast(0)))
-        _state.update { it.copy(positionMs = exo.currentPosition, ended = false) }
+        dropSkips()
+        exo.seekTo(ms.coerceIn(0, lastPlace))
+        moved(exo.currentPosition)
         if (started) report()
     }
 
-    fun seekBy(ms: Long) = seekTo(exo.currentPosition + ms)
+    /**
+     * Skips back or forward. Presses in a row (a held key too) move the place shown at once and play from where they
+     * lead once they stop ([SkipRun]).
+     */
+    fun seekBy(ms: Long) {
+        val skip = skips.add(exo.currentPosition, ms, lastPlace)
+        skipSlackMs = SkipRun.slackMs(ms)
+        if (skip.now) seekNear(skip.toMs)
+        moved(skip.toMs)
+        settling?.cancel()
+        settling = scope.launch {
+            delay(if (skip.now) SkipRun.FirstSettleMs else SkipRun.SettleMs)
+            settleSkips()
+        }
+    }
+
+    /** The skips' run is over: the video goes where it leads, and the server hears of it. */
+    private fun settleSkips() {
+        val job = settling ?: return
+        settling = null
+        skips.end()?.let {
+            seekNear(it)
+            moved(it)
+        }
+        if (started) report()
+        job.cancel()
+    }
+
+    /** Something else decides where the video goes. */
+    private fun dropSkips() {
+        settling?.cancel()
+        settling = null
+        skips.end()
+    }
+
+    /** Seeks to [ms] or to a keyframe near it, for skips; anything else goes to the exact place. */
+    private fun seekNear(ms: Long) {
+        exo.setSeekParameters(SeekParameters(skipSlackMs * 1000, skipSlackMs * 1000))
+        exo.seekTo(ms)
+        exo.setSeekParameters(SeekParameters.EXACT)
+    }
+
+    private fun moved(ms: Long) {
+        _clock.update { it.copy(positionMs = ms) }
+        _state.update { it.copy(ended = false) }
+    }
+
+    /** Where the video is, or where the skips under way lead. */
+    private fun position(): Long = skips.waiting ?: exo.currentPosition
 
     fun selectAudio(index: Int) {
         val s = stream ?: return
@@ -690,24 +807,23 @@ class PlayerController(private val context: Context, private val session: UserSe
     fun play(other: BaseItemDto) {
         rememberPicks()
         val finished = other.id == _state.value.next?.id && inEndZone()
-        scope.launch {
-            stopReporting(finished)
-            open(other.id)
-        }
+        stopReporting(finished)
+        open(other.id)
     }
 
     /** In the credits (an Outro segment in the second half) or, without one, the last seconds of the video. */
     private fun inEndZone(): Boolean {
-        val dur = _state.value.durationMs
+        val dur = _clock.value.durationMs
         if (dur <= 0) return false
         val outro = _state.value.segments.firstOrNull { it.type == MediaSegmentType.OUTRO && it.startTicks / 10_000 >= dur / 2 }
         val from = outro?.let { it.startTicks / 10_000 } ?: (dur - minOf(25_000L, dur * 15 / 100))
-        return exo.currentPosition >= from - 2_000
+        return position() >= from - 2_000
     }
 
     /** Restarts the stream where it is with new options (an audio track or quality the server has to convert). */
     private fun reopen(opts: StreamOptions) {
         scope.launch {
+            settleSkips()
             val at = exo.currentPosition
             if (started) reportNow { streams.reportProgress(it) }
             openStream(opts.copy(startTicks = at * 10_000), keepPaused = true)
@@ -757,7 +873,7 @@ class PlayerController(private val context: Context, private val session: UserSe
                 exo.prepare()
                 true
             } else {
-                val opts = if (_state.value.live) s.options else s.options.copy(startTicks = exo.currentPosition * 10_000)
+                val opts = if (_state.value.live) s.options else s.options.copy(startTicks = position() * 10_000)
                 openStream(opts, keepPaused = true, quiet = true)
             }
             if (!ok && !reconnect()) _state.update { it.copy(problem = "network", loading = false, reconnecting = false) }
@@ -766,12 +882,20 @@ class PlayerController(private val context: Context, private val session: UserSe
     }
 
     private fun onEnded() {
-        _state.update { it.copy(ended = true, playing = false, positionMs = it.durationMs) }
+        // It ran out under skips that lead back into it: they go on instead.
+        if (skips.waiting != null) return settleSkips()
+        dropSkips()
+        _state.update { it.copy(ended = true, playing = false) }
+        _clock.update { it.copy(positionMs = it.durationMs) }
+        report(_clock.value.durationMs)?.let { tellStop(it, told = true, letGo = false) }
+        started = false
+        val id = item?.id
         scope.launch {
-            reportNow { streams.reportStopped(it.copy(positionTicks = _state.value.durationMs * 10_000)) }
-            started = false
             // An episode ends: Smart Download looks at what's next a minute later.
             if (!session.offline && device.smartDownload && _state.value.item?.type == BaseItemKind.EPISODE) SmartDownload.soon(context)
+            // It ended before what comes after it was there (opened at its end, or sent there at once): worth the wait.
+            after?.join()
+            if (item?.id != id || !_state.value.ended) return@launch
             val next = _state.value.next
             when {
                 next != null && prefs?.autoPlayNext != false -> autoPlay(next)
@@ -860,14 +984,24 @@ class PlayerController(private val context: Context, private val session: UserSe
     private fun tick() {
         reconnects.playing(exo.isPlaying, SystemClock.elapsedRealtime())
         val pos = exo.currentPosition
+        val skipping = skips.waiting
         val dur = exo.duration.takeIf { it > 0 } ?: ((item?.runTimeTicks ?: 0L) / 10_000)
         val st = _state.value
         val lines = text?.at(pos, st.subtitleOffsetMs).orEmpty()
+        _clock.value = PlayerClock(skipping ?: pos, dur, exo.bufferedPosition)
+        // While skips add up the video is about to be elsewhere: nothing comes up or gets skipped until it's there.
+        if (skipping != null) {
+            if (lines != st.lines) _state.update { it.copy(lines = lines) }
+            return
+        }
         val ticks = pos * 10_000
-        // A movie with picks keeps its credits: the end-of-movie screen comes up over them instead.
-        val picking = st.item?.type == BaseItemKind.MOVIE && st.picks.isNotEmpty()
+        // A movie with picks keeps its credits: the end-of-movie screen comes up over them instead (nor are they
+        // skipped while the picks may still come).
+        val movie = st.item?.type == BaseItemKind.MOVIE
+        val picking = movie && st.picks.isNotEmpty()
+        val keepsCredits = picking || (movie && moviePicksOn && !session.offline && after?.isCompleted == false)
         val seg = st.segments.firstOrNull {
-            ticks >= it.startTicks && ticks < it.endTicks - TICKS_PER_SECOND && skipMode(it.type) != "off" && !(picking && it.type == MediaSegmentType.OUTRO)
+            ticks >= it.startTicks && ticks < it.endTicks - TICKS_PER_SECOND && skipMode(it.type) != "off" && !(keepsCredits && it.type == MediaSegmentType.OUTRO)
         }
         if (seg != null && skipMode(seg.type) == "auto" && seg.id !in skipped) {
             skipped += seg.id
@@ -875,7 +1009,8 @@ class PlayerController(private val context: Context, private val session: UserSe
             seekTo(seg.endTicks / 10_000)
             return
         }
-        _state.update { it.copy(positionMs = pos, durationMs = dur, bufferedMs = exo.bufferedPosition, lines = lines, skip = seg?.takeIf { s -> s.id !in skipped }) }
+        val skip = seg?.takeIf { s -> s.id !in skipped }
+        if (lines != st.lines || skip != st.skip) _state.update { it.copy(lines = lines, skip = skip) }
         if (picking && dur > 0 && !st.ended && st.ask == null && skipMode(MediaSegmentType.OUTRO) != "off") {
             val credits = st.segments.firstOrNull { it.type == MediaSegmentType.OUTRO }?.let { it.startTicks / 10_000 }
             val flow = endFlowAt(endFlow, pos, moviePicksAt(dur, credits))
@@ -985,15 +1120,23 @@ class PlayerController(private val context: Context, private val session: UserSe
     }
 
     private fun report() {
-        scope.launch { reportNow { streams.reportProgress(it) } }
+        scope.launch {
+            starting?.join()
+            reportNow { streams.reportProgress(it) }
+        }
     }
 
     private suspend fun reportNow(send: suspend (Streams.Report) -> Unit) {
-        val it = item ?: return
-        val s = stream ?: return
-        val r = Streams.Report(it, s, exo.currentPosition * 10_000, !exo.playWhenReady, exo.playbackParameters.speed, _state.value.subtitleIndex)
-        keepPlace(r, _state.value.durationMs, _state.value.segments)
+        val r = report(position()) ?: return
+        keepPlace(r, _clock.value.durationMs, _state.value.segments)
         if (!session.offline) send(r)
+    }
+
+    /** What plays and how, at [positionMs]; null while nothing does. */
+    private fun report(positionMs: Long): Streams.Report? {
+        val it = item ?: return null
+        val s = stream ?: return null
+        return Streams.Report(it, s, positionMs * 10_000, !exo.playWhenReady, exo.playbackParameters.speed, _state.value.subtitleIndex)
     }
 
     /**
@@ -1009,14 +1152,36 @@ class PlayerController(private val context: Context, private val session: UserSe
         offline.saveProgress(offlineKey, r.item.id, if (played) 0 else r.positionTicks, played, synced = !session.offline)
     }
 
-    /** [finished]: report the stop at the end, so the server marks the video watched. */
-    private suspend fun stopReporting(finished: Boolean = false) {
-        val s = stream ?: return
-        if (started) reportNow { streams.reportStopped(if (finished) it.copy(positionTicks = _state.value.durationMs * 10_000) else it) }
+    /**
+     * This title stops, without waiting for the server to hear of it: the next one opens meanwhile, or the screen is
+     * gone. [finished]: report the stop at the end, so the server marks the video watched.
+     */
+    private fun stopReporting(finished: Boolean = false) {
+        val r = report(if (finished) _clock.value.durationMs else position())
+        dropSkips()
+        starting?.cancel()
+        r?.let { tellStop(it, told = started, letGo = true) }
         started = false
-        streams.stopEncoding(s)
-        streams.closeLive(s)
         stream = null
+    }
+
+    /**
+     * Sends a stop on its own, after the reports before it: the place kept here (for a saved title), the server told
+     * when it knew this title played ([told]), and with [letGo] its conversion ended and the tuner a channel holds freed.
+     */
+    private fun tellStop(r: Streams.Report, told: Boolean, letGo: Boolean) {
+        val duration = _clock.value.durationMs
+        val segments = _state.value.segments
+        val before = listOfNotNull(lastStop, starting)
+        lastStop = CoroutineScope(Dispatchers.IO).launch {
+            before.joinAll()
+            keepPlace(r, duration, segments)
+            if (session.offline) return@launch
+            if (told) streams.reportStopped(r)
+            if (!letGo) return@launch
+            streams.stopEncoding(r.stream)
+            streams.closeLive(r.stream)
+        }
     }
 
     /** What the system's media controls show: the title, its show and episode, and its picture. */
@@ -1030,33 +1195,21 @@ class PlayerController(private val context: Context, private val session: UserSe
             .build()
     }
 
-    /** Reports the stop, ends any conversion and frees the decoder. Call once, when the player closes. */
+    /**
+     * Reports the stop, ends any conversion and lets the decoder go: when the screen closes, or sooner when another
+     * player opens ([OneDecoder]). Twice is fine.
+     */
     fun release() {
-        jobs.forEach { it.cancel() }
-        reconnecting?.cancel()
-        val snapshot = Triple(item, stream, if (finishOnRelease) _state.value.durationMs else exo.currentPosition)
-        val paused = !exo.playWhenReady
-        val speed = exo.playbackParameters.speed
+        if (released) return
+        released = true
+        stopReporting(finishOnRelease)
+        scope.cancel()
+        exo.removeListener(listener)
         VideoService.stop(context, mediaSession, background)
         mediaSession.release()
-        exo.release()
-        styledSwitch.cancel()
         styled?.close()
         styled = null
-        val (it, s, pos) = snapshot
-        if (it != null && s != null) {
-            // The screen is gone: send the last reports on their own.
-            CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-                withContext(NonCancellable) {
-                    val r = Streams.Report(it, s, pos * 10_000, paused, speed, _state.value.subtitleIndex)
-                    keepPlace(r, _state.value.durationMs, _state.value.segments)
-                    if (session.offline) return@withContext
-                    if (started) streams.reportStopped(r)
-                    streams.stopEncoding(s)
-                    streams.closeLive(s)
-                }
-            }
-        }
+        OneDecoder.give(exo, putAway)
     }
 
     private fun label(s: ActiveStream): String {
@@ -1109,5 +1262,25 @@ private fun screenWidth(context: Context): Int? {
 object CapabilitiesCache {
     @Volatile private var caps: Capabilities? = null
 
-    fun get(context: Context): Capabilities = caps ?: Capabilities.detect(context.applicationContext).also { caps = it }
+    /** (One reading at a time: a Play during [warm] waits for what's left of it, rather than starting over.) */
+    fun get(context: Context): Capabilities = caps ?: synchronized(this) {
+        caps ?: Capabilities.detect(context.applicationContext).also { caps = it }
+    }
+
+    /**
+     * Reads them on a thread of their own before the first Play, which would otherwise wait for them on the main thread.
+     * ExoPlayer's own lists of the usual decoders too, which it keeps. Again costs nothing.
+     */
+    @OptIn(UnstableApi::class)
+    fun warm(context: Context) {
+        if (caps != null) return
+        thread(name = "seedy-codecs", isDaemon = true) {
+            runCatching {
+                get(context)
+                for (mime in listOf(MimeTypes.VIDEO_H264, MimeTypes.VIDEO_H265, MimeTypes.AUDIO_AAC, MimeTypes.AUDIO_E_AC3)) {
+                    MediaCodecUtil.warmDecoderInfoCache(mime, false, false)
+                }
+            }
+        }
+    }
 }

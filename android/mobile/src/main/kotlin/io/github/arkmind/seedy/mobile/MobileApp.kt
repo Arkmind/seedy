@@ -120,6 +120,7 @@ import io.github.arkmind.seedy.mobile.offline.OfflineApp
 import io.github.arkmind.seedy.mobile.offline.OfflineWatch
 import io.github.arkmind.seedy.mobile.update.UpdatePrompt
 import io.github.arkmind.seedy.mobile.wrapped.WrappedRoute
+import io.github.arkmind.seedy.player.CapabilitiesCache
 import io.github.arkmind.seedy.player.Network
 import io.github.arkmind.seedy.player.audio.AudioEngine
 import io.github.arkmind.seedy.ui.components.LocalOverlayHost
@@ -358,6 +359,11 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
     }
     // Downloads pick up where they stopped, Smart Download runs in the background; no connection: offline mode.
     OfflineWatch(core, session, inPlayer = { stack.lastOrNull() is Route.Player })
+    // What this device can play, looked up once Home is done, so the first Play doesn't wait for it.
+    LaunchedEffect(Unit) {
+        delay(3_000)
+        CapabilitiesCache.warm(context)
+    }
     CompositionLocalProvider(LocalViewer provides viewer, LocalSession provides session, LocalCore provides core, LocalMobileNav provides nav, LocalAudio provides audio) {
         AudioScope {
             Box(Modifier.fillMaxSize()) {
