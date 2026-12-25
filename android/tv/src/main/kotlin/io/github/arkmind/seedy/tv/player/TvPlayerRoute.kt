@@ -67,7 +67,7 @@ import java.util.UUID
 /**
  * Boards "Android TV · Player" and its panels. With the controls hidden, OK brings them back and left and right
  * jump back and forward; the remote's media keys work at any time; Back closes a panel, the Up next card, then the
- * controls, then the player.
+ * controls, then the player. Skip intro comes up by itself for a few seconds: OK then skips, Back puts it away.
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -98,6 +98,10 @@ fun TvPlayerRoute(id: UUID, startTicks: Long? = null, known: BaseItemDto? = null
     val root = remember { FocusRequester() }
     // The Up next card over an episode's credits.
     val upNext = state.upNextShown && state.next != null && state.ask == null && state.problem == null
+    val skipAlone = rememberSkipAlone(
+        state.skip?.id, state.playing,
+        free = !controls && tool == null && !upNext && state.ask == null && !state.endShown && state.problem == null,
+    )
     // Left or Right held down since the controls were hidden: it goes on skipping, though they have the focus by now.
     var held by remember { mutableStateOf<Key?>(null) }
 
@@ -127,8 +131,8 @@ fun TvPlayerRoute(id: UUID, startTicks: Long? = null, known: BaseItemDto? = null
         }
     }
     // Where the remote lands: the button whose panel just closed; else Skip when there's something to skip, else
-    // Pause; the hidden-controls catcher when the controls are away.
-    LaunchedEffect(controls, tool, state.ask, state.endShown, upNext) {
+    // Pause; Skip when it's up by itself; the hidden-controls catcher when the controls are away.
+    LaunchedEffect(controls, tool, state.ask, state.endShown, upNext, skipAlone.up) {
         when {
             tool != null || state.ask != null || state.endShown || upNext -> Unit
             controls -> {
@@ -136,6 +140,7 @@ fun TvPlayerRoute(id: UUID, startTicks: Long? = null, known: BaseItemDto? = null
                 opener = null
                 if (back == null || !back.focusSoon()) (if (state.skip != null) focus.skip else focus.play).focusSoon()
             }
+            skipAlone.up -> focus.skip.focusSoon()
             else -> root.focusSoon()
         }
     }
@@ -170,6 +175,7 @@ fun TvPlayerRoute(id: UUID, startTicks: Long? = null, known: BaseItemDto? = null
             tool != null -> tool = null
             // Settings · Remote › "Back button closes the player".
             controls && !player.settings.backClosesPlayer -> controls = false
+            skipAlone.up && !player.settings.backClosesPlayer -> skipAlone.putAway()
             else -> nav.back()
         }
     }
@@ -254,6 +260,8 @@ fun TvPlayerRoute(id: UUID, startTicks: Long? = null, known: BaseItemDto? = null
                     return@onPreviewKeyEvent true
                 }
                 if (controls || tool != null) return@onPreviewKeyEvent false
+                // Skip by itself has the remote: OK is for it.
+                if (skipAlone.up && (e.key == Key.DirectionCenter || e.key == Key.Enter)) return@onPreviewKeyEvent false
                 when (e.key) {
                     Key.DirectionCenter, Key.Enter, Key.DirectionUp, Key.DirectionDown -> controls = true
                     Key.DirectionLeft, Key.DirectionRight -> { player.seekBy(skip); held = e.key; controls = true }
@@ -274,11 +282,15 @@ fun TvPlayerRoute(id: UUID, startTicks: Long? = null, known: BaseItemDto? = null
             look = player.subtitleLook(),
             panelOpen = tool != null,
             cardUp = upNext,
+            skipAlone = skipAlone.up,
             focus = focus,
             actions = TvPlayerActions(
                 onPlayPause = player::playPause,
                 onSeekBy = player::seekBy,
-                onSkip = { player.skip(); scope.launch { focus.play.focusSoon() } },
+                onSkip = {
+                    player.skip()
+                    if (skipAlone.up) skipAlone.putAway() else scope.launch { focus.play.focusSoon() }
+                },
                 onNext = player::playNext,
                 onTool = { t ->
                     page = if (t == TvTool.Chapters) SettingsPage.Chapters else SettingsPage.Main
