@@ -18,7 +18,10 @@ sealed interface TvRoute {
         /** The title as the card that opened it has it: on screen while the server's answer is on its way. */
         var known: BaseItemDto? = null
     }
-    data class Library(val id: UUID) : TvRoute
+    data class Library(val id: UUID) : TvRoute {
+        /** The library as the page that opened it has it. */
+        var known: BaseItemDto? = null
+    }
     /** [startTicks] starts there instead of where the person left off (a phone handed it over). */
     data class Player(val id: UUID, val startTicks: Long? = null) : TvRoute {
         /** The title as the page that opened it has it. */
@@ -59,7 +62,8 @@ class TvNav(private val stack: SnapshotStateList<Any>) {
     /** Opens a title where it belongs: an episode opens its show, a library or folder its grid, a channel plays. */
     fun open(item: BaseItemDto) = when (item.type) {
         BaseItemKind.EPISODE, BaseItemKind.SEASON -> go(TvRoute.Details(item.seriesId ?: item.id).apply { known = item.takeIf { it.id == id } })
-        BaseItemKind.COLLECTION_FOLDER, BaseItemKind.USER_VIEW, BaseItemKind.FOLDER -> go(TvRoute.Library(item.id))
+        BaseItemKind.COLLECTION_FOLDER, BaseItemKind.USER_VIEW -> go(TvRoute.Library(item.id).apply { known = item })
+        BaseItemKind.FOLDER -> go(TvRoute.Library(item.id))
         BaseItemKind.TV_CHANNEL -> play(item)
         else -> go(TvRoute.Details(item.id).apply { known = item })
     }

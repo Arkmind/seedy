@@ -387,7 +387,7 @@ private fun SignedIn(core: SeedyCore, session: UserSession, appVersion: String) 
                         }
                     }
                     entry<TvRoute.Details> { WithQuickMenu { TvDetailsRoute(it.id, it.known) } }
-                    entry<TvRoute.Library> { WithQuickMenu { TvLibraryRoute(it.id) } }
+                    entry<TvRoute.Library> { WithQuickMenu { TvLibraryRoute(it.id, it.known) } }
                     entry<TvRoute.Player> { TvPlayerRoute(it.id, it.startTicks, it.known) }
                     entry<TvRoute.Settings> { TvSettingsRoute(appVersion, onPlace = { place = it; nav.back() }) }
                     entry<TvRoute.SeerrTitle> { TvSeerrTitleRoute(it.mediaType, it.tmdbId) }
@@ -435,7 +435,7 @@ private fun WarmPlace(place: TvPlace, home: HomeViewModel) {
         TvPlace.Movies, TvPlace.Shows -> {
             val state by home.state.collectAsStateWithLifecycle()
             val type = if (place == TvPlace.Movies) CollectionType.MOVIES else CollectionType.TVSHOWS
-            state.libraries.firstOrNull { it.collectionType == type }?.let { libraryViewModel(session, it.id) }
+            state.libraries.firstOrNull { it.collectionType == type }?.let { libraryViewModel(session, it.id, it) }
         }
         TvPlace.Watchlist -> watchlistViewModel(session)
         TvPlace.Favorites -> favoritesViewModel(session)
@@ -451,7 +451,7 @@ private fun LibraryPlace(home: HomeViewModel, type: CollectionType) {
     val state by home.state.collectAsStateWithLifecycle()
     val library = state.libraries.firstOrNull { it.collectionType == type }
     if (library != null) {
-        key(library.id) { TvLibraryRoute(library.id) }
+        key(library.id) { TvLibraryRoute(library.id, library) }
     } else {
         Box(Modifier.fillMaxSize().padding(start = RailInset).background(SeedyColors.Bg).then(if (state.loading) Modifier else Modifier.holdsRemote()), contentAlignment = Alignment.Center) {
             SText(if (state.loading) "" else t("No library of this kind on this server"), size = 24.bsp, color = SeedyColors.Text2)

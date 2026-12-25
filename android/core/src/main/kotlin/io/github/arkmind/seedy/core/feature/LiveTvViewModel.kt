@@ -1,5 +1,7 @@
 package io.github.arkmind.seedy.core.feature
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -77,8 +79,10 @@ class LiveTvViewModel(private val session: UserSession, private val store: AppSt
     }
 
     private suspend fun refresh(programs: Boolean = true) {
-        val channels = runCatching { live.channels() }.getOrNull()
-        val timers = live.timers()
+        val (channels, timers) = coroutineScope {
+            val timers = async { live.timers() }
+            runCatching { live.channels() }.getOrNull() to timers.await()
+        }
         // Left meanwhile: a request cut short says nothing about the timers.
         currentCoroutineContext().ensureActive()
         refreshedAt = SystemClock.elapsedRealtime()

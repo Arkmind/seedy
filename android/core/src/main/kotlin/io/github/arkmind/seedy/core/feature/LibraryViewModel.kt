@@ -41,7 +41,12 @@ import java.util.UUID
  * One library's page for both screen sets (boards "Android · Movies library" and "Android TV · Movies library"): its
  * tabs, the sorted and filtered grid (a page at a time), the A–Z jump, Shuffle, and the Suggestions and Genres tabs.
  */
-class LibraryViewModel(session: UserSession, private val id: UUID) : ViewModel() {
+class LibraryViewModel(
+    session: UserSession,
+    private val id: UUID,
+    /** The library itself when the page before has it: its titles are asked for at once. */
+    known: BaseItemDto? = null,
+) : ViewModel() {
     private val browse = Browse(session)
     private val api = session.api
     private val userId = session.userId
@@ -81,14 +86,15 @@ class LibraryViewModel(session: UserSession, private val id: UUID) : ViewModel()
 
     init {
         viewModelScope.launch {
-            val libraries = runCatching { browse.libraries() }.getOrDefault(emptyList())
-            val view = libraries.firstOrNull { it.id == id } ?: runCatching { browse.item(id) }.getOrNull()
+            val all = async { runCatching { browse.libraries() }.getOrDefault(emptyList()) }
+            val view = known ?: all.await().firstOrNull { it.id == id } ?: runCatching { browse.item(id) }.getOrNull()
             if (view == null) {
                 _state.update { it.copy(error = true, loading = false) }
                 return@launch
             }
-            _state.update { it.copy(view = view, libraries = libraries, tab = tabsFor(view.collectionType).first().first) }
+            _state.update { it.copy(view = view, tab = tabsFor(view.collectionType).first().first) }
             reload()
+            launch { val libraries = all.await(); _state.update { it.copy(libraries = libraries) } }
             // Marks set from a suggestion card's menu or another page.
             launch {
                 session.marks.changes.collect { c ->
