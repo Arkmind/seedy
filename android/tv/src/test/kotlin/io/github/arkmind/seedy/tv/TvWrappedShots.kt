@@ -44,6 +44,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import io.github.arkmind.seedy.ui.theme.SeedyColors
+import androidx.compose.foundation.background
 
 /** Seedy Wrapped on the TV at 1920×1080 px: board "Seedy Wrapped · TV" (top shows), the other stories laid out alike. */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
@@ -138,7 +140,8 @@ class TvWrappedShots {
         compose.setContent {
             val inputMode = LocalInputModeManager.current
             SideEffect { inputMode.requestInputMode(InputMode.Keyboard) }
-            SeedyTheme { CompositionLocalProvider(LocalViewer provides Viewer(name = "Arky"), content = content) }
+            // On the page's colour, which the app paints under all its pages (SessionTheme).
+            SeedyTheme { CompositionLocalProvider(LocalViewer provides Viewer(name = "Arky")) { Box(Modifier.fillMaxSize().background(SeedyColors.Bg)) { content() } } }
         }
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("src/test/screenshots/$name.png")

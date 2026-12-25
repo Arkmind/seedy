@@ -45,6 +45,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import io.github.arkmind.seedy.ui.theme.SeedyColors
+import androidx.compose.foundation.background
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 /** The TV screens with the boards' data at 1920×1080 px (960×540 dp at 2×), for comparing with the boards. */
@@ -64,7 +66,8 @@ class TvShots {
             // A television is in key (remote) input mode, where clickable things can take focus.
             val inputMode = LocalInputModeManager.current
             SideEffect { inputMode.requestInputMode(InputMode.Keyboard) }
-            SeedyTheme { CompositionLocalProvider(LocalViewer provides Viewer(name = "Arky"), content = content) }
+            // On the page's colour, which the app paints under all its pages (SessionTheme).
+            SeedyTheme { CompositionLocalProvider(LocalViewer provides Viewer(name = "Arky")) { Box(Modifier.fillMaxSize().background(SeedyColors.Bg)) { content() } } }
         }
         compose.waitForIdle()
     }
