@@ -84,7 +84,7 @@ tries hard not to make your server convert anything it doesn't have to.
   exposure and place each photo was taken, and downloads of the originals (a folder comes down as one zip).
 - **The player**: chapters and seek previews on the scrubber, audio and subtitle tracks (styled ASS/SSA in the fonts
   the file brings, animated ones by libass, and PGS are drawn in the browser), Up next, a pause screen, picks at the
-  end of a movie, Watch together (SyncPlay) and casting to other Jellyfin apps.
+  end of a movie, Watch together (SyncPlay), and casting to a Chromecast, a Google TV or another Jellyfin app.
 - **Repackaging in the browser** (Settings › Playback › Advanced, on by default): MKV files the browser won't take as
   they are, and Dolby, DTS or TrueHD sound it can't play, are repackaged and converted in the browser by
   [Lumen](https://github.com/LK59/lumen), so the server only sends the file. The browser still decodes the picture
