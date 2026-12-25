@@ -31,6 +31,8 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import io.github.arkmind.seedy.core.i18n.I18n
+import io.github.arkmind.seedy.core.i18n.Lang
 import io.github.arkmind.seedy.core.i18n.t
 import io.github.arkmind.seedy.tv.parts.TvPressable
 import io.github.arkmind.seedy.tv.parts.bp
@@ -41,9 +43,18 @@ import io.github.arkmind.seedy.ui.icons.SIcon
 import io.github.arkmind.seedy.ui.theme.SText
 import io.github.arkmind.seedy.ui.theme.SeedyColors
 
-/** The letters, then the two pages of symbols: 28 characters each, ten to a row. */
-private val Pages = listOf(
-    "azertyuiopqsdfghjklmwxcvbn'-",
+/** The letters where the language's keyboards have them, with ' and -: 28 characters, ten to a row. */
+enum class TvLetters(internal val keys: String) {
+    Azerty("azertyuiopqsdfghjklmwxcvbn'-"),
+    Qwerty("qwertyuiopasdfghjkl'zxcvbnm-");
+
+    companion object {
+        fun of(lang: Lang) = if (lang == Lang.Fr) Azerty else Qwerty
+    }
+}
+
+/** The two pages of symbols, in the same 28 places. */
+private val Symbols = listOf(
     "1234567890@#&_-+=/\\|.,:;!?'\"",
     "()[]{}<>~^éèêàâçùûîô$€£%*`°§",
 )
@@ -69,16 +80,19 @@ private fun keyAt(row: Int, column: Int): Int? = Places.indexOfFirst { it.row ==
 
 /** Which page the keyboard shows and where the remote is on it (or was, once it left), starting on [first]. */
 @Stable
-class TvKeyboardState(first: Char = Pages[0][0]) {
+class TvKeyboardState(private val letters: TvLetters = TvLetters.of(I18n.lang), first: Char = letters.keys[0]) {
+    /** 0: the letters, then the pages of symbols. */
     internal var page by mutableIntStateOf(0)
     private val keys = List(Places.size) { FocusRequester() }
-    private var current = Pages[0].indexOf(first).coerceAtLeast(0)
+    private var current = letters.keys.indexOf(first).coerceAtLeast(0)
 
     /** The column the remote travels in: Space is six wide, so Down then Up comes back to the key it left. */
     private var column = Places[current].column
 
     /** The key the remote is on, or was on last. */
     val focus: FocusRequester get() = keys[current]
+
+    internal fun character(i: Int) = (if (page == 0) letters.keys else Symbols[page - 1])[i].toString()
 
     internal fun requester(i: Int) = keys[i]
 
@@ -131,7 +145,7 @@ private fun faceOf(i: Int, state: TvKeyboardState, onEdit: ((String) -> String) 
         Turn -> if (page == 0) Face(t("Numbers and symbols"), "?123") { state.page = 1 } else Face(t("Letters"), "abc") { state.page = 0 }
         ClearOrMore -> if (page == 0) Face(t("Clear"), t("Clear")) { onEdit { "" } } else Face(t("More symbols"), "$page/2") { state.page = 3 - page }
         Space -> Face(t("Space"), icon = AppIcons.SpaceBar) { onEdit { typed(it, " ") } }
-        else -> Pages[page][i].toString().let { c -> Face(c, c) { onEdit { typed(it, c) } } }
+        else -> state.character(i).let { c -> Face(c, c) { onEdit { typed(it, c) } } }
     }
 }
 
