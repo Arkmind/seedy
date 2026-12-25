@@ -9,6 +9,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jellyfin.sdk.api.client.extensions.post
@@ -19,6 +20,7 @@ import org.jellyfin.sdk.model.api.GeneralCommand
 import org.jellyfin.sdk.model.api.GeneralCommandMessage
 import org.jellyfin.sdk.model.api.GeneralCommandType
 import org.jellyfin.sdk.model.api.MediaType
+import org.jellyfin.sdk.model.api.OutboundWebSocketMessage
 import org.jellyfin.sdk.model.api.PlayCommand
 import org.jellyfin.sdk.model.api.PlayMessage
 import org.jellyfin.sdk.model.api.PlaystateCommand
@@ -64,7 +66,11 @@ class ScreenReceiver(context: Context, private val session: UserSession) {
             }
         }
         launch {
-            socket.subscribeAll().collect { m ->
+            // Only what phones send: subscribing to everything also turns on the dashboard's feeds (on an admin's TV, every
+            // session on the server up to once a second), read here to be thrown away, during playback too.
+            merge<OutboundWebSocketMessage>(
+                socket.subscribe(GeneralCommandMessage::class), socket.subscribe(PlaystateMessage::class), socket.subscribe(PlayMessage::class),
+            ).collect { m ->
                 when (m) {
                     is GeneralCommandMessage -> m.data?.let(::general)
                     is PlaystateMessage -> m.data?.let { d -> _commands.emit(ScreenCommand.Playback(d.command, d.seekPositionTicks)) }

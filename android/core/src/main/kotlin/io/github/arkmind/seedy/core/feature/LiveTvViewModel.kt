@@ -1,17 +1,22 @@
 package io.github.arkmind.seedy.core.feature
 
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.arkmind.seedy.core.data.AppStore
 import io.github.arkmind.seedy.core.livetv.LiveChannel
 import io.github.arkmind.seedy.core.livetv.LiveTv
 import io.github.arkmind.seedy.core.session.UserSession
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.TimerInfoDto
@@ -48,19 +53,25 @@ class LiveTvViewModel(private val session: UserSession, private val store: AppSt
     val state: StateFlow<State> = _state.asStateFlow()
     private val key = "${session.server.id}:${session.userId}"
 
+    /** When the channels last came in (null until the first time, which the opening sees to). */
+    private var refreshedAt: Long? = null
+
     init {
         viewModelScope.launch {
             val last = store.current().lastChannel[key]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
             _state.update { it.copy(lastChannelId = last) }
             refresh()
         }
-        // What's on moves on: the clock every 15 s, the channels' current programmes every minute.
+        // What's on moves on, while Live TV is on screen (this model outlives it: a film played from elsewhere shouldn't
+        // share the box with the channels): the clock every 15 s, the channels' current programmes every minute. Back on
+        // screen, both catch up at once.
         viewModelScope.launch {
-            var ticks = 0
-            while (isActive) {
-                delay(15_000)
-                _state.update { it.copy(now = LocalDateTime.now()) }
-                if (++ticks % 4 == 0) refresh(programs = false)
+            _state.subscriptionCount.map { it > 0 }.distinctUntilChanged().collectLatest { shown ->
+                while (shown) {
+                    _state.update { it.copy(now = LocalDateTime.now()) }
+                    refreshedAt?.let { if (SystemClock.elapsedRealtime() - it >= 60_000) refresh(programs = false) }
+                    delay(15_000)
+                }
             }
         }
     }
@@ -68,6 +79,9 @@ class LiveTvViewModel(private val session: UserSession, private val store: AppSt
     private suspend fun refresh(programs: Boolean = true) {
         val channels = runCatching { live.channels() }.getOrNull()
         val timers = live.timers()
+        // Left meanwhile: a request cut short says nothing about the timers.
+        currentCoroutineContext().ensureActive()
+        refreshedAt = SystemClock.elapsedRealtime()
         _state.update { it.copy(loading = false, channels = channels ?: it.channels, timers = timers) }
         if (programs) loadPrograms()
     }

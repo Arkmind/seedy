@@ -22,6 +22,7 @@ import org.jellyfin.sdk.model.api.MediaSegmentDto
 import org.jellyfin.sdk.model.api.MediaSourceInfo
 import org.jellyfin.sdk.model.api.UserDto
 import java.io.File
+import java.net.URI
 import java.util.UUID
 
 /** Where a title kept for offline stands (the download engine keeps it in step). */
@@ -156,7 +157,7 @@ class OfflineIndex(context: Context) {
             for ((key, list) in all) for (e in list) {
                 if (e.state == OfflineState.Failed) continue
                 val dir = filesDir(key, e.itemId, create = false)
-                for ((k, name) in e.art) if (k !in this) put(k, File(dir, name).toURI().toString())
+                for ((k, name) in e.art) if (k !in this) put(k, address(File(dir, name)))
             }
         }
         artMap = own
@@ -164,10 +165,13 @@ class OfflineIndex(context: Context) {
             putAll(own)
             for (key in all.keys) for ((id, show) in shows(key)) {
                 val dir = showDir(key, id, create = false)
-                for ((k, name) in show.art) if (k !in this) put(k, File(dir, name).toURI().toString())
+                for ((k, name) in show.art) if (k !in this) put(k, address(File(dir, name)))
             }
         }
     }
+
+    /** What File.toURI() gives, without asking the disk whether each picture is a folder. */
+    private fun address(file: File): String = URI("file", null, file.absolutePath, null).toString()
 
     /** Reads every profile's files once. */
     suspend fun load() {
@@ -211,15 +215,22 @@ class OfflineIndex(context: Context) {
     /** Something to watch without the server. */
     fun hasDone(key: Key): Boolean = list(key).any { it.done }
 
-    /** Changes [key]'s entries and saves them. */
+    /** Changes [key]'s entries and saves them (when something did change). */
     suspend fun update(key: Key, transform: (List<OfflineEntry>) -> List<OfflineEntry>): List<OfflineEntry> {
         load()
         return mutex.withLock {
-            val next = transform(list(key))
-            _entries.update { it + (key to next) }
-            rebuildArt(_entries.value)
-            withContext(Dispatchers.IO) { write(File(dir(key), ENTRIES), EntriesSerializer, next) }
-            next
+            withContext(Dispatchers.IO) {
+                val now = list(key)
+                val next = transform(now)
+                if (next != now) {
+                    // The pictures first: the pages redraw as soon as the entries change.
+                    val all = _entries.value + (key to next)
+                    rebuildArt(all)
+                    _entries.value = all
+                    write(File(dir(key), ENTRIES), EntriesSerializer, next)
+                }
+                next
+            }
         }
     }
 
