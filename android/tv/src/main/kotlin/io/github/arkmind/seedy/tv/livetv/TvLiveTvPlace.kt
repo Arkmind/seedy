@@ -74,10 +74,15 @@ import io.github.arkmind.seedy.core.i18n.t
 import io.github.arkmind.seedy.core.livetv.LiveChannel
 import io.github.arkmind.seedy.core.livetv.LiveTv
 import io.github.arkmind.seedy.player.LivePreview
+import io.github.arkmind.seedy.tv.browse.TvArrival
+import io.github.arkmind.seedy.tv.browse.TvSpots
+import io.github.arkmind.seedy.tv.browse.bringsIn
+import io.github.arkmind.seedy.tv.browse.inTurn
+import io.github.arkmind.seedy.tv.browse.rememberTvArrivals
 import io.github.arkmind.seedy.tv.browse.rememberTvListState
+import io.github.arkmind.seedy.tv.browse.rememberTvSpots
 import io.github.arkmind.seedy.tv.nav.LocalTvNav
 import io.github.arkmind.seedy.tv.nav.TvRoute
-import io.github.arkmind.seedy.tv.parts.FocusWhen
 import io.github.arkmind.seedy.tv.parts.NoFocusScroll
 import io.github.arkmind.seedy.tv.parts.TvPressable
 import io.github.arkmind.seedy.tv.parts.bp
@@ -165,7 +170,8 @@ fun TvGuide(
     onFavoritesOnly: (Boolean) -> Unit,
     onDay: (LocalDate) -> Unit,
 ) {
-    val first = remember { FocusRequester() }
+    // Back from a channel, the remote is on its row again, however far down.
+    val spots = rememberTvSpots<UUID>()
     // The same lists as long as what's in them is the same: they're asked for again every minute.
     val shown = remember(state.channels, state.favoritesOnly) { state.shown }
     val timers = remember(state.timers) { state.timers }
@@ -173,11 +179,16 @@ fun TvGuide(
         GuideTop(focused, state.now, previewPlayer, previewPlaying)
         GuideFilters(state.favoritesOnly, state.day, onFavoritesOnly, onDay)
         GuideGrid(
-            shown, state.programs, timers, state.day, state.windowStart, rememberUpdatedState(state.now), rememberUpdatedState(focused), first,
+            shown, state.programs, timers, state.day, state.windowStart, rememberUpdatedState(state.now), rememberUpdatedState(focused), spots,
             onFocus = onFocus, onWatch = onWatch, onRecord = onRecord,
         )
     }
-    FocusWhen(shown.isNotEmpty(), first)
+    LaunchedEffect(shown.isNotEmpty()) {
+        val first = shown.firstOrNull()?.id ?: return@LaunchedEffect
+        // The channel has gone.
+        if (shown.none { it.id == spots.last }) spots.last = first
+        spots.focusSoon()
+    }
 }
 
 /** The focused programme: muted preview and what's on. While a direction is held down, only where the remote stops. */
@@ -238,7 +249,7 @@ private fun GuideGrid(
     windowStart: LocalDateTime,
     now: State<LocalDateTime>,
     focused: State<Pair<LiveChannel, BaseItemDto?>?>,
-    first: FocusRequester,
+    spots: TvSpots<UUID>,
     onFocus: (LiveChannel, BaseItemDto?) -> Unit,
     onWatch: (LiveChannel) -> Unit,
     onRecord: (BaseItemDto) -> Unit,
@@ -247,6 +258,8 @@ private fun GuideGrid(
     val list = rememberTvListState(370.bp)
     val glide = rememberRowGlide(list)
     val scope = rememberCoroutineScope()
+    // A channel a frame: each has some eight programmes to make.
+    val arrivals = rememberTvArrivals(each = 1)
     // Minutes past the window's start shown at the grid's left edge (moves when the remote goes past either side).
     val offset = remember { mutableLongStateOf(0L) }
     LaunchedEffect(windowStart) { offset.longValue = 0 }
@@ -260,7 +273,7 @@ private fun GuideGrid(
             GuideHours(day, windowStart, perMinute, offset, nowMin)
             CompositionLocalProvider(LocalBringIntoViewSpec provides NoFocusScroll) {
                 LazyColumn(
-                    Modifier.fillMaxSize().onPreviewKeyEvent { e ->
+                    Modifier.fillMaxSize().bringsIn(arrivals).onPreviewKeyEvent { e ->
                         if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                         val page = 5
                         when (e.key) {
@@ -272,19 +285,24 @@ private fun GuideGrid(
                     state = list,
                 ) {
                     itemsIndexed(shown, key = { _, c -> c.id }) { index, c ->
-                        GuideRow(
-                            c = c, guide = programs[c.id], timers = timers, windowStart = windowStart, now = now, nowMin = nowMin, offset = offset, perMinute = perMinute,
-                            focused = focused, firstFocus = if (index == 0) first else null,
-                            onFocus = { p, start, end ->
-                                onFocus(c, p)
-                                // Keep the focused programme in view: past the right edge, start it at the left.
-                                val left = offset.longValue
-                                if (end <= left || start >= left + SpanMinutes || start < left) offset.longValue = start.coerceAtLeast(0)
-                                scope.launch { glide.to(index) }
-                            },
-                            onWatch = { onWatch(c) },
-                            onRecord = onRecord,
-                        )
+                        TvArrival(arrivals, GuideRowRoom, first = spots.lands(c.id, shown.first().id)) {
+                            // The programmes come after the channels, all at once: a row at a time here too.
+                            val guide = arrivals.inTurn(programs[c.id])
+                            GuideRow(
+                                c = c, guide = guide, timers = timers, windowStart = windowStart, now = now, nowMin = nowMin, offset = offset, perMinute = perMinute,
+                                focused = focused, firstFocus = spots.at(c.id),
+                                onFocus = { p, start, end ->
+                                    spots.last = c.id
+                                    onFocus(c, p)
+                                    // Keep the focused programme in view: past the right edge, start it at the left.
+                                    val left = offset.longValue
+                                    if (end <= left || start >= left + SpanMinutes || start < left) offset.longValue = start.coerceAtLeast(0)
+                                    scope.launch { glide.to(index) }
+                                },
+                                onWatch = { onWatch(c) },
+                                onRecord = onRecord,
+                            )
+                        }
                     }
                 }
             }
@@ -375,6 +393,10 @@ private fun nearCells(cells: List<GuideCell>, offset: Long): IntRange {
     return (minOf(first, last + 1) - 2)..(maxOf(last, first - 1) + 2)
 }
 
+/** A channel's row, the line under it: all there is of it until it's made. */
+private val GuideRowRoom = Modifier.fillMaxWidth().height(74.bp)
+    .drawBehind { drawLine(SeedyColors.Row, Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 2.bp.toPx()) }
+
 @Composable
 private fun GuideRow(
     c: LiveChannel,
@@ -387,7 +409,7 @@ private fun GuideRow(
     offset: LongState,
     perMinute: Dp,
     focused: State<Pair<LiveChannel, BaseItemDto?>?>,
-    firstFocus: FocusRequester?,
+    firstFocus: FocusRequester,
     onFocus: (BaseItemDto?, Long, Long) -> Unit,
     onWatch: () -> Unit,
     onRecord: (BaseItemDto) -> Unit,
@@ -397,7 +419,7 @@ private fun GuideRow(
     val cells = remember(programs, windowStart) { guideCells(programs, windowStart) }
     // The cells airing: the clock moves every 15 s, these seldom.
     val airing = remember(cells, now) { derivedStateOf { cells.indices.filter { LiveTv.isAiring(cells[it].program, now.value) } } }
-    Row(Modifier.fillMaxWidth().height(74.bp).drawBehind { drawLine(SeedyColors.Row, Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 2.bp.toPx()) }) {
+    Row(GuideRowRoom) {
         val lit = remember(c.id, focused) { derivedStateOf { focused.value?.let { (channel, p) -> p != null && channel.id == c.id } == true } }
         Row(
             Modifier.width(300.bp).fillMaxHeight()
@@ -457,7 +479,7 @@ private fun GuideCells(
     timers: List<TimerInfoDto>,
     offset: LongState,
     perMinute: Dp,
-    firstFocus: FocusRequester?,
+    firstFocus: FocusRequester,
     airingCell: FocusRequester,
     onFocus: (BaseItemDto?, Long, Long) -> Unit,
     onWatch: () -> Unit,

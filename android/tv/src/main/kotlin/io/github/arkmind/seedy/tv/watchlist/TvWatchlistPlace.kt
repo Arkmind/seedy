@@ -34,10 +34,15 @@ import io.github.arkmind.seedy.core.i18n.t
 import io.github.arkmind.seedy.core.i18n.tn
 import io.github.arkmind.seedy.core.requests.SeerrTitle
 import io.github.arkmind.seedy.core.seedy.SeerrItem
+import io.github.arkmind.seedy.tv.browse.TvArrival
 import io.github.arkmind.seedy.tv.browse.TvCardSkeleton
 import io.github.arkmind.seedy.tv.browse.TvGridCard
 import io.github.arkmind.seedy.tv.browse.TvMessage
 import io.github.arkmind.seedy.tv.browse.TvTab
+import io.github.arkmind.seedy.tv.browse.bringsIn
+import io.github.arkmind.seedy.tv.browse.inTurn
+import io.github.arkmind.seedy.tv.browse.rememberTvArrivals
+import io.github.arkmind.seedy.tv.browse.rememberTvCardRoom
 import io.github.arkmind.seedy.tv.browse.rememberTvGridState
 import io.github.arkmind.seedy.tv.browse.rememberTvRowState
 import io.github.arkmind.seedy.tv.browse.rememberTvSpots
@@ -47,6 +52,7 @@ import io.github.arkmind.seedy.tv.parts.bsp
 import io.github.arkmind.seedy.tv.parts.holdsRemote
 import io.github.arkmind.seedy.tv.parts.rememberRowGrowth
 import io.github.arkmind.seedy.tv.requests.TitleCard
+import io.github.arkmind.seedy.tv.requests.TitleRoom
 import io.github.arkmind.seedy.tv.requests.openSeerr
 import io.github.arkmind.seedy.tv.requests.titleAction
 import io.github.arkmind.seedy.tv.shell.RailInset
@@ -82,6 +88,8 @@ fun TvWatchlistScreen(
     onTitle: (SeerrItem) -> Unit,
 ) {
     val spots = rememberTvSpots<String>()
+    val arrivals = rememberTvArrivals()
+    val room = rememberTvCardRoom()
     // Worked out once per state: each asks every title which group it's in.
     val present = remember(state) { state.present }
     val shown = remember(state) { state.shown }
@@ -110,14 +118,14 @@ fun TvWatchlistScreen(
         val loading = state.loading
         LazyVerticalGrid(
             GridCells.Fixed(5),
-            Modifier.fillMaxWidth().weight(1f).offset(x = (-10).bp, y = (-10).bp).padding(end = 110.bp),
+            Modifier.fillMaxWidth().weight(1f).offset(x = (-10).bp, y = (-10).bp).padding(end = 110.bp).bringsIn(arrivals),
             state = rememberTvGridState(),
             contentPadding = PaddingValues(start = 10.bp, end = 10.bp, top = 16.bp, bottom = 120.bp),
             horizontalArrangement = Arrangement.spacedBy(28.bp),
             verticalArrangement = Arrangement.spacedBy(26.bp),
         ) {
             if (loading) {
-                items(10) { TvCardSkeleton() }
+                items(10) { TvCardSkeleton(room) }
                 return@LazyVerticalGrid
             }
             for ((group, list) in shown) {
@@ -130,31 +138,32 @@ fun TvWatchlistScreen(
                     item(key = "row:$group", span = { GridItemSpan(maxLineSpan) }, contentType = "titles") {
                         val titles = remember(list) { list.filter { it.title != null } }
                         val growth = rememberRowGrowth()
-                        LazyRow(state = rememberTvRowState(7), horizontalArrangement = Arrangement.spacedBy(28.bp), verticalAlignment = Alignment.Top, contentPadding = PaddingValues(end = 40.bp)) {
+                        LazyRow(Modifier.bringsIn(arrivals), state = rememberTvRowState(7), horizontalArrangement = Arrangement.spacedBy(28.bp), verticalAlignment = Alignment.Top, contentPadding = PaddingValues(end = 40.bp)) {
                             itemsIndexed(titles, key = { _, it -> it.key }) { i, e ->
                                 val title = e.title!!
-                                val card = remember(title) {
-                                    SeerrTitle(
-                                        title.tmdbId, title.mediaType, title.title, title.year, title.rating, title.posterPath, title.backdropPath,
-                                        title.overview, title.status, title.requestedBy, title.requestedByMe, title.jellyfinItemId,
+                                TvArrival(arrivals, TitleRoom, first = spots.lands(e.key, firstKey)) {
+                                    val card = remember(title) {
+                                        SeerrTitle(
+                                            title.tmdbId, title.mediaType, title.title, title.year, title.rating, title.posterPath, title.backdropPath,
+                                            title.overview, title.status, title.requestedBy, title.requestedByMe, title.jellyfinItemId,
+                                        )
+                                    }
+                                    TitleCard(
+                                        card, upcoming = false, action = titleAction(card), onClick = { onTitle(title) },
+                                        modifier = Modifier.focusRequester(spots.at(e.key)).onFocusChanged { if (it.isFocused) spots.last = e.key },
+                                        growth = growth, index = i,
                                     )
                                 }
-                                TitleCard(
-                                    card, upcoming = false, action = titleAction(card), onClick = { onTitle(title) },
-                                    modifier = Modifier.focusRequester(spots.at(e.key)).onFocusChanged { if (it.isFocused) spots.last = e.key },
-                                    growth = growth, index = i,
-                                )
                             }
                         }
                     }
                 } else {
                     items(list.filter { it.item != null }, key = { "${group.name}:${it.key}" }) { e ->
-                        val item = e.item!!
-                        TvGridCard(
-                            item, { onOpen(item) }, Modifier.focusRequester(spots.at(e.key)),
-                            meta = item.libraryMetaLong,
-                            onFocus = { spots.last = e.key },
-                        )
+                        val item = arrivals.inTurn(e.item!!)
+                        val meta = item.libraryMetaLong
+                        TvArrival(arrivals, room.of(meta), first = spots.lands(e.key, firstKey)) {
+                            TvGridCard(item, { onOpen(item) }, Modifier.focusRequester(spots.at(e.key)), meta, onFocus = { spots.last = e.key })
+                        }
                     }
                 }
             }

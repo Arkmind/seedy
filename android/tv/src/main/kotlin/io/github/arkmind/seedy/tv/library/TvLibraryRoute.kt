@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -51,8 +52,11 @@ import io.github.arkmind.seedy.core.browse.Letters
 import io.github.arkmind.seedy.core.browse.Sort
 import io.github.arkmind.seedy.core.browse.letterOf
 import io.github.arkmind.seedy.core.feature.LibraryViewModel
+import io.github.arkmind.seedy.core.format.libraryMetaLong
 import io.github.arkmind.seedy.core.i18n.t
 import io.github.arkmind.seedy.core.i18n.tn
+import io.github.arkmind.seedy.tv.browse.TvArrival
+import io.github.arkmind.seedy.tv.browse.TvArrivals
 import io.github.arkmind.seedy.tv.parts.FocusWhen
 import io.github.arkmind.seedy.tv.browse.TvCardSkeleton
 import io.github.arkmind.seedy.tv.browse.TvChoice
@@ -62,6 +66,10 @@ import io.github.arkmind.seedy.tv.browse.TvPanelLabel
 import io.github.arkmind.seedy.tv.browse.TvSidePanel
 import io.github.arkmind.seedy.tv.browse.TvTab
 import io.github.arkmind.seedy.tv.browse.TvToolButton
+import io.github.arkmind.seedy.tv.browse.bringsIn
+import io.github.arkmind.seedy.tv.browse.inTurn
+import io.github.arkmind.seedy.tv.browse.rememberTvArrivals
+import io.github.arkmind.seedy.tv.browse.rememberTvCardRoom
 import io.github.arkmind.seedy.tv.browse.rememberTvGridState
 import io.github.arkmind.seedy.tv.browse.rememberTvListState
 import io.github.arkmind.seedy.tv.browse.rememberTvRowState
@@ -159,6 +167,8 @@ fun TvLibraryScreen(
 ) {
     // The card the remote was on comes back with it (from a title's page).
     val spots = rememberTvSpots(first = initialFocus)
+    val arrivals = rememberTvArrivals()
+    val room = rememberTvCardRoom()
     val sortButton = remember { FocusRequester() }
     val filtersButton = remember { FocusRequester() }
     var opened by remember { mutableStateOf<String?>(null) }
@@ -179,8 +189,9 @@ fun TvLibraryScreen(
     }
     LaunchedEffect(jumpTo) {
         val i = jumpTo ?: return@LaunchedEffect
-        grid.scrollToItem(i)
+        // First, so it's made as the grid gets there.
         spots.last = i
+        grid.scrollToItem(i)
         spots.focusSoon()
         onJumped()
     }
@@ -231,21 +242,25 @@ fun TvLibraryScreen(
                 val cards = state.items
                 LazyVerticalGrid(
                     GridCells.Fixed(5),
-                    Modifier.weight(1f).fillMaxHeight(),
+                    Modifier.weight(1f).fillMaxHeight().bringsIn(arrivals),
                     state = grid,
                     contentPadding = PaddingValues(start = 10.bp, end = 10.bp, top = 16.bp, bottom = 120.bp),
                     horizontalArrangement = Arrangement.spacedBy(28.bp),
                     verticalArrangement = Arrangement.spacedBy(26.bp),
                 ) {
                     if (cards.isEmpty()) {
-                        items(10) { TvCardSkeleton() }
+                        items(10) { TvCardSkeleton(room) }
                     } else {
-                        itemsIndexed(cards, key = { _, it -> it.id }) { i, item ->
-                            TvGridCard(item, { actions.onOpen(item) }, Modifier.focusRequester(spots.at(i)), onFocus = { spots.last = i })
+                        itemsIndexed(cards, key = { _, it -> it.id }) { i, latest ->
+                            val item = arrivals.inTurn(latest)
+                            val meta = item.libraryMetaLong
+                            TvArrival(arrivals, room.of(meta), first = spots.lands(i)) {
+                                TvGridCard(item, { actions.onOpen(item) }, Modifier.focusRequester(spots.at(i)), meta, onFocus = { spots.last = i })
+                            }
                         }
                     }
                 }
-                if (state.itemsTotal > 1 && state.items.isNotEmpty()) LetterRail(current, actions.onLetter)
+                if (state.itemsTotal > 1 && state.items.isNotEmpty()) LetterRail(current, arrivals, actions.onLetter)
             }
         }
     }
@@ -255,27 +270,35 @@ fun TvLibraryScreen(
 
 /** The A–Z rail: the letter of the first title in view in the accent; the remote can walk it and jump. */
 @Composable
-private fun LetterRail(current: State<Char?>, onLetter: (Char) -> Unit) {
+private fun LetterRail(current: State<Char?>, arrivals: TvArrivals, onLetter: (Char) -> Unit) {
+    Column(Modifier.width(32.bp).padding(top = 6.bp + 10.bp), verticalArrangement = Arrangement.spacedBy(2.bp)) {
+        // Once the cards are there, some at a time: all 27 took longer than a row of cards.
+        for (letters in LetterGroups) TvArrival(arrivals, Modifier.size(32.bp, (26 * letters.length - 2).bp), later = true) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.bp)) { for (ch in letters) Letter(ch, current, onLetter) }
+        }
+    }
+}
+
+private val LetterGroups = Letters.chunked(3)
+
+@Composable
+private fun Letter(ch: Char, current: State<Char?>, onLetter: (Char) -> Unit) {
     val accent = LocalAccent.current
-    Column(Modifier.width(32.bp).padding(top = 6.bp + 10.bp), verticalArrangement = Arrangement.spacedBy(2.bp), horizontalAlignment = Alignment.CenterHorizontally) {
-        for (ch in Letters) {
-            // Scrolling to another letter only draws the two that change.
-            val here by remember(current) { derivedStateOf { current.value == ch } }
-            TvPressable({ onLetter(ch) }) { focused ->
-                Box(
-                    Modifier.width(32.bp).height(24.bp).clip(RoundedCornerShape(8.bp)).background(if (focused) SeedyColors.Inverse else Color.Transparent),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    SText(
-                        ch.toString(), size = 14.bsp, weight = 800, lineHeight = 24f / 14f,
-                        color = when {
-                            focused -> SeedyColors.InkInverse
-                            here -> accent
-                            else -> SeedyColors.Text3
-                        },
-                    )
-                }
-            }
+    // Scrolling to another letter only draws the two that change.
+    val here by remember(current) { derivedStateOf { current.value == ch } }
+    TvPressable({ onLetter(ch) }) { focused ->
+        Box(
+            Modifier.width(32.bp).height(24.bp).clip(RoundedCornerShape(8.bp)).background(if (focused) SeedyColors.Inverse else Color.Transparent),
+            contentAlignment = Alignment.Center,
+        ) {
+            SText(
+                ch.toString(), size = 14.bsp, weight = 800, lineHeight = 24f / 14f,
+                color = when {
+                    focused -> SeedyColors.InkInverse
+                    here -> accent
+                    else -> SeedyColors.Text3
+                },
+            )
         }
     }
 }
@@ -289,16 +312,22 @@ private fun Suggestions(state: LibraryViewModel.State, actions: TvLibraryActions
         TvMessage(t("Nothing to suggest yet"), t("Watch a few titles and suggestions will show up here."))
         return
     }
-    LazyColumn(Modifier.fillMaxSize().offset(x = (-10).bp), state = rememberTvListState(300.bp), contentPadding = PaddingValues(start = 10.bp, bottom = 120.bp), verticalArrangement = Arrangement.spacedBy(20.bp)) {
+    val arrivals = rememberTvArrivals()
+    val room = rememberTvCardRoom()
+    LazyColumn(Modifier.fillMaxSize().offset(x = (-10).bp).bringsIn(arrivals), state = rememberTvListState(300.bp), contentPadding = PaddingValues(start = 10.bp, bottom = 120.bp), verticalArrangement = Arrangement.spacedBy(20.bp)) {
         itemsIndexed(rows, key = { _, it -> it.title }) { r, row ->
             Column(verticalArrangement = Arrangement.spacedBy(4.bp)) {
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(14.bp)) {
                     SText(row.title, size = 24.bsp, weight = 800, color = SeedyColors.White, maxLines = 1)
                     if (row.sub.isNotEmpty()) SText(row.sub, Modifier.padding(bottom = 2.bp), size = 17.bsp, color = SeedyColors.Text3, maxLines = 1)
                 }
-                LazyRow(Modifier.offset(x = (-10).bp), state = rememberTvRowState(6), contentPadding = PaddingValues(start = 10.bp, end = 96.bp, top = 14.bp, bottom = 10.bp), horizontalArrangement = Arrangement.spacedBy(28.bp)) {
+                LazyRow(Modifier.offset(x = (-10).bp).bringsIn(arrivals), state = rememberTvRowState(6), contentPadding = PaddingValues(start = 10.bp, end = 96.bp, top = 14.bp, bottom = 10.bp), horizontalArrangement = Arrangement.spacedBy(28.bp)) {
                     itemsIndexed(row.items, key = { _, it -> it.id }) { i, item ->
-                        TvGridCard(item, { actions.onOpen(item) }, Modifier.width(302.bp).maybeFocus(if (r == 0 && i == 0) first else null))
+                        val landing = r == 0 && i == 0
+                        val meta = item.libraryMetaLong
+                        TvArrival(arrivals, Modifier.width(302.bp).then(room.of(meta)), first = landing) {
+                            TvGridCard(item, { actions.onOpen(item) }, Modifier.width(302.bp).maybeFocus(if (landing) first else null), meta)
+                        }
                     }
                 }
             }
@@ -306,6 +335,9 @@ private fun Suggestions(state: LibraryViewModel.State, actions: TvLibraryActions
     }
     FocusWhen(true, first)
 }
+
+/** Holds a genre's place until it's made. */
+private val GenreRoom = Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(SeedyColors.Surface, RoundedCornerShape(16.bp))
 
 @Composable
 private fun Genres(state: LibraryViewModel.State, actions: TvLibraryActions) {
@@ -316,17 +348,20 @@ private fun Genres(state: LibraryViewModel.State, actions: TvLibraryActions) {
         TvMessage(t("No genres yet"), t("Genres come from each title's metadata."))
         return
     }
+    val arrivals = rememberTvArrivals()
     LazyVerticalGrid(
-        GridCells.Fixed(5), Modifier.fillMaxSize().offset(x = (-10).bp, y = (-10).bp).padding(end = 54.bp + 46.bp), state = rememberTvGridState(),
+        GridCells.Fixed(5), Modifier.fillMaxSize().offset(x = (-10).bp, y = (-10).bp).padding(end = 54.bp + 46.bp).bringsIn(arrivals), state = rememberTvGridState(),
         contentPadding = PaddingValues(start = 10.bp, end = 10.bp, top = 16.bp, bottom = 120.bp),
         horizontalArrangement = Arrangement.spacedBy(28.bp), verticalArrangement = Arrangement.spacedBy(28.bp),
     ) {
         itemsIndexed(tiles, key = { _, it -> it.name }) { i, tile ->
-            TvPressable({ actions.onGenre(tile.name) }, if (i == 0) Modifier.focusRequester(first) else Modifier) { focused ->
-                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).focusRing(focused, radius = 16.bp).clip(RoundedCornerShape(16.bp))) {
-                    Artwork(tile.art?.let { images?.backdrop(it, 480) ?: images?.landscape(it, 480) }, Modifier.matchParentSize())
-                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.7f))))
-                    SText(tile.name, Modifier.align(Alignment.BottomStart).padding(18.bp), size = 24.bsp, weight = 800, color = SeedyColors.White, maxLines = 2)
+            TvArrival(arrivals, GenreRoom, first = i == 0) {
+                TvPressable({ actions.onGenre(tile.name) }, if (i == 0) Modifier.focusRequester(first) else Modifier) { focused ->
+                    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).focusRing(focused, radius = 16.bp).clip(RoundedCornerShape(16.bp))) {
+                        Artwork(tile.art?.let { images?.backdrop(it, 480) ?: images?.landscape(it, 480) }, Modifier.matchParentSize())
+                        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.7f))))
+                        SText(tile.name, Modifier.align(Alignment.BottomStart).padding(18.bp), size = 24.bsp, weight = 800, color = SeedyColors.White, maxLines = 2)
+                    }
                 }
             }
         }

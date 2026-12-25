@@ -38,9 +38,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -56,6 +59,9 @@ import io.github.arkmind.seedy.core.requests.SeerrRequest
 import io.github.arkmind.seedy.core.requests.SeerrTitle
 import io.github.arkmind.seedy.core.requests.TitlesKind
 import io.github.arkmind.seedy.core.seedy.tmdbImage
+import io.github.arkmind.seedy.tv.browse.TvArrival
+import io.github.arkmind.seedy.tv.browse.bringsIn
+import io.github.arkmind.seedy.tv.browse.rememberTvArrivals
 import io.github.arkmind.seedy.tv.browse.rememberTvListState
 import io.github.arkmind.seedy.tv.browse.rememberTvRowState
 import io.github.arkmind.seedy.tv.nav.LocalTvNav
@@ -146,6 +152,7 @@ fun TvRequestsScreen(
     firstCard: FocusRequester = remember { FocusRequester() },
 ) {
     val list = rememberTvListState(480.bp)
+    val arrivals = rememberTvArrivals()
     val glide = rememberRowGlide(list)
     val scope = rememberCoroutineScope()
     // Read only where the rows' names are drawn: the rows themselves don't compose again on each move.
@@ -162,7 +169,7 @@ fun TvRequestsScreen(
         CompositionLocalProvider(LocalBringIntoViewSpec provides NoFocusScroll) {
             LazyColumn(
                 // The list itself starts past the rail, not just its content: Right from the rail only finds what starts to its right.
-                Modifier.fillMaxSize().padding(start = RailInset),
+                Modifier.fillMaxSize().padding(start = RailInset).bringsIn(arrivals),
                 state = list,
                 contentPadding = PaddingValues(top = 72.bp, bottom = 300.bp),
                 verticalArrangement = Arrangement.spacedBy(40.bp - CardRowRingRoom * 2),
@@ -182,13 +189,15 @@ fun TvRequestsScreen(
                             SText(t("Your requests"), size = 24.bsp, weight = 800, color = SeedyColors.White, maxLines = 1)
                             CompositionLocalProvider(LocalBringIntoViewSpec provides cardRows) {
                                 LazyRow(
-                                    Modifier.offset(x = -CardRowRingRoom),
+                                    Modifier.offset(x = -CardRowRingRoom).bringsIn(arrivals),
                                     state = rememberTvRowState(4),
                                     horizontalArrangement = Arrangement.spacedBy(24.bp),
                                     contentPadding = PaddingValues(start = CardRowRingRoom, end = 96.bp, top = CardRowRingRoom, bottom = CardRowRingRoom),
                                 ) {
                                     items(mine, key = { "req:${it.requestId}" }) { r ->
-                                        RequestCard(r, today, { actions.onRequest(r) }, Modifier.onFocusChanged { if (it.isFocused) { activeRow = -1; focusAt(1) } })
+                                        TvArrival(arrivals, RequestRoom) {
+                                            RequestCard(r, today, { actions.onRequest(r) }, Modifier.onFocusChanged { if (it.isFocused) { activeRow = -1; focusAt(1) } })
+                                        }
                                     }
                                 }
                             }
@@ -203,7 +212,7 @@ fun TvRequestsScreen(
                         val growth = rememberRowGrowth()
                         CompositionLocalProvider(LocalBringIntoViewSpec provides cardRows) {
                             LazyRow(
-                                Modifier.offset(x = -CardRowRingRoom),
+                                Modifier.offset(x = -CardRowRingRoom).bringsIn(arrivals),
                                 state = rememberTvRowState(8),
                                 horizontalArrangement = Arrangement.spacedBy(24.bp),
                                 verticalAlignment = Alignment.Top,
@@ -213,13 +222,16 @@ fun TvRequestsScreen(
                                     items(7) { TitleCardSkeleton() }
                                 } else {
                                     itemsIndexed(items, key = { _, it -> "${it.mediaType}:${it.tmdbId}" }) { j, title ->
-                                        TitleCard(
-                                            title, row.kind.upcoming, titleAction(title), today = today,
-                                            onClick = { actions.onTitle(title) },
-                                            modifier = (if (i == 0 && j == 0) Modifier.focusRequester(firstCard) else Modifier)
-                                                .onFocusChanged { if (it.isFocused) { activeRow = i; focusAt(index) } },
-                                            growth = growth, index = j,
-                                        )
+                                        val landing = i == 0 && j == 0
+                                        TvArrival(arrivals, TitleRoom, first = landing) {
+                                            TitleCard(
+                                                title, row.kind.upcoming, titleAction(title), today = today,
+                                                onClick = { actions.onTitle(title) },
+                                                modifier = (if (landing) Modifier.focusRequester(firstCard) else Modifier)
+                                                    .onFocusChanged { if (it.isFocused) { activeRow = i; focusAt(index) } },
+                                                growth = growth, index = j,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -243,13 +255,7 @@ private fun RowName(name: String, active: () -> Boolean) {
 /** A [TitleCard]'s stand-in while its row loads: as tall, so the rows under it stay put. */
 @Composable
 fun TitleCardSkeleton() {
-    Column(Modifier.width(TitleWidth), verticalArrangement = Arrangement.spacedBy(10.bp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(16.bp)).background(SeedyColors.Surface))
-        Column(Modifier.heightIn(min = TitleLines), verticalArrangement = Arrangement.spacedBy(3.bp)) {
-            SText("", size = 18.bsp, weight = 800, maxLines = 1)
-            SText("", size = 16.bsp, maxLines = 1)
-        }
-    }
+    Box(TitleRoom)
 }
 
 /** The board's 60 px "Search Seerr" button, translucent at rest, light when focused. */
@@ -267,6 +273,9 @@ private fun SearchButton(onClick: () -> Unit, modifier: Modifier) {
         }
     }
 }
+
+/** Holds a [RequestCard]'s place until it's made: as tall as its poster, 14 px around it. */
+private val RequestRoom = Modifier.size(500.bp, 136.bp).background(Color(0xFF161616), RoundedCornerShape(18.bp))
 
 /** The board's 500 px request card: poster, title, what was asked and when, where it is (and its download bar). */
 @Composable
@@ -311,6 +320,11 @@ private const val TitleGrown = 224f / 196f
  * (and a little of the gap under the row) it fits without the row growing, so the rows under it never move.
  */
 private val TitleLines = 96.bp
+
+/** Holds a [TitleCard]'s place until it's made: as large as it is at rest, its poster's place filled in. */
+internal val TitleRoom = Modifier.size(TitleWidth, TitleWidth * 1.5f + 10.bp + TitleLines).drawBehind {
+    drawRoundRect(SeedyColors.Surface, size = Size(size.width, size.width * 1.5f), cornerRadius = CornerRadius(16.bp.toPx()))
+}
 
 /**
  * The board's 2:3 Discover card (196 px, 224 px focused inside the ring): its kind, where it is with Seerr, the title
