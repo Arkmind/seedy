@@ -41,7 +41,7 @@ class Home(private val session: UserSession) {
     private var withNextUp = false
 
     suspend fun libraries(): List<BaseItemDto> = io {
-        api.userViewApi.getUserViews(userId = userId).content.items
+        session.early?.libraries() ?: api.userViewApi.getUserViews(userId = userId).content.items
     }
 
     /**
@@ -49,7 +49,7 @@ class Home(private val session: UserSession) {
      * made from the [libraries]: Seedy's list doesn't wait for them.
      */
     suspend fun rows(libraries: suspend () -> List<BaseItemDto>): List<HomeRow> = io {
-        val fromSeedy = session.seedyApi?.let { runCatching { it.homeRows() }.getOrNull() }?.takeIf { it.isNotEmpty() }
+        val fromSeedy = session.seedyApi?.let { runCatching { session.early?.rows() ?: it.homeRows() }.getOrNull() }?.takeIf { it.isNotEmpty() }
         val rows = fromSeedy ?: defaultRows(libraries())
         val me = session.seedy
         val excludes = session.user.configuration?.latestItemsExcludes.orEmpty().map { it.toString() }

@@ -5,6 +5,7 @@ import io.github.arkmind.seedy.core.remote.VolumeKeys
 import android.app.UiModeManager
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -54,7 +55,7 @@ class MainActivity : ComponentActivity() {
         // The server is asked meanwhile. The session opens once the words are in: what follows it (titles, notifications)
         // is in that language.
         lifecycleScope.launch {
-            if (core.sessions.state.value == SessionState.Starting) core.sessions.start(answered = { words.join() })
+            if (core.sessions.state.value == SessionState.Starting) core.sessions.start(words = { words.join() }, answered = { words.join() })
         }
         lifecycleScope.launch {
             words.join()
@@ -140,7 +141,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun isTelevision(): Boolean =
-        packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
-            getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
 }
+
+/** A TV, or a box plugged into one. */
+internal fun Context.isTelevision(): Boolean =
+    packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
+        getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
