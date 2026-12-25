@@ -82,8 +82,9 @@ import org.jellyfin.sdk.model.api.CollectionType
  * page has come in over them: they aren't drawn then, nor found by the remote, and their lifecycle stops.
  *
  * Home stays composed behind the pages and the other places (some two dozen cards: building them again at each return
- * stopped the screen for several frames), so it comes back as it was, the remote on the card it left. It makes way for
- * a video, and on TVs short of memory. The other places go, and are made again as they were left.
+ * stopped the screen for several frames), so it comes back as it was, the remote on the card it left. So does a place
+ * of [Grids], behind the pages opened from it. Both make way for a video, and on TVs short of memory. The other places
+ * go, and are made again as they were left.
  */
 @Composable
 internal fun TvPlaces(
@@ -136,27 +137,26 @@ internal fun TvPlaces(
             Warm(rested, home)
             TvLandingSpot(landing)
             CompositionLocalProvider(LocalOverlayHost provides overlay, LocalTvQuickMenu provides quick) {
-                val kept = keepHome(stack, atHome = open == TvPlace.Home, up = up, covered = covered, quick = quick) { slot ->
+                val homeKept = keep(stack, here = open == TvPlace.Home, up = up, covered = covered, quick = quick) { slot ->
                     shelf.SaveableStateProvider(TvPlace.Home) { Box(slot) { HomePlace(home, nav) } }
                 }
-                if (open != TvPlace.Home && up) key(open) {
-                    shelf.SaveableStateProvider(open) {
-                        when (open) {
-                            TvPlace.Home -> Unit
-                            TvPlace.Search -> TvSearchPlace()
-                            TvPlace.Movies -> LibraryPlace(home, CollectionType.MOVIES)
-                            TvPlace.Shows -> LibraryPlace(home, CollectionType.TVSHOWS)
-                            TvPlace.LiveTv -> TvLiveTvPlace()
-                            TvPlace.Watchlist -> TvWatchlistPlace()
-                            TvPlace.Favorites -> TvFavoritesPlace()
-                            TvPlace.Requests -> TvRequestsPlace(onSearch = { place = TvPlace.Search })
-                            TvPlace.Downloads -> TvDownloadsPlace(session, onOpen = nav::open, onSettings = { nav.go(TvRoute.Settings) })
+                val other = open.takeIf { it != TvPlace.Home }
+                if (other != null) key(other) {
+                    val content = @Composable { OtherPlace(other, home, session, nav, onSearch = { place = TvPlace.Search }) }
+                    if (other in Grids) {
+                        keep(stack, here = true, up = up, covered = covered, quick = quick) { slot ->
+                            shelf.SaveableStateProvider(other) {
+                                Box(slot) {
+                                    AskAgain(other, covered)
+                                    content()
+                                }
+                            }
                         }
-                    }
+                    } else if (up) shelf.SaveableStateProvider(other) { content() }
                 }
                 // Another place chosen: the one before starts afresh next time.
-                LaunchedEffect(open, kept) {
-                    for (p in TvPlace.entries) if (p != open && !(p == TvPlace.Home && kept)) shelf.removeState(p)
+                LaunchedEffect(open, homeKept) {
+                    for (p in TvPlace.entries) if (p != open && !(p == TvPlace.Home && homeKept)) shelf.removeState(p)
                 }
             }
             TvRail(
@@ -182,17 +182,21 @@ private fun Modifier.drawnWhile(shown: () -> Boolean): Modifier = layout { measu
     layout(page.width, page.height) { if (shown()) page.placeWithLayer(0, 0) }
 }
 
+/** The places made of cards with a short menu, where [keep] finds the remote's card again. */
+private val Grids = setOf(TvPlace.Movies, TvPlace.Shows, TvPlace.Watchlist, TvPlace.Favorites)
+
 /**
- * Home in its place ([content], with the modifier it's given), composed while it's on screen ([atHome] and [up]) and
- * after that for as long as it's worth keeping; returns whether it's kept.
+ * A place ([content], with the modifier it's given), composed while it's on screen ([here]: it's the one chosen, and
+ * [up]) and after that for as long as it's worth keeping; returns whether it's kept.
  *
  * The remote goes back to the card it left. Only cards with the short menu can be found again ([TvQuickMenu.under]):
- * left from anything else (a title of Seerr's, the Wrapped card), Home goes, and finds its place itself as it's made again.
+ * left from anything else (a title of Seerr's, the Wrapped card), the place goes, and finds its spot itself as it's made
+ * again.
  */
 @Composable
-private fun keepHome(
+private fun keep(
     stack: SnapshotStateList<Any>,
-    atHome: Boolean,
+    here: Boolean,
     up: Boolean,
     covered: Boolean,
     quick: TvQuickMenu,
@@ -201,14 +205,14 @@ private fun keepHome(
     val context = LocalContext.current
     val roomy = remember { context.getSystemService(ActivityManager::class.java)?.isLowRamDevice != true }
     val playing by remember(stack) { derivedStateOf { stack.lastOrNull() is TvRoute.Player } }
-    val onScreen = atHome && up
+    val onScreen = here && up
     val inUse = onScreen && !covered
     var keep by remember { mutableStateOf(false) }
-    // The card the remote was on when it left Home.
+    // The card the remote was on when it left.
     var card by remember { mutableStateOf<FocusRequester?>(null) }
     var inside by remember { mutableStateOf(false) }
     val page = remember { FocusRequester() }
-    LaunchedEffect(quick) { snapshotFlow { inside to quick.under }.collect { (here, under) -> if (here) card = under } }
+    LaunchedEffect(quick) { snapshotFlow { inside to quick.under }.collect { (within, under) -> if (within) card = under } }
     LaunchedEffect(inUse) {
         if (inUse) {
             val back = card
@@ -219,7 +223,7 @@ private fun keepHome(
     }
     LaunchedEffect(onScreen, playing) {
         if (onScreen || !playing) return@LaunchedEffect
-        // Once the video is on its way: letting go of Home takes a moment too.
+        // Once the video is on its way: letting go of a place takes a moment too.
         delay(1_500)
         keep = false
         card = null
@@ -229,7 +233,7 @@ private fun keepHome(
         val lifecycle = rememberLifecycleOwner(if (onScreen) Lifecycle.State.RESUMED else Lifecycle.State.CREATED)
         CompositionLocalProvider(LocalLifecycleOwner provides lifecycle) {
             content(
-                Modifier.fillMaxSize().drawnWhile { atHome }.onFocusChanged { inside = it.hasFocus }.homeGroup(page) { onScreen },
+                Modifier.fillMaxSize().drawnWhile { here }.onFocusChanged { inside = it.hasFocus }.homeGroup(page) { onScreen },
             )
         }
     }
@@ -237,15 +241,16 @@ private fun keepHome(
 }
 
 /**
- * Home as one group for the remote ([page]), closed to it unless [open]. The group starts past the rail, where the cards
- * do, though Home is laid out from the screen's edge: Right, from the menu, only finds what starts to its right.
+ * A kept place (Home, first) as one group for the remote ([page]), closed to it unless [open]. The group starts past the
+ * rail, where the cards do, though the place is laid out from the screen's edge: Right, from the menu, only finds what
+ * starts to its right.
  */
 internal fun Modifier.homeGroup(page: FocusRequester, open: () -> Boolean): Modifier =
     padding(start = RailInset).focusRequester(page).focusProperties { onEnter = { if (!open()) cancelFocusChange() } }.focusGroup()
         .layout { measurable, room ->
             val rail = RailInset.roundToPx()
-            val home = measurable.measure(room.copy(minWidth = room.minWidth + rail, maxWidth = room.maxWidth + rail))
-            layout(home.width - rail, home.height) { home.place(-rail, 0) }
+            val place = measurable.measure(room.copy(minWidth = room.minWidth + rail, maxWidth = room.maxWidth + rail))
+            layout(place.width - rail, place.height) { place.place(-rail, 0) }
         }
 
 @Composable
@@ -256,6 +261,38 @@ private fun HomePlace(home: HomeViewModel, nav: TvNav) {
         onFinish = home::finishWatching,
         onWrapped = { nav.go(TvRoute.Wrapped(it)) },
     )
+}
+
+/** The rail's places after Home. */
+@Composable
+private fun OtherPlace(place: TvPlace, home: HomeViewModel, session: UserSession, nav: TvNav, onSearch: () -> Unit) {
+    when (place) {
+        TvPlace.Home -> Unit
+        TvPlace.Search -> TvSearchPlace()
+        TvPlace.Movies -> LibraryPlace(home, CollectionType.MOVIES)
+        TvPlace.Shows -> LibraryPlace(home, CollectionType.TVSHOWS)
+        TvPlace.LiveTv -> TvLiveTvPlace()
+        TvPlace.Watchlist -> TvWatchlistPlace()
+        TvPlace.Favorites -> TvFavoritesPlace()
+        TvPlace.Requests -> TvRequestsPlace(onSearch = onSearch)
+        TvPlace.Downloads -> TvDownloadsPlace(session, onOpen = nav::open, onSettings = { nav.go(TvRoute.Settings) })
+    }
+}
+
+/**
+ * The Watchlist and Favorites ask the server again when a page over them ([covered]) goes, as they do when they're made
+ * again: a title may have been added or taken out there. (The libraries keep what they had, in both cases.)
+ */
+@Composable
+private fun AskAgain(place: TvPlace, covered: Boolean) {
+    val session = currentSession()
+    val ask: () -> Unit = when (place) {
+        TvPlace.Watchlist -> watchlistViewModel(session).let { vm -> { vm.refresh() } }
+        TvPlace.Favorites -> favoritesViewModel(session).let { vm -> { vm.refresh() } }
+        else -> return
+    }
+    var left by remember { mutableStateOf(false) }
+    LaunchedEffect(covered) { if (covered) left = true else if (left) ask() }
 }
 
 /** [WarmPlace] by itself: the places aren't composed again as the remote rests on another one. */

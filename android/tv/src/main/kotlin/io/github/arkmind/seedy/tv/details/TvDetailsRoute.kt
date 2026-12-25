@@ -28,6 +28,7 @@ import io.github.arkmind.seedy.tv.seasons.TvRequestSeasonsDialog
 import io.github.arkmind.seedy.ui.components.openUrl
 import io.github.arkmind.seedy.ui.theme.LocalViewer
 import io.github.arkmind.seedy.ui.theme.currentSession
+import java.time.LocalDate
 import java.util.UUID
 
 /**
@@ -35,13 +36,18 @@ import java.util.UUID
  * (140 ms at most), as laying the page out again would hold the fade. Not [ready] (nothing to show yet): the latest.
  */
 @Composable
-private fun <T> heldWhileEntering(latest: T, ready: Boolean): T {
-    val page = LocalNavAnimatedContentScope.current.transition
-    val entering = page.currentState == EnterExitState.PreEnter && page.targetState == EnterExitState.Visible
+private fun <T> heldWhileEntering(entering: Boolean, latest: T, ready: Boolean): T {
     val first = remember { arrayOfNulls<Any?>(1) }
     if (ready && first[0] == null) first[0] = latest
     @Suppress("UNCHECKED_CAST")
     return if (entering && first[0] != null) first[0] as T else latest
+}
+
+/** The page is fading in. */
+@Composable
+private fun entering(): Boolean {
+    val page = LocalNavAnimatedContentScope.current.transition
+    return page.currentState == EnterExitState.PreEnter && page.targetState == EnterExitState.Visible
 }
 
 /** Boards "Android TV · Series details" and "· Request seasons". */
@@ -53,16 +59,22 @@ fun TvDetailsRoute(id: UUID, known: BaseItemDto? = null) {
     val images = LocalViewer.current.images
     val vm = viewModel(key = "details:$id") { DetailsViewModel(session, id, known) }
     val latest by vm.state.collectAsStateWithLifecycle()
-    val state = heldWhileEntering(latest, ready = latest.item != null)
+    val entering = entering()
+    val held = heldWhileEntering(entering, latest, ready = latest.item != null)
+    val turns = remember { Turns() }
+    // The page's downloads get a turn of their own: the first page to ask starts their engine. The buttons after Play,
+    // with Download among them, wait for it.
+    var savable by remember { mutableStateOf(false) }
+    val state = remember(held, savable) { if (savable || !held.whole) held else held.copy(whole = false) }
     val watchlist = session.watchlist
     val keys = watchlist?.keys?.collectAsStateWithLifecycle()
     // Back from the player: progress and watched marks may have changed.
     LaunchedEffect(Unit) { vm.refresh() }
     var ask by rememberSaveable { mutableStateOf<List<Int>?>(null) }
     val play = remember { FocusRequester() }
-    val saved = rememberTvSaved(session, state, onDownloads = { nav.go(TvRoute.Downloads) })
+    val saved = if (savable) rememberTvSaved(session, state, onDownloads = { nav.go(TvRoute.Downloads) }) else null
     Box(Modifier.fillMaxSize()) {
-        TvDetailsScreen(
+        TvDetailsPage(
             state,
             TvDetailsActions(
                 onPlay = { vm.play(nav::play, nav::playFromStart) },
@@ -85,17 +97,23 @@ fun TvDetailsRoute(id: UUID, known: BaseItemDto? = null) {
                 onShuffle = { vm.shuffle(nav::play) },
                 onSeason = vm::selectSeason,
                 onRequest = { ask = it },
-                saved = saved.ui,
+                saved = saved?.ui,
             ),
             canRequest = session.canRequest,
             playFocus = play,
+            today = remember { LocalDate.now() },
+            turns = turns,
         )
+        // (Here, for its turn to come after the title's and Play's.)
+        if (!savable && held.whole && !entering) LaunchedEffect(Unit) { turns.next { savable = true } }
         val item = state.item
         val target = item?.let { vm.seasonsTarget(images?.poster(it, 300), images?.backdrop(it, 1280)) }
         if (ask != null && target != null) {
             TvRequestSeasonsDialog(target, onDismiss = { ask = null }, onDone = vm::markRequested, details = state.seerr, initial = ask, returnFocus = { play.requestFocus() })
         }
-        saved.Dialogs()
-        TvToast(saved.message, onDone = { saved.message = null }, start = 96.bp)
+        if (saved != null) {
+            saved.Dialogs()
+            TvToast(saved.message, onDone = { saved.message = null }, start = 96.bp)
+        }
     }
 }
