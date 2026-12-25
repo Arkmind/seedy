@@ -201,6 +201,9 @@ fun TvSearchScreen(state: SearchViewModel.State, actions: TvSearchActions, keybo
     }
     // Left from the results goes back to the key last used: lower than the keyboard, only the rail is level with them.
     val backToKeyboard = Modifier.focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Left) keyboard.focus.requestFocus() } }.focusGroup()
+    // Right looks for groups by where they start, so this one starts at the results, not at the page's edge; as tall as the
+    // page, it's level with every key.
+    val beside = Modifier.padding(start = ResultsLeft, end = 96.bp, top = 96.bp).fillMaxSize().then(backToKeyboard)
     // What's pressed leaves the page with the text it changes (a genre, "Clear search"): the remote goes to the keyboard first.
     val search: (String) -> Unit = { keyboard.focus.requestFocus(); actions.onText(it) }
     Box(Modifier.fillMaxSize().background(SeedyColors.Bg).typesWith(actions.onEdit)) {
@@ -214,10 +217,10 @@ fun TvSearchScreen(state: SearchViewModel.State, actions: TvSearchActions, keybo
             TvKeyboard(keyboard, actions.onEdit, Modifier.padding(top = 8.bp), rightOut = firstButton.takeIf { nothing })
         }
         if (nothing) {
-            NothingFound(state, onSeerr = { askSeerr(); seerrList = true }, onClear = { search("") }, first = firstButton, modifier = backToKeyboard)
+            NothingFound(state, onSeerr = { askSeerr(); seerrList = true }, onClear = { search("") }, first = firstButton, modifier = beside)
         } else {
             Column(
-                backToKeyboard.padding(start = ResultsLeft, end = 96.bp, top = 96.bp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 96.bp),
+                beside.verticalScroll(rememberScrollState()).padding(bottom = 96.bp),
                 verticalArrangement = Arrangement.spacedBy(22.bp),
             ) {
                 when {
@@ -417,7 +420,7 @@ private fun SmallCard(hit: Hit, actions: TvSearchActions) {
  */
 @Composable
 private fun NothingFound(state: SearchViewModel.State, onSeerr: () -> Unit, onClear: () -> Unit, first: FocusRequester, modifier: Modifier) {
-    Box(modifier.fillMaxSize().padding(start = ResultsLeft, end = 96.bp, top = 96.bp, bottom = 96.bp), contentAlignment = Alignment.Center) {
+    Box(modifier.padding(bottom = 96.bp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Medu(MeduMood.Search, 250.bp, height = 330.bp)
             SText(
