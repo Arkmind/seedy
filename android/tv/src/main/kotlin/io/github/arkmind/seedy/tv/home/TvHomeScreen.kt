@@ -250,6 +250,10 @@ fun TvHomeScreen(
             }
         }
     }
+    // The rows came again (in another language, or a mark set): the hero says what the card under the remote says now.
+    LaunchedEffect(rows) {
+        for (r in rows) r.items?.firstOrNull { spotOf(r, it) == spot }?.let { pick.value = HeroPick(it, r.title) }
+    }
     LaunchedEffect(refocus) {
         val id = refocus ?: return@LaunchedEffect
         if (cardFocus[id]?.focusSoon() != true) firstCard.focusSoon()
