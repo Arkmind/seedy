@@ -68,7 +68,10 @@ export function Home() {
   const prefs = me.prefs;
   // Libraries the person keeps out of Home rows (Settings · Home screen › Libraries › Home rows).
   const latestExcludes = userConfig(useStore(userStore)).LatestItemsExcludes ?? [];
+  // Settings · Home screen › Show Next up in Continue watching: one row, also when Next up's own is hidden.
+  const combine = readCustom(CUSTOM.combineNextUp, prefs);
   const visible = (rows ?? []).filter((r) => {
+    if (combine && r.kind === 'nextup') return true;
     if (r.kind === 'latest' && r.libraryId && latestExcludes.includes(r.libraryId)) return false;
     if (prefs.hiddenRows?.includes(r.id)) return false;
     if (r.kind === 'because' && r.seedId && prefs.hiddenSeeds?.includes(r.seedId)) return false;
@@ -76,8 +79,6 @@ export function Home() {
     if (r.kind === 'upcomingMovies' && !me.requests.upcomingMovies) return false;
     return true;
   });
-  // Settings · Home screen › Show Next up in Continue watching: one row, when Next up is on at all.
-  const combine = readCustom(CUSTOM.combineNextUp, prefs);
   const withNextUp = combine && visible.some((r) => r.kind === 'nextup');
   const featured = visible.find((r) => r.kind === 'featured');
   const rest = visible.filter((r) => r.kind !== 'featured' && !(withNextUp && r.kind === 'nextup'));

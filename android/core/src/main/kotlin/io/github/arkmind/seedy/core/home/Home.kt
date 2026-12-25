@@ -53,8 +53,11 @@ class Home(private val session: UserSession) {
         val rows = fromSeedy ?: defaultRows(libraries())
         val me = session.seedy
         val excludes = session.user.configuration?.latestItemsExcludes.orEmpty().map { it.toString() }
+        // One row, also when the person turned Next up's own off or hid it.
+        val combine = (me?.prefs?.custom?.get(CombineNextUp) as? JsonPrimitive)?.booleanOrNull == true
         val visible = rows.filter { r ->
             when {
+                combine && r.kind == "nextup" -> true
                 r.kind == "latest" && r.libraryId != null && r.libraryId in excludes -> false
                 me != null && r.id in me.prefs.hiddenRows -> false
                 r.kind == "because" && me != null && r.seedId in me.prefs.hiddenSeeds -> false
@@ -63,8 +66,6 @@ class Home(private val session: UserSession) {
                 else -> r.kind in Supported
             }
         }
-        // One row, when Next up is on at all.
-        val combine = (me?.prefs?.custom?.get(CombineNextUp) as? JsonPrimitive)?.booleanOrNull == true
         withNextUp = combine && visible.any { it.kind == "nextup" }
         if (withNextUp) visible.filter { it.kind != "nextup" } else visible
     }

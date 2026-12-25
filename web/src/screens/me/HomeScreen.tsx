@@ -115,9 +115,10 @@ function RowsSection() {
   });
 
   const hiddenCount = (prefs.hiddenRows?.length ?? 0) + (prefs.hiddenSeeds?.length ?? 0);
-  // Next up shown in Continue watching: its place in this list doesn't count.
+  // Next up shown in Continue watching: its place in this list and its switch don't count.
   const combined = readCustom(CUSTOM.combineNextUp, prefs);
-  const helpFor = (kind: RowKind) => (kind === 'nextup' && combined ? 'Shown in Continue watching' : ROW_INFO[kind]?.help ?? '');
+  const mixedIn = (kind: RowKind) => kind === 'nextup' && combined;
+  const helpFor = (kind: RowKind) => (mixedIn(kind) ? 'Shown in Continue watching' : ROW_INFO[kind]?.help ?? '');
 
   return (
     <section aria-labelledby="rows-h" class="me-section is-gap-14">
@@ -153,7 +154,7 @@ function RowsSection() {
                   <GripIcon />
                 </button>
                 <span class="rows-text">
-                  <span class={'rows-name' + (r.enabled ? '' : ' is-off')}>
+                  <span class={'rows-name' + (r.enabled || mixedIn(r.kind) ? '' : ' is-off')}>
                     {t(info.name)}
                     {mode === 'auto' && (
                       <button
@@ -182,7 +183,7 @@ function RowsSection() {
                     onInc={() => setRow(r.kind, { count: Math.min(info.count!.max, count + 1) })}
                   />
                 )}
-                <Switch label={t('Show {name}', { name: t(info.name) })} checked={r.enabled} onChange={(v) => setRow(r.kind, { enabled: v })} />
+                {!mixedIn(r.kind) && <Switch label={t('Show {name}', { name: t(info.name) })} checked={r.enabled} onChange={(v) => setRow(r.kind, { enabled: v })} />}
               </div>
             );
           })}

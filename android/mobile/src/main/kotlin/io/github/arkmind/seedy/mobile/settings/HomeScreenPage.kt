@@ -207,7 +207,7 @@ private fun RowItem(r: RowView, lifted: Boolean, modifier: Modifier, grip: Modif
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                SText(r.name, Modifier.weight(1f, fill = false), size = 14.sp, weight = 700, color = if (r.enabled) SeedyColors.White else SeedyColors.Text3)
+                SText(r.name, Modifier.weight(1f, fill = false), size = 14.sp, weight = 700, color = if (r.enabled || r.mixedIn) SeedyColors.White else SeedyColors.Text3)
                 if (r.pinned) SIcon(SettingsIcons.Pin, size = 14.dp, color = accent)
                 r.count?.let { n ->
                     Box(Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.1f)).padding(horizontal = 7.dp)) {
@@ -217,6 +217,6 @@ private fun RowItem(r: RowView, lifted: Boolean, modifier: Modifier, grip: Modif
             }
             SText(r.help, size = 12.sp, color = SeedyColors.Text3)
         }
-        BoardSwitch(r.enabled, onToggle)
+        if (!r.mixedIn) BoardSwitch(r.enabled, onToggle)
     }
 }

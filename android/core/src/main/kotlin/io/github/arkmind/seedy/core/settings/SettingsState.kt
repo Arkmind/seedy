@@ -27,7 +27,11 @@ import java.util.UUID
 data class LibraryInfo(val id: UUID, val name: String, val type: CollectionType?, val count: Int? = null)
 
 /** One Home row in the settings list. */
-data class RowView(val kind: String, val name: String, val help: String, val enabled: Boolean, val count: Int?, val pinned: Boolean)
+data class RowView(
+    val kind: String, val name: String, val help: String, val enabled: Boolean, val count: Int?, val pinned: Boolean,
+    /** Next up shown in Continue watching: its own switch doesn't count. */
+    val mixedIn: Boolean = false,
+)
 
 /** Approving another device's Quick Connect code. */
 data class CodeState(val code: String = "", val busy: Boolean = false, val ok: Boolean? = null, val message: String? = null)
@@ -133,7 +137,11 @@ data class SettingsState(
             val a = allowed.first { it.kind == kind }
             val p = mine.firstOrNull { it.kind == kind }
             val info = RowInfo.getValue(kind)
-            RowView(kind, t(info.first), t(info.second), p?.enabled ?: true, if (kind in Counted) p?.count ?: a.count else null, p?.pinned == true)
+            val mixedIn = kind == "nextup" && customBool(Keys.CombineNextUp, false)
+            RowView(
+                kind, t(info.first), if (mixedIn) t("Shown in Continue watching") else t(info.second), p?.enabled ?: true,
+                if (kind in Counted) p?.count ?: a.count else null, p?.pinned == true, mixedIn,
+            )
         }
     }
 
@@ -164,7 +172,7 @@ data class SettingsState(
         // Without Seedy, Home's rows are Jellyfin's: only the libraries and Latest can change.
         if (!seedy) return t("Libraries on Home")
         val rows = rows()
-        val on = rows.count { it.enabled }
+        val on = rows.count { it.enabled || it.mixedIn }
         val count = t("{n} of {total} rows", "n" to on, "total" to rows.size)
         return "$count · " + if (prefs.rowOrder == "mine") t("in my order") else t("ordered automatically")
     }
