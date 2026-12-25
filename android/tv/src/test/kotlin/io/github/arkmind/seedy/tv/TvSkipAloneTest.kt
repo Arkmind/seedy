@@ -63,6 +63,7 @@ class TvSkipAloneTest {
     private var state by mutableStateOf(PlayerState(item = Samples.thePass, loading = false, playing = true, lines = listOf("We won't make the pass before dark.")))
     private var controls by mutableStateOf(false)
     private var skips = 0
+    private var pauses = 0
     private lateinit var alone: SkipAlone
 
     private fun open() {
@@ -73,11 +74,11 @@ class TvSkipAloneTest {
             val focus = remember { TvPlayerFocus() }
             val skipAlone = rememberSkipAlone(state.skip?.id, state.playing, free = !controls)
             SideEffect { alone = skipAlone }
-            LaunchedEffect(skipAlone.up) { if (skipAlone.up) focus.skip.focusSoon() }
+            LaunchedEffect(skipAlone.up, controls) { if (skipAlone.up || (controls && state.skip != null)) focus.skip.focusSoon() }
             SeedyTheme {
                 TvPlayerScreen(
                     state = state, time = { PlayerClock(108_000, 3_130_000) }, controls = controls, seekBack = 10, seekForward = 30,
-                    actions = TvPlayerActions({}, {}, { skips++ }, {}, {}, {}), focus = focus,
+                    actions = TvPlayerActions({ pauses++ }, {}, { skips++ }, {}, {}, {}), focus = focus,
                     video = { Box(Modifier.fillMaxSize().background(Color(0xFF1A232E))) }, now = { java.time.LocalTime.of(21, 51) },
                     skipAlone = skipAlone.up,
                 )
@@ -173,5 +174,20 @@ class TvSkipAloneTest {
         val own = button().getUnclippedBoundsInRoot()
         assertEquals(under.right.value, own.right.value, 1f)
         assertEquals("bottom: ${under.bottom} with the controls, ${own.bottom} alone", under.bottom.value, own.bottom.value, 1.dp.value)
+    }
+
+    /** The intro ends (or Left goes back before it) with the remote on Skip, in the controls: OK pauses from then on. */
+    @Test
+    fun leavesTheRemoteToPause() {
+        controls = true
+        state = state.copy(skip = intro)
+        open()
+        button().assertIsFocused()
+        state = state.copy(skip = null)
+        pass(200)
+        button().assertDoesNotExist()
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        pass(100)
+        assertEquals(1, pauses)
     }
 }
