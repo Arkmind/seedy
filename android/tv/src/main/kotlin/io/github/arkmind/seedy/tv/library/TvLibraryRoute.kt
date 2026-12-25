@@ -21,18 +21,20 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,6 +62,10 @@ import io.github.arkmind.seedy.tv.browse.TvPanelLabel
 import io.github.arkmind.seedy.tv.browse.TvSidePanel
 import io.github.arkmind.seedy.tv.browse.TvTab
 import io.github.arkmind.seedy.tv.browse.TvToolButton
+import io.github.arkmind.seedy.tv.browse.rememberTvGridState
+import io.github.arkmind.seedy.tv.browse.rememberTvListState
+import io.github.arkmind.seedy.tv.browse.rememberTvRowState
+import io.github.arkmind.seedy.tv.browse.rememberTvSpots
 import io.github.arkmind.seedy.tv.parts.maybeFocus
 import io.github.arkmind.seedy.tv.nav.LocalTvNav
 import io.github.arkmind.seedy.tv.parts.TvPressable
@@ -147,14 +153,12 @@ fun TvLibraryScreen(
     actions: TvLibraryActions,
     jumpTo: Int? = null,
     onJumped: () -> Unit = {},
-    grid: LazyGridState = rememberLazyGridState(),
+    grid: LazyGridState = rememberTvGridState(),
     initialFocus: Int = 0,
     panel: String? = null,
 ) {
     // The card the remote was on comes back with it (from a title's page).
-    var lastFocused by rememberSaveable { mutableIntStateOf(initialFocus) }
-    val restore = remember { FocusRequester() }
-    val jump = remember { FocusRequester() }
+    val spots = rememberTvSpots(first = initialFocus)
     val sortButton = remember { FocusRequester() }
     val filtersButton = remember { FocusRequester() }
     var opened by remember { mutableStateOf<String?>(null) }
@@ -166,15 +170,22 @@ fun TvLibraryScreen(
             "filters" -> filtersButton.focusSoon()
         }
     }
-    val nearEnd by remember { derivedStateOf { (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) > grid.layoutInfo.totalItemsCount - 15 } }
-    LaunchedEffect(nearEnd, state.items.size) { if (nearEnd && state.isGrid) actions.onMore() }
+    // Six rows ahead: the next titles are there before a held Down gets to them.
+    LaunchedEffect(grid, state.items.size, state.isGrid) {
+        if (state.isGrid) {
+            snapshotFlow { (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) > grid.layoutInfo.totalItemsCount - 30 }
+                .collect { nearEnd -> if (nearEnd) actions.onMore() }
+        }
+    }
     LaunchedEffect(jumpTo) {
         val i = jumpTo ?: return@LaunchedEffect
         grid.scrollToItem(i)
-        jump.focusSoon()
+        spots.last = i
+        spots.focusSoon()
         onJumped()
     }
-    val current by remember(state.items) { derivedStateOf { state.items.getOrNull(grid.firstVisibleItemIndex)?.let(::letterOf) } }
+    val titles = rememberUpdatedState(state.items)
+    val current = remember(grid) { derivedStateOf { titles.value.getOrNull(grid.firstVisibleItemIndex)?.let(::letterOf) } }
 
     Column(
         Modifier.fillMaxSize().background(SeedyColors.Bg).padding(start = RailInset, top = 64.bp),
@@ -216,6 +227,8 @@ fun TvLibraryScreen(
             // 10 px of room around the cards keeps the focused card's ring inside the grid (it clips): the grid starts
             // 10 px up and left of the board's and pads its cards back into place.
             else -> Row(Modifier.fillMaxWidth().weight(1f).offset(x = (-10).bp, y = (-10).bp).padding(end = 54.bp), horizontalArrangement = Arrangement.spacedBy(14.bp)) {
+                // By itself, so the rest of the state changing leaves the grid alone.
+                val cards = state.items
                 LazyVerticalGrid(
                     GridCells.Fixed(5),
                     Modifier.weight(1f).fillMaxHeight(),
@@ -224,15 +237,11 @@ fun TvLibraryScreen(
                     horizontalArrangement = Arrangement.spacedBy(28.bp),
                     verticalArrangement = Arrangement.spacedBy(26.bp),
                 ) {
-                    if (state.items.isEmpty()) {
+                    if (cards.isEmpty()) {
                         items(10) { TvCardSkeleton() }
                     } else {
-                        itemsIndexed(state.items, key = { _, it -> it.id }) { i, item ->
-                            TvGridCard(
-                                item, { actions.onOpen(item) },
-                                Modifier.maybeFocus(if (i == jumpTo) jump else if (i == lastFocused) restore else null),
-                                onFocus = { lastFocused = i },
-                            )
+                        itemsIndexed(cards, key = { _, it -> it.id }) { i, item ->
+                            TvGridCard(item, { actions.onOpen(item) }, Modifier.focusRequester(spots.at(i)), onFocus = { spots.last = i })
                         }
                     }
                 }
@@ -240,15 +249,18 @@ fun TvLibraryScreen(
             }
         }
     }
-    FocusWhen(state.items.isNotEmpty() && jumpTo == null, restore)
+    val ready = state.items.isNotEmpty() && jumpTo == null
+    LaunchedEffect(ready) { if (ready) spots.focusSoon() }
 }
 
 /** The A–Z rail: the letter of the first title in view in the accent; the remote can walk it and jump. */
 @Composable
-private fun LetterRail(current: Char?, onLetter: (Char) -> Unit) {
+private fun LetterRail(current: State<Char?>, onLetter: (Char) -> Unit) {
     val accent = LocalAccent.current
     Column(Modifier.width(32.bp).padding(top = 6.bp + 10.bp), verticalArrangement = Arrangement.spacedBy(2.bp), horizontalAlignment = Alignment.CenterHorizontally) {
         for (ch in Letters) {
+            // Scrolling to another letter only draws the two that change.
+            val here by remember(current) { derivedStateOf { current.value == ch } }
             TvPressable({ onLetter(ch) }) { focused ->
                 Box(
                     Modifier.width(32.bp).height(24.bp).clip(RoundedCornerShape(8.bp)).background(if (focused) SeedyColors.Inverse else Color.Transparent),
@@ -258,7 +270,7 @@ private fun LetterRail(current: Char?, onLetter: (Char) -> Unit) {
                         ch.toString(), size = 14.bsp, weight = 800, lineHeight = 24f / 14f,
                         color = when {
                             focused -> SeedyColors.InkInverse
-                            ch == current -> accent
+                            here -> accent
                             else -> SeedyColors.Text3
                         },
                     )
@@ -277,16 +289,16 @@ private fun Suggestions(state: LibraryViewModel.State, actions: TvLibraryActions
         TvMessage(t("Nothing to suggest yet"), t("Watch a few titles and suggestions will show up here."))
         return
     }
-    LazyColumn(Modifier.fillMaxSize().offset(x = (-10).bp), contentPadding = PaddingValues(start = 10.bp, bottom = 120.bp), verticalArrangement = Arrangement.spacedBy(20.bp)) {
-        items(rows, key = { it.title }) { row ->
+    LazyColumn(Modifier.fillMaxSize().offset(x = (-10).bp), state = rememberTvListState(300.bp), contentPadding = PaddingValues(start = 10.bp, bottom = 120.bp), verticalArrangement = Arrangement.spacedBy(20.bp)) {
+        itemsIndexed(rows, key = { _, it -> it.title }) { r, row ->
             Column(verticalArrangement = Arrangement.spacedBy(4.bp)) {
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(14.bp)) {
                     SText(row.title, size = 24.bsp, weight = 800, color = SeedyColors.White, maxLines = 1)
                     if (row.sub.isNotEmpty()) SText(row.sub, Modifier.padding(bottom = 2.bp), size = 17.bsp, color = SeedyColors.Text3, maxLines = 1)
                 }
-                LazyRow(Modifier.offset(x = (-10).bp), contentPadding = PaddingValues(start = 10.bp, end = 96.bp, top = 14.bp, bottom = 10.bp), horizontalArrangement = Arrangement.spacedBy(28.bp)) {
-                    items(row.items, key = { it.id }) { item ->
-                        TvGridCard(item, { actions.onOpen(item) }, Modifier.width(302.bp).maybeFocus(if (row == rows.first() && item == row.items.first()) first else null))
+                LazyRow(Modifier.offset(x = (-10).bp), state = rememberTvRowState(6), contentPadding = PaddingValues(start = 10.bp, end = 96.bp, top = 14.bp, bottom = 10.bp), horizontalArrangement = Arrangement.spacedBy(28.bp)) {
+                    itemsIndexed(row.items, key = { _, it -> it.id }) { i, item ->
+                        TvGridCard(item, { actions.onOpen(item) }, Modifier.width(302.bp).maybeFocus(if (r == 0 && i == 0) first else null))
                     }
                 }
             }
@@ -305,14 +317,14 @@ private fun Genres(state: LibraryViewModel.State, actions: TvLibraryActions) {
         return
     }
     LazyVerticalGrid(
-        GridCells.Fixed(5), Modifier.fillMaxSize().offset(x = (-10).bp, y = (-10).bp).padding(end = 54.bp + 46.bp),
+        GridCells.Fixed(5), Modifier.fillMaxSize().offset(x = (-10).bp, y = (-10).bp).padding(end = 54.bp + 46.bp), state = rememberTvGridState(),
         contentPadding = PaddingValues(start = 10.bp, end = 10.bp, top = 16.bp, bottom = 120.bp),
         horizontalArrangement = Arrangement.spacedBy(28.bp), verticalArrangement = Arrangement.spacedBy(28.bp),
     ) {
         itemsIndexed(tiles, key = { _, it -> it.name }) { i, tile ->
             TvPressable({ actions.onGenre(tile.name) }, if (i == 0) Modifier.focusRequester(first) else Modifier) { focused ->
                 Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).focusRing(focused, radius = 16.bp).clip(RoundedCornerShape(16.bp))) {
-                    Artwork(tile.art?.let { images?.backdrop(it, 640) ?: images?.landscape(it, 640) }, Modifier.matchParentSize())
+                    Artwork(tile.art?.let { images?.backdrop(it, 480) ?: images?.landscape(it, 480) }, Modifier.matchParentSize())
                     Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.7f))))
                     SText(tile.name, Modifier.align(Alignment.BottomStart).padding(18.bp), size = 24.bsp, weight = 800, color = SeedyColors.White, maxLines = 2)
                 }
@@ -339,24 +351,37 @@ fun TvSortPanel(sort: Sort, descending: Boolean, onPick: (Sort, Boolean) -> Unit
 @Composable
 fun TvFilterPanel(state: LibraryViewModel.State, onChange: (Filters) -> Unit, onDismiss: () -> Unit) {
     val f = state.filters
+    // Read when a choice is pressed: the choices that stay as they are don't compose again with each one made.
+    val now by rememberUpdatedState(f)
     TvSidePanel(t("Filters"), onDismiss) { first ->
         TvChoice(t("Clear all"), false, { onChange(Filters()) }, Modifier.focusRequester(first), sub = if (f.count > 0) andList(f.labels) else null)
         TvPanelLabel(t("Show only"))
-        for (flag in Flag.entries.take(4)) TvChoice(t(flag.label), flag in f.flags, { onChange(f.toggle(flag)) })
+        for (flag in Flag.entries.take(4)) TvChoice(t(flag.label), flag in f.flags, { onChange(now.toggle(flag)) })
         TvPanelLabel(t("Quality"))
-        for (flag in Flag.entries.drop(4)) TvChoice(t(flag.label), flag in f.flags, { onChange(f.toggle(flag)) })
+        for (flag in Flag.entries.drop(4)) TvChoice(t(flag.label), flag in f.flags, { onChange(now.toggle(flag)) })
         val o = state.options ?: return@TvSidePanel
-        if (o.genres.isNotEmpty()) {
+        // These start under the screen's edge: a few come in each frame, so a long list doesn't hold up the panel.
+        val all = o.genres.size + o.decades.size + o.ratings.size
+        var ready by remember(o) { mutableIntStateOf(0) }
+        LaunchedEffect(o) {
+            while (ready < all) {
+                withFrameNanos { }
+                ready += 4
+            }
+        }
+        val decades = ready - o.genres.size
+        val ratings = decades - o.decades.size
+        if (ready > 0 && o.genres.isNotEmpty()) {
             TvPanelLabel(t("Genres"))
-            for (g in o.genres) TvChoice(g, g in f.genres, { onChange(f.toggleGenre(g)) })
+            for (g in o.genres.take(ready)) TvChoice(g, g in f.genres, { onChange(now.toggleGenre(g)) })
         }
-        if (o.decades.isNotEmpty()) {
+        if (decades > 0 && o.decades.isNotEmpty()) {
             TvPanelLabel(t("Decades"))
-            for (d in o.decades) TvChoice("${d}s", d in f.decades, { onChange(f.toggleDecade(d)) })
+            for (d in o.decades.take(decades)) TvChoice("${d}s", d in f.decades, { onChange(now.toggleDecade(d)) })
         }
-        if (o.ratings.isNotEmpty()) {
+        if (ratings > 0 && o.ratings.isNotEmpty()) {
             TvPanelLabel(t("Parental rating"))
-            for (r in o.ratings) TvChoice(r, r in f.ratings, { onChange(f.toggleRating(r)) })
+            for (r in o.ratings.take(ratings)) TvChoice(r, r in f.ratings, { onChange(now.toggleRating(r)) })
         }
     }
 }

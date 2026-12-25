@@ -89,6 +89,19 @@ class TvHomeScrollTest {
         assertEquals("it ends in its place: $path", rest, path.last(), 1f)
     }
 
+    /** The card in use is taller: the rows under it used to rise and fall at each press. */
+    @Test
+    fun theRowsUnderStayPutFromCardToCard() {
+        home()
+        val rest = top(2)!!
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight, 1) }
+        val path = (0 until 40).mapNotNull {
+            compose.mainClock.advanceTimeByFrame()
+            top(2)
+        }
+        assertTrue("row 2 stays put: $path", path.isNotEmpty() && path.all { it == rest })
+    }
+
     /** The Requests place's rows of posters, under a header: the list keeps 72 px above the one in use. */
     @Test
     fun requestRowsToo() {

@@ -8,7 +8,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -23,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,17 +31,16 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.constrain
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -73,13 +72,26 @@ fun Modifier.focusRing(
     gap: Dp = 4.bp,
     ring: Dp = 5.bp,
     gapColor: Color = SeedyColors.Bg,
+): Modifier = focusRing({ focused }, radius, gap, ring, gapColor)
+
+/** The same, [focused] read while drawing: the remote coming or going composes nothing again. */
+fun Modifier.focusRing(
+    focused: () -> Boolean,
+    radius: Dp,
+    gap: Dp = 4.bp,
+    ring: Dp = 5.bp,
+    gapColor: Color = SeedyColors.Bg,
 ): Modifier = this.drawBehind {
-    if (!focused) return@drawBehind
+    if (!focused()) return@drawBehind
     val g = gap.toPx()
     val r = ring.toPx()
     val rad = radius.toPx()
-    drawRoundRect(SeedyColors.White, Offset(-g - r, -g - r), Size(size.width + 2 * (g + r), size.height + 2 * (g + r)), CornerRadius(rad + g + r))
-    drawRoundRect(gapColor, Offset(-g, -g), Size(size.width + 2 * g, size.height + 2 * g), CornerRadius(rad + g))
+    // The ring is a line, not a white block with the page's colour over it: that painted all of the element once more.
+    // The colour goes on under the line's inner half, so nothing shows between them.
+    val mid = g + r / 2
+    val outline = Size(size.width + 2 * mid, size.height + 2 * mid)
+    drawRoundRect(gapColor, Offset(-mid, -mid), outline, CornerRadius(rad + mid))
+    drawRoundRect(SeedyColors.White, Offset(-mid, -mid), outline, CornerRadius(rad + mid), style = Stroke(r))
 }
 
 /** Grows to [scale] while focused, smoothly. */
@@ -90,17 +102,9 @@ fun Modifier.focusScale(focused: Boolean, scale: Float): Modifier {
 }
 
 /**
- * A size that animates, read while laying out: only the layout follows it. (`width(animated)` would compose the whole
- * card again on every frame of its growth.)
+ * A width that animates, read while laying out: only the layout follows it. (`width(animated)` would compose the whole
+ * element again on every frame.) The height is the content's. For a card in a row, see [RowGrowth]: no layout either.
  */
-fun Modifier.animatedSize(width: () -> Dp, height: (Dp) -> Dp): Modifier = layout { measurable, room ->
-    val w = width()
-    val size = room.constrain(IntSize(w.roundToPx(), height(w).roundToPx()))
-    val placeable = measurable.measure(Constraints.fixed(size.width, size.height))
-    layout(size.width, size.height) { placeable.place(0, 0) }
-}
-
-/** [animatedSize] for the width alone; the height is the content's. */
 fun Modifier.animatedWidth(width: () -> Dp): Modifier = layout { measurable, room ->
     val w = room.constrainWidth(width().roundToPx())
     val placeable = measurable.measure(room.copy(minWidth = w, maxWidth = w))
@@ -135,11 +139,13 @@ fun <T> rememberSettled(quiet: Long, always: Boolean = false, value: () -> T): S
 fun TvPressable(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    interaction: MutableInteractionSource = remember { MutableInteractionSource() },
+    interaction: MutableInteractionSource? = null,
     content: @Composable (focused: Boolean) -> Unit,
 ) {
-    val focused by interaction.collectIsFocusedAsState()
-    Box(modifier.clickable(interactionSource = interaction, indication = null, onClick = onClick)) { content(focused) }
+    // Told by the focus itself, on the frame it moves: through an interaction source it would take a coroutine for each
+    // element on the page, and come a frame later.
+    var focused by remember { mutableStateOf(false) }
+    Box(modifier.onFocusChanged { focused = it.isFocused }.clickable(interactionSource = interaction, indication = null, onClick = onClick)) { content(focused) }
 }
 
 /**

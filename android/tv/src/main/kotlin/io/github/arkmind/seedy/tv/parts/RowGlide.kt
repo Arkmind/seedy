@@ -63,7 +63,8 @@ internal class RowGlide(private val list: LazyListState) {
         val first = rows.firstOrNull() ?: return null
         rows.firstOrNull { it.index == index }?.let { return it.offset.toFloat() }
         val last = rows.last()
-        val each = (last.offset + last.size - first.offset) / rows.size.toFloat()
+        // From row to row, the gap between them too; with a single one in view, its height.
+        val each = if (rows.size > 1) (last.offset - first.offset) / (rows.size - 1f) else first.size.toFloat()
         return if (index > last.index) last.offset + (index - last.index) * each else first.offset - (first.index - index) * each
     }
 

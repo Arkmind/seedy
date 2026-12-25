@@ -112,7 +112,7 @@ class TvKeyboardState(private val letters: TvLetters = TvLetters.of(I18n.lang), 
  * last column goes to [rightOut], or to what's level with the key; Left and Up from its edges leave it too.
  */
 @Composable
-internal fun TvKeyboard(state: TvKeyboardState, onEdit: ((String) -> String) -> Unit, modifier: Modifier = Modifier, rightOut: FocusRequester? = null) {
+internal fun TvKeyboard(state: TvKeyboardState, onEdit: ((String) -> String) -> Unit, modifier: Modifier = Modifier, rightOut: () -> FocusRequester? = { null }) {
     Column(
         modifier.clip(RoundedCornerShape(28.bp)).background(Color(0xFF191919)).border(1.bp, Color(0xFF2C2C2C), RoundedCornerShape(28.bp)).padding(14.bp),
         verticalArrangement = Arrangement.spacedBy(4.bp),
@@ -125,7 +125,7 @@ internal fun TvKeyboard(state: TvKeyboardState, onEdit: ((String) -> String) -> 
                         // Nothing under the keyboard: Down there would land on a result further down, on the right.
                         down = state.below(i) ?: FocusRequester.Cancel
                         left = state.before(i) ?: FocusRequester.Default
-                        right = state.after(i) ?: rightOut ?: FocusRequester.Default
+                        right = state.after(i) ?: rightOut() ?: FocusRequester.Default
                     }
                     Key(i, faceOf(i, state, onEdit), at)
                 }

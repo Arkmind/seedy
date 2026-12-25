@@ -1,9 +1,11 @@
 package io.github.arkmind.seedy.tv.browse
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -15,13 +17,22 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListPrefetchStrategy
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +49,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import io.github.arkmind.seedy.core.format.inProgress
 import io.github.arkmind.seedy.core.format.libraryMetaLong
 import io.github.arkmind.seedy.core.format.progress
@@ -74,17 +86,10 @@ fun TvGridCard(
     meta: String = item.libraryMetaLong,
     onFocus: () -> Unit = {},
 ) {
-    val viewer = LocalViewer.current
     TvPressable(onClick, modifier.onFocusChanged { if (it.isFocused) onFocus() }.tvQuickHold(item)) { focused ->
         Column(verticalArrangement = Arrangement.spacedBy(12.bp)) {
             Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).focusRing(focused, radius = 16.bp, gap = 4.bp, ring = 5.bp).clip(RoundedCornerShape(16.bp))) {
-                val progress = item.inProgress
-                CardArtwork(
-                    viewer.images?.cardArt(item, 640, viewer.episodeImages), item.name.orEmpty(),
-                    ArtTitle(22.bsp, start = 16.bp, end = 50.bp, bottom = if (progress) 26.bp else 16.bp), Modifier.matchParentSize(),
-                )
-                if (item.userData?.played == true) WatchedMark(size = 34.bp, inset = 10.bp, check = 18.bp, stroke = 3f)
-                if (progress) CardProgress(item.progress, side = 10.bp, bottom = 8.bp, height = 5.bp)
+                GridCardPicture(item)
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.bp)) {
                 SText(item.name.orEmpty(), size = 19.bsp, weight = if (focused) 800 else 700, color = SeedyColors.White, maxLines = 1)
@@ -93,6 +98,56 @@ fun TvGridCard(
         }
     }
 }
+
+/** A grid card's picture and what's on it. By itself: the ring coming and going doesn't compose it again. */
+@Composable
+private fun BoxScope.GridCardPicture(item: BaseItemDto) {
+    val viewer = LocalViewer.current
+    val progress = item.inProgress
+    CardArtwork(
+        // As wide as Home's cards ask for: the picture is often on the TV already.
+        viewer.images?.cardArt(item, 480, viewer.episodeImages), item.name.orEmpty(),
+        ArtTitle(22.bsp, start = 16.bp, end = 50.bp, bottom = if (progress) 26.bp else 16.bp), Modifier.matchParentSize(),
+    )
+    if (item.userData?.played == true) WatchedMark(size = 34.bp, inset = 10.bp, check = 18.bp, stroke = 3f)
+    if (progress) CardProgress(item.progress, side = 10.bp, bottom = 8.bp, height = 5.bp)
+}
+
+/**
+ * A page's cards by key, and the one the remote is on (or was on when it left the page): it comes back there. Nothing
+ * reads that while composing, so a move doesn't compose every card in view again.
+ */
+@Stable
+class TvSpots<K : Any>(var last: K?) {
+    private val cards = HashMap<K, FocusRequester>()
+
+    /** Where to put the remote for the card [key]. */
+    fun at(key: K): FocusRequester = cards.getOrPut(key) { FocusRequester() }
+
+    /** The remote goes to the last card, else to [first], as soon as it's laid out. */
+    suspend fun focusSoon(first: K? = null): Boolean = (last ?: first)?.let { at(it).focusSoon() } == true
+}
+
+@Composable
+fun <K : Any> rememberTvSpots(first: K? = null): TvSpots<K> = rememberSaveable(saver = Saver<TvSpots<K>, K>({ it.last }, { TvSpots(it) })) { TvSpots(first) }
+
+/**
+ * A grid of [TvGridCard]s that keeps two rows ready past each edge of the screen, made while the remote rests: a move
+ * onto the next row only scrolls to it.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun rememberTvGridState(): LazyGridState = rememberLazyGridState(remember { LazyLayoutCacheWindow(260.dp, 260.dp) })
+
+/** The same for a page's list of rows, with [room] past each edge (about a row's height). */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun rememberTvListState(room: Dp): LazyListState = rememberLazyListState(remember(room) { LazyLayoutCacheWindow(room, room) })
+
+/** For a row of cards in such a list: the [across] that fit on the screen are made ahead with it (else, only two). */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun rememberTvRowState(across: Int): LazyListState = rememberLazyListState(prefetchStrategy = remember(across) { LazyListPrefetchStrategy(across) })
 
 /** A grid card's stand-in while the page loads. */
 @Composable
