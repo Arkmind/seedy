@@ -162,7 +162,7 @@ object AppUpdates {
         val url = offer.apkUrl ?: return
         if (download?.isActive == true) return
         val app = context.applicationContext
-        download = scope.launch { ApkInstaller.install(app, url, offer.code, offer.bytes, offer.apkSha256) }
+        download = scope.launch { ApkInstaller.install(app, url, offer.code, offer.bytes, offer.apkSha256, offer.profile) }
     }
 
     /** "Later": stops a download, and isn't offered again for a week (unless a newer version comes out). */

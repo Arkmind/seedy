@@ -48,10 +48,10 @@ object ApkInstaller {
     }.getOrDefault(false)
 
     /**
-     * Downloads [url] ([bytes] long, [sha256] in hex when known), version [code], and starts installing it. Cancelling
-     * stops the download.
+     * Downloads [url] ([bytes] long, [sha256] in hex when known), version [code], and starts installing it, with its
+     * compile [profile] so it runs at full speed from the start. Cancelling stops the download.
      */
-    suspend fun install(context: Context, url: String, code: Long, bytes: Long?, sha256: String?) {
+    suspend fun install(context: Context, url: String, code: Long, bytes: Long?, sha256: String?, profile: ProfileFile? = null) {
         val app = context.applicationContext
         val installer = app.packageManager.packageInstaller
         _state.value = InstallState.Downloading(null)
@@ -68,7 +68,10 @@ object ApkInstaller {
         }
         try {
             installer.openSession(id).use { session ->
-                io { download(session, url, bytes, sha256) }
+                io {
+                    download(session, url, bytes, sha256)
+                    if (profile != null) addProfile(session, profile)
+                }
                 _state.value = InstallState.Installing
                 UpdateStore(app).installing(code)
                 session.commit(statusIntent(app, id).intentSender)
@@ -117,13 +120,38 @@ object ApkInstaller {
                 session.fsync(out)
             }
             if (sha256 != null) {
-                val got = digest.digest().joinToString("") { "%02x".format(it) }
-                check(got.equals(sha256, ignoreCase = true)) { "SHA-256 mismatch" }
+                check(hex(digest.digest()).equals(sha256, ignoreCase = true)) { "SHA-256 mismatch" }
             }
         } finally {
             c.disconnect()
         }
     }
+
+    /**
+     * Adds the profile next to the APK (same name, .dm). Read whole and checked before anything is written: the update
+     * goes on without it when it can't be had, and Android refuses the install over a broken one.
+     */
+    private suspend fun addProfile(session: PackageInstaller.Session, profile: ProfileFile) {
+        val file = runCatching {
+            val c = URL(profile.url).openConnection() as HttpURLConnection
+            c.setRequestProperty("User-Agent", "Seedy-Android")
+            c.connectTimeout = 10_000
+            c.readTimeout = 10_000
+            try {
+                if (c.responseCode == 200) c.inputStream.use { it.readBytes() } else null
+            } finally {
+                c.disconnect()
+            }
+        }.getOrNull() ?: return
+        currentCoroutineContext().ensureActive()
+        if (!hex(MessageDigest.getInstance("SHA-256").digest(file)).equals(profile.sha256, ignoreCase = true)) return
+        session.openWrite("seedy.dm", 0, file.size.toLong()).use { out ->
+            out.write(file)
+            session.fsync(out)
+        }
+    }
+
+    private fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
 
     private fun statusIntent(context: Context, session: Int): PendingIntent {
         val intent = Intent(context, InstallStatusReceiver::class.java)

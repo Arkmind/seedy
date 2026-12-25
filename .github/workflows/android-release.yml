@@ -58,6 +58,9 @@ jobs:
         run: |
           ./gradlew :app:assembleRelease -PappVersion="$VERSION"
           cp app/build/outputs/apk/release/app-release.apk "seedy-android-$VERSION.apk"
+          # The APK's compile profile, by Android version (its folders 0 and 1): the app's updater installs it with the APK.
+          cp app/build/outputs/apk/release/baselineProfiles/0/app-release.dm "seedy-android-$VERSION-api31.dm"
+          cp app/build/outputs/apk/release/baselineProfiles/1/app-release.dm "seedy-android-$VERSION-api28.dm"
           ./gradlew :app:bundleRelease -PappVersion="$VERSION" -Pstore=play
           if unzip -p app/build/outputs/bundle/release/app-release.aab base/manifest/AndroidManifest.xml | grep -aq REQUEST_INSTALL_PACKAGES; then
             echo "::error::The Google Play bundle asks for REQUEST_INSTALL_PACKAGES"; exit 1
@@ -69,12 +72,13 @@ jobs:
           name: seedy-android-${{ env.VERSION }}-bundle
           path: android/app/build/outputs/bundle/release/app-release.aab
 
-      - name: Attach the APK to the release (as is, and zipped)
+      - name: Attach the APK to the release (as is, and zipped) with its compile profiles
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           zip -j "seedy-android-$VERSION.zip" "seedy-android-$VERSION.apk"
-          gh release upload "$GITHUB_REF_NAME" "seedy-android-$VERSION.apk" "seedy-android-$VERSION.zip" --clobber
+          gh release upload "$GITHUB_REF_NAME" "seedy-android-$VERSION.apk" "seedy-android-$VERSION.zip" \
+            "seedy-android-$VERSION-api31.dm" "seedy-android-$VERSION-api28.dm" --clobber
 
       - name: Google Play's "What's new" from the release text
         id: notes

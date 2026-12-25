@@ -33,6 +33,10 @@ val appVersionCode = (findProperty("appVersionCode") as String?)?.toInt() ?: run
 // apps that update themselves; Play updates them). The APK attached to GitHub releases keeps it.
 val forPlay = findProperty("store") == "play"
 
+// -PprofileBuild: the release as it is but not minified, so scripts/android-profile.py can record which code the app
+// uses under its own names (R8 then renames the recorded profile along with the code).
+val forProfile = hasProperty("profileBuild")
+
 android {
     namespace = "io.github.arkmind.seedy"
     compileSdk = libs.versions.compileSdk.get().toInt()
@@ -57,13 +61,14 @@ android {
         }
     }
 
+    if (forProfile) sourceSets.getByName("release").manifest.srcFile("src/profile/AndroidManifest.xml")
     if (forPlay) sourceSets.getByName("release").manifest.srcFile("src/play/AndroidManifest.xml")
 
     buildTypes {
         release {
             signingConfig = signingConfigs.findByName("release")
-            isMinifyEnabled = true
-            isShrinkResources = true
+            isMinifyEnabled = !forProfile
+            isShrinkResources = !forProfile
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -91,4 +96,6 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.splashscreen)
+    // SeedyApp's image loader (the library :ui already draws pictures with).
+    implementation(libs.coil.network.okhttp)
 }
