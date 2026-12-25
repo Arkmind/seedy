@@ -17,6 +17,9 @@ import androidx.work.WorkManager
 import io.github.arkmind.seedy.core.SeedyCore
 import io.github.arkmind.seedy.core.data.SavedAccount
 import io.github.arkmind.seedy.core.data.SavedServer
+import io.github.arkmind.seedy.core.i18n.I18n
+import io.github.arkmind.seedy.core.i18n.Lang
+import io.github.arkmind.seedy.tv.FakeJellyfin
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -30,9 +33,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowContentResolver
-import java.net.ServerSocket
-import java.net.Socket
-import kotlin.concurrent.thread
 
 /** The TV home screen's row holds one profile's cards: the last one signed in. */
 @RunWith(RobolectricTestRunner::class)
@@ -40,7 +40,7 @@ import kotlin.concurrent.thread
 class WatchNextTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
     private val programs = Programs()
-    private val server = Server()
+    private val server = FakeJellyfin(Alex, Sam)
 
     @Before
     fun open() {
@@ -49,7 +49,10 @@ class WatchNextTest {
     }
 
     @After
-    fun close() = server.close()
+    fun close() {
+        server.close()
+        I18n.load(context, Lang.En)
+    }
 
     @Test
     fun theOtherProfilesCardsGoBeforeTheNewOnesCome() = runBlocking {
@@ -87,6 +90,22 @@ class WatchNextTest {
         assertEquals(listOf("home:$Sam:1"), programs.keys())
     }
 
+    /** The hourly refresh: Android starts it alone, before any screen has set the language. */
+    @Test
+    fun withoutTheAppTitlesComeInTheLanguageItShowedLast() = runBlocking {
+        WatchNext.sync(context, core(last = Sam, lang = "fr"))
+        assertEquals(setOf("fr"), server.languages.toSet())
+    }
+
+    /** The screens change the language themselves, and start over when they do: a refresh meanwhile leaves that to them. */
+    @Test
+    fun withTheAppOpenTheLanguageIsTheScreens() = runBlocking {
+        val core = core(last = Sam, lang = "fr")
+        open(core, Sam)
+        WatchNext.sync(context, core)
+        assertEquals(Lang.En, I18n.lang)
+    }
+
     @Test
     fun openingAnotherProfileTakesTheLastOnesCardsAway() {
         // The refreshes themselves do nothing here (no SeedyApp): what's left is what the switch does on its own.
@@ -106,10 +125,10 @@ class WatchNextTest {
         assertEquals(emptyList<String>(), programs.keys())
     }
 
-    private fun core(last: String) = SeedyCore(context, "1.0.0").also { core ->
+    private fun core(last: String, lang: String? = null) = SeedyCore(context, "1.0.0").also { core ->
         val accounts = listOf(Alex, Sam).map { SavedAccount(it, it, "device-$it", token = it) }
         val home = SavedServer("home", "Home", "http://127.0.0.1:${server.port}", accounts = accounts, lastUserId = last)
-        runBlocking { core.store.update { it.copy(servers = listOf(home), currentServerId = home.id) } }
+        runBlocking { core.store.update { it.copy(servers = listOf(home), currentServerId = home.id, lang = lang) } }
     }
 
     private fun open(core: SeedyCore, user: String) = runBlocking {
@@ -181,27 +200,6 @@ class WatchNextTest {
             if (uri == WatchNextPrograms.CONTENT_URI) return rows.size.also { rows.clear() }
             return if (rows.remove(ContentUris.parseId(uri)) != null) 1 else 0
         }
-    }
-
-    /** A Jellyfin without Seedy that only knows who is asking: the token is the person's id. */
-    private class Server {
-        private val socket = ServerSocket(0)
-        val port: Int = socket.localPort
-
-        init {
-            thread(isDaemon = true) { runCatching { while (true) answer(socket.accept()) } }
-        }
-
-        private fun answer(client: Socket) = client.use {
-            val head = generateSequence(it.getInputStream().bufferedReader()::readLine).takeWhile(String::isNotEmpty).toList()
-            val user = listOf(Alex, Sam).firstOrNull { id -> head.any { line -> line.startsWith("Authorization", true) && "Token=\"$id\"" in line } }
-            val known = user != null && head.first().startsWith("GET /Users/Me ")
-            val body = if (known) """{"Name":"$user","Id":"$user","HasPassword":true,"HasConfiguredPassword":true,"HasConfiguredEasyPassword":false,"EnableAutoLogin":false}""" else ""
-            val status = if (known) "200 OK" else "404 Not Found"
-            it.getOutputStream().write("HTTP/1.1 $status\r\nContent-Type: application/json\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body".toByteArray())
-        }
-
-        fun close() = socket.close()
     }
 
     private companion object {
