@@ -59,6 +59,8 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             words.join()
             setContent { if (tv) TvApp(core, BuildConfig.VERSION_NAME) else MobileApp(core, BuildConfig.VERSION_NAME) }
+            // The app paints every pixel itself from here on: on a TV's small graphics chip, one full screen less each frame.
+            if (tv) window.setBackgroundDrawable(null)
             ready = true
         }
 
