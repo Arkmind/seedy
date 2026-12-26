@@ -65,8 +65,8 @@ import org.jellyfin.sdk.model.api.BaseItemDto
 import java.util.UUID
 
 /**
- * Boards "Android TV · Player" and its panels. With the controls hidden, OK brings them back and left and right
- * jump back and forward; the remote's media keys work at any time; Back closes a panel, the Up next card, then the
+ * Boards "Android TV · Player" and its panels. With the controls hidden, OK and the arrows only bring them
+ * back; the remote's media keys work at any time; Back closes a panel, the Up next card, then the
  * controls, then the player. Skip intro comes up by itself for a few seconds: OK then skips, Back puts it away.
  */
 @OptIn(UnstableApi::class)
@@ -102,7 +102,8 @@ fun TvPlayerRoute(id: UUID, startTicks: Long? = null, known: BaseItemDto? = null
         state.skip?.id, state.playing,
         free = !controls && tool == null && !upNext && state.ask == null && !state.endShown && state.problem == null,
     )
-    // Left or Right held down since the controls were hidden: it goes on skipping, though they have the focus by now.
+    var toScrubber by remember { mutableStateOf(false) }
+    // The Left or Right that brought the controls up, until it's let go: held down, it doesn't move the video either.
     var held by remember { mutableStateOf<Key?>(null) }
 
     // Videos don't play in the background.
@@ -137,8 +138,11 @@ fun TvPlayerRoute(id: UUID, startTicks: Long? = null, known: BaseItemDto? = null
             tool != null || state.ask != null || state.endShown || upNext -> Unit
             controls -> {
                 val back = opener?.let { focus.tools.getValue(it) }
+                // Left or Right brought them up: the scrubber, for the next press to move the video (live TV has none).
+                val scrubber = toScrubber && !state.live
                 opener = null
-                if (back == null || !back.focusSoon()) (if (state.skip != null) focus.skip else focus.play).focusSoon()
+                toScrubber = false
+                if (back == null || !back.focusSoon()) (if (scrubber) focus.scrubber else if (state.skip != null) focus.skip else focus.play).focusSoon()
             }
             skipAlone.up -> focus.skip.focusSoon()
             else -> root.focusSoon()
@@ -227,20 +231,12 @@ fun TvPlayerRoute(id: UUID, startTicks: Long? = null, known: BaseItemDto? = null
                 }
                 // "Still watching?" and the end of a movie take the remote: their buttons and Back.
                 if (state.ask != null || state.endShown) return@onPreviewKeyEvent false
-                val skip = when (e.key) {
-                    Key.DirectionLeft -> -player.seekBackSeconds * 1000L
-                    Key.DirectionRight -> player.seekForwardSeconds * 1000L
-                    else -> 0L
-                }
                 if (e.type != KeyEventType.KeyDown) {
                     if (e.key == held) held = null
                     return@onPreviewKeyEvent false
                 }
                 touched++
-                if (e.key == held && e.nativeKeyEvent.repeatCount > 0) {
-                    player.seekBy(skip)
-                    return@onPreviewKeyEvent true
-                }
+                if (e.key == held && e.nativeKeyEvent.repeatCount > 0) return@onPreviewKeyEvent true
                 held = null
                 when (e.key) {
                     Key.MediaPlayPause -> { player.playPause(); return@onPreviewKeyEvent true }
@@ -264,7 +260,7 @@ fun TvPlayerRoute(id: UUID, startTicks: Long? = null, known: BaseItemDto? = null
                 if (skipAlone.up && (e.key == Key.DirectionCenter || e.key == Key.Enter)) return@onPreviewKeyEvent false
                 when (e.key) {
                     Key.DirectionCenter, Key.Enter, Key.DirectionUp, Key.DirectionDown -> controls = true
-                    Key.DirectionLeft, Key.DirectionRight -> { player.seekBy(skip); held = e.key; controls = true }
+                    Key.DirectionLeft, Key.DirectionRight -> { held = e.key; toScrubber = true; controls = true }
                     else -> return@onPreviewKeyEvent false
                 }
                 true
