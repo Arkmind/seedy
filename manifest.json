@@ -2,6 +2,14 @@
   {
     "versions": [
       {
+        "version": "1.5.1.0",
+        "changelog": "# What's Changed\n- No more accidental skips on TV\n  With the controls hidden, left and right show the timeline first and the video stays put\n- Big downloads in Chrome and Edge\n  Movies and shows over 10 GB are no longer refused when your computer has room for them\n- Know when your computer is full\n  Downloads on the web now say there’s not enough room, and Try again works once there is\n\n**Full changelog**: https://github.com/Arkmind/seedy/compare/v1.5.0...v1.5.1",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/Arkmind/seedy/releases/download/v1.5.1/seedy_1.5.1.0.zip",
+        "checksum": "bd384b47bd796907a8923dbfd4fa556d",
+        "timestamp": "2026-12-26T02:17:36Z"
+      },
+      {
         "version": "1.5.0.0",
         "changelog": "# What's Changed\n- Cast to your TV from the web\n  Send videos and music to a Chromecast or Google TV, from Chrome or Edge\n- Skip intros in one press on TV\n  The button comes up by itself for 8 seconds: just press OK\n- Next up in Continue watching\n  If you turned that on, next episodes now show even with the Next up row off\n\n**Full changelog**: https://github.com/Arkmind/seedy/compare/v1.4.2...v1.5.0",
         "targetAbi": "12.0.0.0",
