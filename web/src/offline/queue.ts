@@ -1,7 +1,7 @@
 import type { BaseItem } from '../api/types';
 import {
-  DEVICE_DEFAULTS, GB, MEDIA_CACHE, editEntry, entryBase, entryId, fontPartKey, getContext, getDeviceSettings, getEntries, getEntry, getItemSnap,
-  getMeta, getParts, idb, isFontAttachment, putEntry, putItemSnap, putMeta, putParts, watchedSince, type Context, type Entry, type Part, type Quality,
+  DEVICE_DEFAULTS, FULL, GB, MEDIA_CACHE, editEntry, entryBase, entryId, fontPartKey, getContext, getDeviceSettings, getEntries, getEntry, getItemSnap,
+  getMeta, getParts, idb, isFontAttachment, isFull, putEntry, putItemSnap, putMeta, putParts, watchedSince, type Context, type Entry, type Part, type Quality,
   type SmartReason
 } from './model';
 import { api, buildPlan, estimateBytes, savePlaylist, stopConversion, withKey } from './plan';
@@ -232,8 +232,11 @@ export async function abortBatch(reg: Registration | null | undefined, bgId: str
 }
 
 /* A background fetch ended (in the worker): keeps every file that came in, marks each title it finished saved, and
-   puts the rest back in the queue (or paused). Returns the titles it carried. */
-export async function settleBackground(bgId: string, records: { request: Request; responseReady: Promise<Response> }[], outcome: 'success' | 'fail' | 'abort'): Promise<Entry[]> {
+   puts the rest back in the queue (or paused). [full]: the browser stopped it for lack of room. Keeping a file copies
+   it, so the room can also run out here, after a fetch that went well. Returns the titles it carried. */
+export async function settleBackground(
+  bgId: string, records: { request: Request; responseReady: Promise<Response> }[], outcome: 'success' | 'fail' | 'abort', full = false
+): Promise<Entry[]> {
   const mine = await batchEntries(bgId);
   // Removed meanwhile: nothing to keep.
   if (!mine.length) return [];
@@ -257,7 +260,12 @@ export async function settleBackground(bgId: string, records: { request: Request
     if (!res || !res.ok) continue;
     const blob = await res.blob().catch(() => null);
     if (!blob) continue;
-    await cache.put(parts[0].key, new Response(blob, { headers: { 'Content-Type': res.headers.get('content-type') ?? 'application/octet-stream', 'Content-Length': String(blob.size) } }));
+    try {
+      await cache.put(parts[0].key, new Response(blob, { headers: { 'Content-Type': res.headers.get('content-type') ?? 'application/octet-stream', 'Content-Length': String(blob.size) } }));
+    } catch (err) {
+      full ||= isFull(err);
+      continue;
+    }
     for (const p of parts) { p.done = true; p.size = blob.size; fresh.add(p); }
   }
   const ctx = await getContext();
@@ -269,14 +277,14 @@ export async function settleBackground(bgId: string, records: { request: Request
     await putParts(e.id, parts);
     const all = parts.every((p) => p.done);
     const moved = parts.some((p) => fresh.has(p));
-    const blame = !all && outcome === 'fail' && !blamed;
+    const blame = !all && outcome !== 'abort' && !blamed;
     if (blame) blamed = true;
     const entry = await editEntry(e.id, (x) => {
       if (x.bg !== bgId) return x;
       const tries = moved ? 0 : blame ? (x.tries ?? 0) + 1 : x.tries ?? 0;
-      const state = all ? x.state : x.state === 'paused' ? 'paused' : tries >= 3 ? 'failed' : outcome === 'abort' && x.state === 'downloading' ? 'paused' : 'queued';
+      const state = all ? x.state : x.state === 'paused' ? 'paused' : tries >= 3 || (blame && full) ? 'failed' : outcome === 'abort' && x.state === 'downloading' ? 'paused' : 'queued';
       return {
-        ...x, bg: undefined, tries, state, error: all || !blame ? undefined : 'interrupted',
+        ...x, bg: undefined, tries, state, error: all || !blame ? undefined : full ? FULL : 'interrupted',
         got: parts.reduce((n, p) => n + (p.done ? p.size ?? 0 : 0), 0), partsDone: parts.filter((p) => p.done).length
       };
     });

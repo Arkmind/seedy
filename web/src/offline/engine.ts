@@ -5,7 +5,7 @@ import { meStore } from '../lib/app-state';
 import { formatNumber, t } from '../lib/i18n';
 import { createStore, useStore } from '../lib/store';
 import {
-  GB, MEDIA_CACHE, editEntry, getEntries, getMeta, idb, putMeta, putParts, type Entry, type Part, type Quality
+  FULL, GB, MEDIA_CACHE, editEntry, getEntries, getMeta, idb, isFull, putMeta, putParts, type Entry, type Part, type Quality
 } from './model';
 import { abilities, downloadSupport, listenToWorker, swRegistration, workerTick } from './register';
 import {
@@ -287,6 +287,10 @@ async function runEntry(e: Entry): Promise<boolean> {
     if (navigator.onLine === false) {
       await editEntry(e.id, (x) => ({ ...x, state: 'queued' }));
       return false;
+    }
+    if (isFull(err)) {
+      await editEntry(e.id, (x) => ({ ...x, state: 'failed', error: FULL }));
+      return true;
     }
     const status = (err as { status?: number }).status;
     const msg = String((err as Error)?.message ?? err);

@@ -22,6 +22,7 @@ const fr: Record<string, string> = {
   '{picture} · as on the server': '{picture} · comme sur le serveur',
   'The file as it is on the server': 'Le fichier tel qu’il est sur le serveur',
   'Uses {size} · {free} left on this computer': 'Utilise {size} · {free} libres sur cet ordinateur',
+  'Uses {size} on this computer': 'Utilise {size} sur cet ordinateur',
   'Needs {size}, only {free} left on this computer': 'Il faut {size}, seulement {free} libres sur cet ordinateur',
   'Download {n} episode': 'Télécharger {n} épisode',
   'Download {n} episodes': 'Télécharger {n} épisodes',
@@ -56,6 +57,7 @@ const fr: Record<string, string> = {
   'Resume {title}': 'Reprendre {title}',
   'Paused · {size}': 'En pause · {size}',
   'Couldn’t download': 'Téléchargement impossible',
+  'Not enough room on this computer · {size}': 'Pas assez de place sur cet ordinateur · {size}',
   'Try {title} again': 'Réessayer {title}',
   'Waiting for a connection · {size}': 'En attente d’une connexion · {size}',
   'Next in line · {size}': 'Le prochain · {size}',
@@ -70,6 +72,8 @@ const fr: Record<string, string> = {
   'Choose Download on a movie or a show to watch it without a connection.': 'Choisissez Télécharger sur un film ou une série pour le regarder sans connexion.',
   'used by Seedy': 'utilisés par Seedy',
   'Disk: {seedy} Seedy, {other} other files, {free} free': 'Disque : {seedy} Seedy, {other} autres fichiers, {free} libres',
+  'Seedy can use up to 60% of this disk. {browser} doesn’t say how much of that is left.':
+    'Seedy peut utiliser jusqu’à 60 % de ce disque. {browser} ne dit pas combien il en reste.',
   'Kept until {date}, 7 days after your last visit. Visit or add Seedy to the Dock to keep them longer.':
     'Gardés jusqu’au {date}, 7 jours après votre dernière visite. Revenez ou ajoutez Seedy au Dock pour les garder plus longtemps.',
   'Kept safe: {browser} won’t clear these when the disk fills up.': 'À l’abri : {browser} ne les effacera pas quand le disque se remplit.',

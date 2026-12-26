@@ -17,10 +17,11 @@ import {
   pauseAll, pauseEntry, removeDownload, resumeAll, resumeEntry, runSmart, sizeText, totals, useDownloads
 } from '../../offline/engine';
 import { entryTitle, etaText, ofSize, savedMeta, savedTitles, type SavedTitle } from '../../offline/library';
-import { getItemSnap, watchedSince, type Entry } from '../../offline/model';
+import { FULL, getItemSnap, watchedSince, type Entry } from '../../offline/model';
 import { offlineItem } from '../../offline/mode';
 import { abilities, downloadSupport, type Abilities } from '../../offline/register';
 import { downloadDevice, profileSettings, setDownloadDevice } from '../../offline/settings';
+import { browserStorage, type BrowserStorage } from '../../offline/storage';
 import './offline.css';
 
 /* Downloads (Downloads · installed app, Downloads · in a Safari tab, Downloads · over plain http boards): what's
@@ -76,14 +77,10 @@ export function goesAtFor(items: Map<string, BaseItem>) {
 }
 
 function useStorage() {
-  const [s, setS] = useState<{ usage: number; quota: number; persisted: boolean } | null>(null);
+  const [s, setS] = useState<BrowserStorage | null>(null);
   const { entries } = useDownloads();
   useEffect(() => {
-    void (async () => {
-      const est = await navigator.storage?.estimate?.().catch(() => undefined);
-      const persisted = (await navigator.storage?.persisted?.().catch(() => false)) ?? false;
-      if (est) setS({ usage: est.usage ?? 0, quota: est.quota ?? 0, persisted });
-    })();
+    void browserStorage().then(setS);
   }, [entries.length, entries.filter((e) => e.state === 'done').length]);
   return s;
 }
@@ -212,7 +209,7 @@ function Pending({ entries, items, live, online, background, keepTab }: {
           line = t('Paused · {size}', { size: got > 0 ? ofSize(got, e.size) : sizeText(e.size) });
           button = <IconBtn icon="play" fill label={t('Resume {title}', { title })} onClick={() => void resumeEntry(e.id)} />;
         } else if (e.state === 'failed') {
-          line = t('Couldn’t download');
+          line = e.error === FULL ? t('Not enough room on this computer · {size}', { size: sizeText(e.size) }) : t('Couldn’t download');
           button = <IconBtn icon="refresh" label={t('Try {title} again', { title })} onClick={() => void resumeEntry(e.id)} />;
         } else {
           line = !online
@@ -295,9 +292,9 @@ function Empty() {
   );
 }
 
-function StorageCard({ used, storage, ab }: { used: number; storage: { usage: number; quota: number; persisted: boolean } | null; ab: Abilities }) {
-  const quota = storage?.quota ?? 0;
-  const free = storage ? Math.max(0, quota - storage.usage) : 0;
+function StorageCard({ used, storage, ab }: { used: number; storage: BrowserStorage | null; ab: Abilities }) {
+  const free = storage?.free ?? null;
+  const quota = storage && free !== null ? storage.usage + free : 0;
   const other = storage ? Math.max(0, storage.usage - used) : 0;
   const pct = (n: number) => (quota ? Math.max(n > 0 ? 1 : 0, Math.round((n / quota) * 100)) : 0);
   const until = new Date(Date.now() + 7 * 24 * 3600_000);
@@ -306,14 +303,20 @@ function StorageCard({ used, storage, ab }: { used: number; storage: { usage: nu
       <h2>{t('On this computer')}</h2>
       <div class="od-used">
         <span><b>{sizeText(used)}</b> {t('used by Seedy')}</span>
-        {storage && <span class="od-free">{t('{size} free', { size: sizeText(free) })}</span>}
+        {free !== null && <span class="od-free">{t('{size} free', { size: sizeText(free) })}</span>}
       </div>
-      {storage && (
+      {free !== null && (
         <div class="od-disk" role="img" aria-label={t('Disk: {seedy} Seedy, {other} other files, {free} free', { seedy: sizeText(used), other: sizeText(other), free: sizeText(free) })}>
           <span style={{ width: pct(used) + '%' }} class="is-seedy" />
           <span style={{ width: pct(other) + '%' }} class="is-other" />
           <span class="is-free" />
         </div>
+      )}
+      {storage && free === null && (
+        <span class="od-lock">
+          <Icon name="info" size={16} stroke={2.2} />
+          {t('Seedy can use up to 60% of this disk. {browser} doesn’t say how much of that is left.', { browser: ab.browser })}
+        </span>
       )}
       <span class="od-lock">
         <Icon name="lock" size={16} stroke={2.2} />

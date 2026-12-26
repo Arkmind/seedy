@@ -7,7 +7,7 @@
    - shows the notifications the server pushes (Settings · Profile › Notifications in this browser) and opens Seedy
      where one leads. */
 
-import { MEDIA_CACHE, artKey, getContext, getEntry, idb, localBase, type Entry } from '../offline/model';
+import { FULL, MEDIA_CACHE, artKey, getContext, getEntry, idb, localBase, type Entry } from '../offline/model';
 import { downloadInWorker, setKeepLibass, settleBackground, smartPass } from '../offline/queue';
 
 declare const __SEEDY_ASSETS__: string[];
@@ -19,7 +19,7 @@ declare const __SEEDY_DEV__: boolean;
 interface ExtendableEvent extends Event { waitUntil(p: Promise<unknown>): void }
 interface FetchEvent extends ExtendableEvent { request: Request; respondWith(r: Response | Promise<Response>): void }
 interface ExtendableMessageEvent extends ExtendableEvent { data: unknown }
-interface BgFetchRegistration { id: string; matchAll(): Promise<{ request: Request; responseReady: Promise<Response> }[]> }
+interface BgFetchRegistration { id: string; failureReason?: string; matchAll(): Promise<{ request: Request; responseReady: Promise<Response> }[]> }
 interface BgFetchEvent extends ExtendableEvent { registration: BgFetchRegistration; updateUI?(o: { title?: string }): Promise<void> }
 interface WindowClient { url: string; focused: boolean; visibilityState: string; postMessage(m: unknown): void; focus(): Promise<unknown> }
 interface WorkerScope {
@@ -189,9 +189,9 @@ async function file(req: Request, cache: Cache, entry: Entry): Promise<Response>
 
 /* ───────────── Background fetch ───────────── */
 
-const WORDS: Record<string, { saved: string; savedMany: string; failed: string }> = {
-  en: { saved: 'Ready to watch offline', savedMany: '{n} titles ready to watch offline', failed: 'Download paused' },
-  fr: { saved: 'Prêt à regarder hors connexion', savedMany: '{n} titres prêts à regarder hors connexion', failed: 'Téléchargement en pause' }
+const WORDS: Record<string, { saved: string; savedMany: string; failed: string; full: string }> = {
+  en: { saved: 'Ready to watch offline', savedMany: '{n} titles ready to watch offline', failed: 'Download paused', full: 'Not enough room' },
+  fr: { saved: 'Prêt à regarder hors connexion', savedMany: '{n} titres prêts à regarder hors connexion', failed: 'Téléchargement en pause', full: 'Pas assez de place' }
 };
 const words = async () => WORDS[(await getContext().catch(() => undefined))?.lang === 'fr' ? 'fr' : 'en'];
 
@@ -206,11 +206,12 @@ async function settled(event: BgFetchEvent, outcome: 'success' | 'fail' | 'abort
   const id = event.registration.id;
   if (!id.startsWith('seedy:')) return;
   const records = await event.registration.matchAll().catch(() => []);
-  const entries = await settleBackground(id, records, outcome).catch(() => []);
+  const entries = await settleBackground(id, records, outcome, event.registration.failureReason === 'quota-exceeded').catch(() => []);
   const w = await words();
   if (event.updateUI && outcome !== 'abort' && entries.length) {
     const done = entries.filter((e) => e.state === 'done');
-    const title = done.length < entries.length ? `${entries.find((e) => e.state !== 'done')?.name ?? ''} · ${w.failed}`
+    const left = entries.find((e) => e.error === FULL) ?? entries.find((e) => e.state !== 'done');
+    const title = left ? `${left.name} · ${left.error === FULL ? w.full : w.failed}`
       : done.length === 1 ? `${done[0].name} · ${w.saved}` : w.savedMany.replace('{n}', String(done.length));
     await event.updateUI({ title }).catch(() => undefined);
   }
