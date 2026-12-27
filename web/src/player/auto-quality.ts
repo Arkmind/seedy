@@ -29,6 +29,8 @@ const DRIES_MS = 180_000;
 export const RAISE_AFTER_MS = 120_000;
 const RAISE_FAILED_MS = 300_000;
 const RAISE_AT_MOST_MS = 1_800_000;
+/* What the connection must carry for a better stream, over what that one takes. */
+const RAISE_MARGIN = 1.2;
 
 /* How fast the stream came in lately, from the time bytes were on their way: waiting for the server to convert, or for
    the buffer to need more, says nothing about the connection. */
@@ -87,6 +89,8 @@ export interface Playing {
   most: number;
   /* A better stream is worth asking for: not when the file already plays as it is. */
   canRaise: boolean;
+  /* What the file takes, when only the limit keeps the server from sending it as it is. */
+  file?: number;
   /* What's loaded past the picture, in milliseconds, when it's known. */
   ahead?: number;
 }
@@ -195,7 +199,7 @@ export class AutoQuality {
     return to !== undefined && to < Math.min(this.cap ?? Infinity, most) ? to : null;
   }
 
-  private raise(now: number, { need, most }: Playing): number | null {
+  private raise(now: number, { need, most, file }: Playing): number | null {
     const from = this.cap;
     if (from === null || from >= most) return null;
     if (this.steadyMs < this.holdMs) return null;
@@ -204,10 +208,12 @@ export class AutoQuality {
     const speed = this.link.atWorst(now);
     if (speed === null) return null;
     const below = now - this.tooMuch.at < RAISE_AT_MOST_MS && speed < this.tooMuch.speed * 1.5 ? this.tooMuch.rate : Infinity;
-    const fits = this.steps.find((s) => s <= speed * 0.65 && s < below);
-    if (fits === undefined) return null;
-    const to = Math.min(fits, most);
-    return to >= from * 1.5 || (to === most && to > from) ? to : null;
+    const rates = [most, ...this.steps.filter((s) => s < most)];
+    // The lowest limit that lets the file through as it is: it takes its own rate then, not all it may.
+    const whole = file && file > from ? rates.filter((r) => r >= file).pop() : undefined;
+    // (Played faster, everything takes more.)
+    const carried = speed / RAISE_MARGIN / Math.max(1, need / from);
+    return rates.find((r) => r > from && r < below && r <= (whole ?? Infinity) && (r === whole ? file! : r) <= carried) ?? null;
   }
 
   /* The stream is to play at most at [to] from now on. */
@@ -220,6 +226,9 @@ export class AutoQuality {
       this.holdMs = Math.min(this.holdMs * 2, RAISE_AT_MOST_MS);
       this.tooMuch = { rate: was, at: now, speed: this.raised.speed };
       this.raised.at = -Infinity;
+    } else {
+      // The last time it went up did work.
+      this.holdMs = RAISE_AFTER_MS;
     }
     this.cap = to < this.steps[0] ? to : null;
     this.steadyMs = 0;

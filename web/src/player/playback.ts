@@ -195,6 +195,17 @@ function transcodeKind(url: string): ActiveStream['kind'] {
   return VIDEO_REASONS.test(reasons.join(',')) ? 'Transcoding' : 'Direct stream';
 }
 
+/* What [s]'s file takes, when it's converted only for taking more than was asked for: with a higher limit it comes as it
+   is, or is played as it is here. */
+function fileOverLimit(s: ActiveStream, o: StreamOptions): number | undefined {
+  const reasons = transcodeReasons(s.url);
+  const others = reasons.filter((r) => r !== 'ContainerBitrateExceedsLimit');
+  if (s.method !== 'Transcode' || others.length === reasons.length || o.convertVideo || o.forceTranscode || s.burnIn) return undefined;
+  const here = (o.remux && remuxAvailable() && remuxFixes(others) && remuxFits(s.source, o.profile ?? PROFILE_DEFAULTS, o.audioIndex))
+    || (o.soft && o.soft !== 'off' && softAvailable() && softFixes(others) && softDecodes(videoStream(s.source)) && softFits(videoStream(s.source), o.soft));
+  return here || !VIDEO_REASONS.test(others.join(',')) ? s.source.Bitrate : undefined;
+}
+
 /* [paused]: the stream opens without playing (Lumen would otherwise start it by itself). */
 async function requestStream(item: BaseItem, opts: StreamOptions, paused = false): Promise<ActiveStream> {
   /* Saved in this browser: it plays from there (offline/playback.ts). */
@@ -307,7 +318,7 @@ async function softStream(
 ): Promise<ActiveStream | null> {
   const v = videoStream(known);
   if (!softDecodes(v) || !softFits(v, mode)) return null;
-  if (mode !== 'always' && native && !(native.method === 'Transcode' && softFixes(native.url))) return null;
+  if (mode !== 'always' && native && !(native.method === 'Transcode' && softFixes(transcodeReasons(native.url)))) return null;
   const forceBurn = !!opts.burnSubtitle && opts.subtitleIndex >= 0;
   const res = await getPlaybackInfo(item.Id, {
     ...body,
@@ -1050,7 +1061,7 @@ export class PlaybackSession {
     const need = this.rate(s) * m.playbackRate;
     // Going up may break the picture off for a moment: not for a whole watch-together group.
     const canRaise = s.method === 'Transcode' && !this.events.together?.();
-    const to = this.auto.next(now, { waiting, need, most: this.opts.maxBitrate, canRaise, ahead: this.left() * 1000 });
+    const to = this.auto.next(now, { waiting, need, most: this.opts.maxBitrate, canRaise, ahead: this.left() * 1000, file: canRaise ? fileOverLimit(s, this.opts) : undefined });
     if (to !== null) void this.fitTo(to, need, waiting);
   }
 

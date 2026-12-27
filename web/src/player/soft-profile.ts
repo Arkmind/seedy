@@ -59,8 +59,7 @@ const FIXABLE = new Set([
 /* Why the server converts a stream, from its address ("VideoCodecNotSupported", "AudioChannelsNotSupported"…). */
 export const transcodeReasons = (url: string) => (new URL(url, 'http://x').searchParams.get('TranscodeReasons') ?? '').split(',').filter(Boolean);
 
-export function softFixes(transcodingUrl: string): boolean {
-  const reasons = transcodeReasons(transcodingUrl);
+export function softFixes(reasons: string[]): boolean {
   return reasons.length > 0 && reasons.every((r) => FIXABLE.has(r)) && reasons.some((r) => /^Video|^RefFrames|^Anamorphic/.test(r));
 }
 
