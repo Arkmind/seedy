@@ -367,7 +367,10 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
   const isMovie = item.Type === 'Movie';
   useTitle(itemTitle(item));
 
-  const mediaRef = useRef<HTMLVideoElement>(null);
+  /* Two <video>s, one behind the other: another stream of the title loads on the one behind and takes over from there. */
+  const videos = [useRef<HTMLVideoElement>(null), useRef<HTMLVideoElement>(null)];
+  const [front, setFront] = useState(0);
+  const mediaRef = videos[front];
   /* Where the experimental player draws, and what the controls drive: the <video> element or that player. */
   const softRef = useRef<HTMLDivElement>(null);
   const bridgeRef = useRef<MediaBridge | null>(null);
@@ -588,6 +591,8 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
       if (opts.auto) opts.maxBitrate = bitrateFor('auto', loc);
       const sess = new PlaybackSession(itemRef.current, el, {
         onStream: (st) => setStream(st),
+        back: () => videos.map((v) => v.current).find((v) => v !== el.video) ?? null,
+        onFront: (v) => setFront(videos.findIndex((r) => r.current === v)),
         onFatal: (code, st, part) => onFatalRef.current(code, st, part),
         onAway: (gone, reopened) => {
           setAway(gone);
@@ -744,7 +749,7 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
   const source: MediaSource | undefined = stream?.source ?? item.MediaSources?.find((s) => s.Id === optsRef.current.mediaSourceId) ?? ms0;
   const subs = subtitleStreams(source);
   const auds = audioStreams(source);
-  const subKey = stream ? `${stream.source.Id}:${stream.playSessionId}:${stream.burnIn ? 'b' : 't'}` : '';
+  const subKey = stream ? `${stream.source.Id}:${stream.burnIn ? 'b' : 't'}` : '';
   useEffect(() => {
     setLoaded(null);
     if (!stream || subIndex < 0 || stream.burnIn) return;
@@ -797,7 +802,8 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
     ];
     evs.forEach(([e, fn]) => v.addEventListener(e, fn));
     return () => evs.forEach(([e, fn]) => v.removeEventListener(e, fn));
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [front]);
   const textCues: Cue[] = loaded?.kind === 'vtt' ? loaded.cues : NO_CUES;
   const soft = stream?.engine === 'soft';
   /* (The experimental player has no text tracks: Seedy draws every subtitle over it.) */
@@ -1447,14 +1453,19 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
         </div>
       )}
 
-      <video
-        ref={mediaRef}
-        class={'pl-video' + (endShown ? ' is-tile' : '') + (settled ? ' is-settled' : '') + (isAudio || soft ? ' is-hidden' : '')}
-        style={videoStyle}
-        playsInline
-        preload="auto"
-        aria-label={item.Name}
-      />
+      {videos.map((ref, i) => (
+        <video
+          key={i}
+          ref={ref}
+          class={'pl-video' + (endShown ? ' is-tile' : '') + (settled ? ' is-settled' : '') + (i !== front ? ' is-back' : '')
+            + (isAudio || soft || (i !== front && endShown) ? ' is-hidden' : '')}
+          style={videoStyle}
+          playsInline
+          preload="auto"
+          aria-label={i === front ? item.Name : undefined}
+          aria-hidden={i === front ? undefined : 'true'}
+        />
+      ))}
       <div
         ref={softRef}
         class={'pl-video pl-soft' + (endShown ? ' is-tile' : '') + (settled ? ' is-settled' : '') + (soft ? '' : ' is-hidden')}

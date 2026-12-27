@@ -19,6 +19,8 @@
 .pl-video.is-tile { border-radius: var(--r-card); }
 .pl-video.is-settled { transition: none; }
 .pl-video.is-hidden { visibility: hidden; }
+/* The other <video>, where the next stream loads (playback.ts handOver): under the one that plays, ready to show. */
+.pl-video.is-back { z-index: -1; pointer-events: none; }
 /* The experimental player's canvas (soft-media.ts), one box per player. */
 .pl-soft { overflow: hidden; }
 .pl-soft-box { position: absolute; inset: 0; }

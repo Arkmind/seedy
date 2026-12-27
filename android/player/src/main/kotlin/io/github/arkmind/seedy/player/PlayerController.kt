@@ -3,6 +3,7 @@ package io.github.arkmind.seedy.player
 import kotlinx.coroutines.Deferred
 import android.content.Context
 import android.net.Uri
+import android.os.Handler
 import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -17,6 +18,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
@@ -25,9 +27,13 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlaybackException
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
+import androidx.media3.exoplayer.hls.HlsManifest
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
+import androidx.media3.exoplayer.source.TrackGroupArray
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.exoplayer.upstream.Loader
 import androidx.media3.session.MediaSession
@@ -198,6 +204,10 @@ class PlayerController(
     private val auto = AutoQuality()
     private val meter = LinkMeter(DefaultBandwidthMeter.getSingletonInstance(context))
     private var fitting: Job? = null
+    /** The stream loading behind this one, to take over from it without a break. */
+    private var upcoming: Handover? = null
+    private val tracks = DefaultTrackSelector(context)
+    private val sources = DefaultMediaSourceFactory(context)
 
     private fun bitrate(q: Quality) = if (q == Quality.Auto) minOf(autoBitrate, auto.cap ?: Int.MAX_VALUE) else q.bitrate
 
@@ -235,7 +245,12 @@ class PlayerController(
     private val buffer = Connection.loadControl(context)
 
     val exo: ExoPlayer = ExoPlayer.Builder(context)
+        // A second video decoder gets the next stream's first picture ready while this one plays (a device with only one
+        // to give does without: the picture holds a moment there).
+        .setRenderersFactory(DefaultRenderersFactory(context).experimentalSetEnableMediaCodecVideoRendererPrewarming(true))
         .setLoadControl(buffer)
+        .setTrackSelector(tracks)
+        .setMediaSourceFactory(sources)
         .setBandwidthMeter(meter)
         .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         .setHandleAudioBecomingNoisy(true)
@@ -254,9 +269,10 @@ class PlayerController(
      */
     private val mediaSession = MediaSession.Builder(context, object : ForwardingPlayer(exo) {
         private val episode get() = item?.type == BaseItemKind.EPISODE
-        override fun getAvailableCommands(): Player.Commands =
-            if (episode) super.getAvailableCommands().buildUpon().add(Player.COMMAND_SEEK_TO_NEXT).build() else super.getAvailableCommands()
-        override fun isCommandAvailable(command: Int) = (episode && command == Player.COMMAND_SEEK_TO_NEXT) || super.isCommandAvailable(command)
+        // (A second stream waiting to take over isn't something to go on to.)
+        override fun getAvailableCommands(): Player.Commands = super.getAvailableCommands().buildUpon()
+            .remove(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM).removeIf(Player.COMMAND_SEEK_TO_NEXT, !episode).addIf(Player.COMMAND_SEEK_TO_NEXT, episode).build()
+        override fun isCommandAvailable(command: Int) = availableCommands.contains(command)
         override fun seekToNext() = playNext()
     }).setId("seedy-player-${UUID.randomUUID()}").build()
 
@@ -268,6 +284,8 @@ class PlayerController(
 
     private var item: BaseItemDto? = null
     private var stream: ActiveStream? = null
+    /** The player's side of [stream] (null for a saved title). */
+    private var playing: HandoverSource? = null
     /** Settings · Downloads: titles saved on the device play from it; offline, only they play. */
     private val offline = (context.applicationContext as CoreOwner).core.offline
     private val offlineKey = OfflineSync.keyOf(session)
@@ -394,6 +412,7 @@ class PlayerController(
             _state.update { it.copy(buffering = playbackState == Player.STATE_BUFFERING) }
             if (playbackState == Player.STATE_READY) {
                 buffer.cushion = false
+                buffer.handover = upcoming != null
                 _state.update { it.copy(reconnecting = false) }
             }
             // (Without a stream it's the last title, playing on while the next one opens.)
@@ -413,13 +432,15 @@ class PlayerController(
 
         override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
             if (reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION) auto.moved()
+            val next = upcoming ?: return
+            if (newPosition.mediaItemIndex > 0) return takeOver(next)
+            // Moved past where this stream ends, or back to what it no longer holds: the next one plays from there.
+            if (reason == Player.DISCONTINUITY_REASON_SEEK && newPosition.positionMs !in oldPosition.positionMs until next.atMs) exo.seekTo(1, newPosition.positionMs)
         }
 
         // A conversion's picture is only known once it's here (the server may make it smaller).
-        override fun onRenderedFirstFrame() {
-            val s = stream ?: return
-            if (s.method == PlayMethod.TRANSCODE) _state.update { it.copy(streamLabel = label(s, exo.videoFormat)) }
-        }
+        override fun onRenderedFirstFrame() = showPicture()
+        override fun onVideoSizeChanged(videoSize: VideoSize) = showPicture()
 
         override fun onTracksChanged(tracks: Tracks) = applyFileTracks()
 
@@ -431,6 +452,11 @@ class PlayerController(
         override fun onPlayerError(error: PlaybackException) {
             if (stream != null) onError(error)
         }
+    }
+
+    private fun showPicture() {
+        val s = stream ?: return
+        if (s.method == PlayMethod.TRANSCODE) _state.update { it.copy(streamLabel = label(s, exo.videoFormat)) }
     }
 
     init {
@@ -573,18 +599,18 @@ class PlayerController(
         }
         // Another title took its place while the server answered.
         if (item?.id != it.id) return false
+        dropUpcoming()
         val old = stream
         val from = if (here) position() else opts.startTicks / 10_000
         stream = s
         auto.moved()
-        val media = MediaItem.Builder().setUri(s.url).setMediaMetadata(metadata(it))
-            .apply { if (s.isHls) setMimeType(MimeTypes.APPLICATION_M3U8) }.build()
         val wasPlaying = exo.playWhenReady
         OneDecoder.free()
-        if (local != null) exo.setMediaSource(local.second, from) else exo.setMediaItem(media, from)
+        playing = if (local != null) null else HandoverSource(source(it, s))
+        exo.setMediaSource(playing ?: local!!.second, from)
         exo.prepare()
         exo.playWhenReady = if (keepPaused) wasPlaying else true
-        if (old != null && old.playSessionId != s.playSessionId) scope.launch { streams.stopEncoding(old); streams.closeLive(old) }
+        if (old != null && old.playSessionId != s.playSessionId) letGo(old)
         _state.update { st ->
             st.copy(
                 audio = s.audioStreams, subtitles = s.subtitleStreams, audioIndex = s.audioIndex, subtitleIndex = s.subtitleIndex,
@@ -594,6 +620,81 @@ class PlayerController(
         loadText(s.subtitleIndex)
         applyFileTracks()
         return true
+    }
+
+    private fun source(it: BaseItemDto, s: ActiveStream): MediaSource = sources.createMediaSource(
+        MediaItem.Builder().setUri(s.url).setMediaMetadata(metadata(it)).apply { if (s.isHls) setMimeType(MimeTypes.APPLICATION_M3U8) }.build(),
+    )
+
+    /**
+     * Asks for a stream with [opts] and loads it behind the one playing, from where that one has loaded up to; it takes
+     * over there ([takeOver]). Too little time left for that: it opens in its place at once. False when there's none.
+     * [was]: what Auto kept to before.
+     */
+    private suspend fun handOver(opts: StreamOptions, was: Int?): Boolean {
+        val it = item ?: return false
+        val s = stream ?: return false
+        val from = playing ?: return openStream(opts, keepPaused = true, quiet = true, here = true)
+        val next = runCatching { streams.request(it, opts) }.getOrNull() ?: return false
+        if (stream !== s || playing !== from) {
+            letGo(next)
+            return false
+        }
+        val at = handoverAt(s, _clock.value.durationMs) ?: return openStream(opts, keepPaused = true, quiet = true, ready = next, here = true)
+        lateinit var handover: Handover
+        val source = HandoverSource(source(it, next), fromMs = at) { groups -> if (next.method == PlayMethod.DIRECT_PLAY) keepAudio(handover, groups) }
+        handover = Handover(next, source, at, was)
+        upcoming = handover
+        buffer.handover = true
+        exo.addMediaSource(source)
+        // (After the next one is in the playlist, or this one's end would be the title's.)
+        Handler(exo.playbackLooper).post { from.cut(at) }
+        return true
+    }
+
+    /** Where [s] can hand over: the end of the piece it's loading. Null when it plays there too soon, or ends about there. */
+    private fun handoverAt(s: ActiveStream, durationMs: Long): Long? {
+        if (exo.playbackState != Player.STATE_READY) return null
+        val loaded = exo.bufferedPosition
+        val pieces = (exo.currentManifest as? HlsManifest)?.takeIf { s.isHls }?.mediaPlaylist?.segments
+        val at = pieces?.firstOrNull { p -> p.relativeStartTimeUs >= loaded * 1000 }?.let { p -> (p.relativeStartTimeUs + 999) / 1000 } ?: loaded
+        return at.takeIf { it - exo.currentPosition > HANDOVER_MS && durationMs - it > 2 * HANDOVER_MS }
+    }
+
+    /** The file that takes over plays the sound track chosen here, not its first one (on ExoPlayer's playback thread). */
+    private fun keepAudio(handover: Handover, groups: TrackGroupArray) {
+        val group = (0 until groups.length).map { groups[it] }.filter { it.type == C.TRACK_TYPE_AUDIO }.getOrNull(audioPlace(handover.stream, handover.stream.audioIndex)) ?: return
+        val pick = TrackSelectionOverride(group, 0)
+        handover.audio = pick
+        tracks.setParameters(tracks.parameters.buildUpon().addOverride(pick))
+    }
+
+    /** The stream that was loading behind plays now; the last one's conversion ends. */
+    private fun takeOver(next: Handover) {
+        val old = stream ?: return
+        upcoming = null
+        buffer.handover = exo.playbackState == Player.STATE_BUFFERING
+        playing = next.source
+        val s = next.stream.copy(subtitleIndex = old.subtitleIndex, options = next.stream.options.copy(subtitleIndex = old.options.subtitleIndex))
+        stream = s
+        auto.moved()
+        exo.removeMediaItem(0)
+        letGo(old)
+        _state.update { it.copy(method = s.method, streamLabel = label(s, exo.videoFormat), autoLowered = lowered(it.quality), burntIn = s.burnIn) }
+        if (s.burnIn != old.burnIn) loadText(s.subtitleIndex)
+        report()
+    }
+
+    /** The stream loading behind isn't wanted any more: something else opens instead. */
+    private fun dropUpcoming() {
+        upcoming?.let { letGo(it.stream) }
+        upcoming = null
+        buffer.handover = false
+    }
+
+    /** The server can stop converting [s] and free what it holds. */
+    private fun letGo(s: ActiveStream) {
+        CoroutineScope(Dispatchers.IO).launch { streams.stopEncoding(s); streams.closeLive(s) }
     }
 
     /**
@@ -636,8 +737,8 @@ class PlayerController(
         val groups = exo.currentTracks.groups
         if (s.method == PlayMethod.DIRECT_PLAY) {
             val audioGroups = groups.filter { it.type == C.TRACK_TYPE_AUDIO }
-            val audioPos = s.audioStreams.filter { !it.isExternal }.sortedBy { it.index }.indexOfFirst { it.index == _state.value.audioIndex }
-            audioGroups.getOrNull(audioPos)?.let { params.setOverrideForType(TrackSelectionOverride(it.mediaTrackGroup, 0)) }
+            audioGroups.getOrNull(audioPlace(s, _state.value.audioIndex))?.let { params.setOverrideForType(TrackSelectionOverride(it.mediaTrackGroup, 0)) }
+            upcoming?.audio?.let(params::addOverride)
         }
         val sub = s.subtitleStreams.firstOrNull { it.index == _state.value.subtitleIndex }
         val picture = sub != null && !sub.isTextSubtitleStream && s.method == PlayMethod.DIRECT_PLAY
@@ -651,6 +752,10 @@ class PlayerController(
         }
         exo.trackSelectionParameters = params.build()
     }
+
+    /** Which of the file's own sound tracks [index] is. */
+    private fun audioPlace(s: ActiveStream, index: Int?): Int =
+        s.audioStreams.filter { !it.isExternal }.sortedBy { it.index }.indexOfFirst { it.index == index }
 
     private fun loadText(index: Int) {
         val load = ++textLoads
@@ -767,8 +872,8 @@ class PlayerController(
         val s = stream ?: return
         fitting?.cancel()
         _state.update { it.copy(audioIndex = index) }
-        if (s.method == PlayMethod.DIRECT_PLAY) {
-            stream = s.copy(audioIndex = index)
+        if (s.method == PlayMethod.DIRECT_PLAY && upcoming == null) {
+            stream = s.copy(audioIndex = index, options = s.options.copy(audioIndex = index))
             applyFileTracks()
             report()
         } else {
@@ -784,7 +889,7 @@ class PlayerController(
         when {
             // A saved copy: what it holds, nothing to ask the server for.
             s.local -> {
-                stream = s.copy(subtitleIndex = index)
+                stream = s.copy(subtitleIndex = index, options = s.options.copy(subtitleIndex = index))
                 loadText(index)
                 applyFileTracks()
                 report()
@@ -794,8 +899,11 @@ class PlayerController(
                 reopen(s.options.copy(subtitleIndex = index, forceTranscode = true))
             // Leaving a burnt-in subtitle: back to the plain stream.
             s.burnIn -> reopen(s.options.copy(subtitleIndex = index, forceTranscode = false))
+            // (Picture subtitles are part of the stream: the one loading behind has the last choice.)
+            upcoming != null && listOf(sub, s.subtitleStreams.firstOrNull { it.index == s.subtitleIndex }).any { it != null && !it.isTextSubtitleStream } ->
+                reopen(s.options.copy(subtitleIndex = index))
             else -> {
-                stream = s.copy(subtitleIndex = index)
+                stream = s.copy(subtitleIndex = index, options = s.options.copy(subtitleIndex = index))
                 loadText(index)
                 applyFileTracks()
                 report()
@@ -931,8 +1039,8 @@ class PlayerController(
     }
 
     /**
-     * Auto and the connection ([AutoQuality]), a few times a second: a stream it doesn't carry is opened again where it
-     * is at a rate it does. Not for live channels (their source sets the rate) nor saved titles.
+     * Auto and the connection ([AutoQuality]), a few times a second: a stream it doesn't carry gives way to one it does,
+     * behind the picture while there's something left to play. Not for live channels (their source sets the rate) nor saved titles.
      */
     private fun fitConnection() {
         val (ms, bytes) = meter.take()
@@ -942,14 +1050,14 @@ class PlayerController(
         val s = stream ?: return
         val st = _state.value
         if (st.quality != Quality.Auto || s.local || st.live || !st.wantsPlay || st.reconnecting || st.problem != null || st.ended || skips.waiting != null) return
-        if (fitting?.isActive == true) return
+        if (fitting?.isActive == true || upcoming != null) return
         val waiting = when (exo.playbackState) {
             Player.STATE_BUFFERING -> true
             Player.STATE_READY -> false
             else -> return
         }
-        val to = auto.next(now, waiting, streamRate(s), autoBitrate, canRaise = s.method == PlayMethod.TRANSCODE) ?: return
-        fitting = scope.launch { fitTo(to) }
+        val to = auto.next(now, waiting, streamRate(s), autoBitrate, canRaise = s.method == PlayMethod.TRANSCODE, aheadMs = exo.totalBufferedDuration) ?: return
+        fitting = scope.launch { fitTo(to, dry = waiting) }
     }
 
     /** What [s] takes, in bits per second: the file's own rate when it's sent as it is, else what the server says of its conversion. */
@@ -959,8 +1067,8 @@ class PlayerController(
         return ((minOf(own ?: file ?: Long.MAX_VALUE, s.options.maxBitrate.toLong())) * exo.playbackParameters.speed).toLong()
     }
 
-    /** Opens the stream again at most at [cap]; when the server has none, this one goes on. */
-    private suspend fun fitTo(cap: Int) {
+    /** Goes on with a stream at most at [cap]; when the server has none, this one goes on. [dry]: the picture already waits. */
+    private suspend fun fitTo(cap: Int, dry: Boolean) {
         val s = stream ?: return
         val was = auto.cap
         var opened = false
@@ -969,11 +1077,12 @@ class PlayerController(
         auto.changed(cap, at)
         try {
             if (started) reportNow { streams.reportProgress(it) }
-            opened = openStream(s.options.copy(maxBitrate = bitrate(Quality.Auto), startTicks = position() * 10_000), keepPaused = true, quiet = true, here = true)
+            val opts = s.options.copy(maxBitrate = bitrate(Quality.Auto), startTicks = position() * 10_000)
+            opened = if (dry) openStream(opts, keepPaused = true, quiet = true, here = true) else handOver(opts, was)
         } finally {
             val now = SystemClock.elapsedRealtime()
             if (opened) {
-                buffer.cushion = cap < (was ?: autoBitrate)
+                buffer.cushion = upcoming == null && cap < (was ?: autoBitrate)
                 AutoQuality.remember(Network.connection(context, session), auto.cap, now)
             } else {
                 auto.refused(was, now)
@@ -989,9 +1098,16 @@ class PlayerController(
             if (!session.offline) return reopen(s.options)
             return _state.update { it.copy(problem = "media", loading = false, reconnecting = false) }
         }
+        val failed = upcoming
+        dropUpcoming()
         // The connection dropped once it was playing: open it again where it stood, waiting a little longer each time.
         val status = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
         if (s != null && started && Connection.lost(error.errorCode, status) && reconnect()) return
+        // The stream meant to take over broke: this one goes on by itself.
+        if (s != null && failed != null) {
+            auto.refused(failed.was, SystemClock.elapsedRealtime())
+            return reopen(s.options)
+        }
         // A stream this device turned out not to decode or read: the server converts it, a step further each time.
         val mime = (error as? ExoPlaybackException)?.takeIf { it.type == ExoPlaybackException.TYPE_RENDERER }?.rendererFormat?.sampleMimeType
         val unreadable = error.cause is Loader.UnexpectedLoaderException
@@ -1020,7 +1136,7 @@ class PlayerController(
             delay(wait)
             val s = stream
             if (item?.id != id || s == null) return@launch
-            val ok = if (s.method == PlayMethod.DIRECT_PLAY) {
+            val ok = if (s.method == PlayMethod.DIRECT_PLAY && exo.mediaItemCount == 1) {
                 exo.prepare()
                 true
             } else {
@@ -1134,7 +1250,7 @@ class PlayerController(
             scope.launch {
                 while (isActive) {
                     delay(30_000)
-                    stream?.takeIf { it.method != PlayMethod.DIRECT_PLAY }?.let { streams.ping(it) }
+                    listOfNotNull(stream, upcoming?.stream).filter { it.method != PlayMethod.DIRECT_PLAY }.forEach { streams.ping(it) }
                 }
             },
         )
@@ -1148,7 +1264,7 @@ class PlayerController(
         val dur = exo.duration.takeIf { it > 0 } ?: ((item?.runTimeTicks ?: 0L) / 10_000)
         val st = _state.value
         val lines = text?.at(pos, st.subtitleOffsetMs).orEmpty()
-        _clock.value = PlayerClock(skipping ?: pos, dur, exo.bufferedPosition)
+        _clock.value = PlayerClock(skipping ?: pos, dur, if (upcoming == null) exo.bufferedPosition else pos + exo.totalBufferedDuration)
         // While skips add up the video is about to be elsewhere: nothing comes up or gets skipped until it's there.
         if (skipping != null) {
             if (lines != st.lines) _state.update { it.copy(lines = lines) }
@@ -1330,6 +1446,7 @@ class PlayerController(
         fitting?.cancel()
         starting?.cancel()
         r?.let { tellStop(it, told = started, letGo = true) }
+        dropUpcoming()
         started = false
         stream = null
     }
@@ -1422,6 +1539,9 @@ class PlayerController(
 
     private suspend fun <T> withIo(block: suspend () -> T): T = withContext(kotlinx.coroutines.Dispatchers.IO) { block() }
 }
+
+/** A stream hands over to the next one with at least this much left to play: the time to get the first of it. */
+private const val HANDOVER_MS = 3_000L
 
 /** The screen's longer side in pixels: "Screen size" for the largest picture when converting. */
 private fun screenWidth(context: Context): Int? {

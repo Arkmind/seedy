@@ -85,17 +85,25 @@ object Connection {
     )
 }
 
-/** [inner], waiting for [Connection.CushionMs] to be in before it starts while [cushion] is on. */
+/**
+ * [inner], waiting for [Connection.CushionMs] to be in before it starts while [cushion] is on. A stream that hands over to
+ * a lighter one ([handover]) waits no longer than that either, should it run out before the next one is there.
+ */
 @OptIn(UnstableApi::class)
 class CushionedLoadControl(private val inner: LoadControl) : LoadControl {
     /** Set by the player, read on ExoPlayer's playback thread. */
     @Volatile
     var cushion = false
 
+    @Volatile
+    var handover = false
+
     override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean {
+        val enough = parameters.bufferedDurationUs >= Connection.CushionMs * 1_000L * parameters.playbackSpeed
+        if (handover && enough) return true
         if (!inner.shouldStartPlayback(parameters)) return false
         // (With the buffer full, or all of it in, there's nothing more to wait for.)
-        return !cushion || parameters.bufferedDurationUs >= Connection.CushionMs * 1_000L * parameters.playbackSpeed || !inner.shouldContinueLoading(parameters)
+        return !cushion || enough || !inner.shouldContinueLoading(parameters)
     }
 
     override fun onPrepared(playerId: PlayerId) = inner.onPrepared(playerId)
