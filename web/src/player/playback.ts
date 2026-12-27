@@ -404,6 +404,9 @@ const AWAY_LIMIT_MS = 10 * 60_000;
    once in this long; more often, it's an error (or the server converts it, for the experimental player). */
 const REOPEN_MS = 60_000;
 
+/* hls.js plays the server's conversions here, not the browser itself. */
+const hlsJs = () => Hls.isSupported() && !(isSafari() && browserSupport().nativeHls);
+
 function bufferedEnd(r: TimeRanges): number {
   try { return r.length ? r.end(r.length - 1) : 0; } catch { return 0; }
 }
@@ -416,6 +419,18 @@ const BEHIND = 0.7;
 /* What a lighter stream loads before it plays, and how long it's given. */
 const CUSHION_SECONDS = 4;
 const CUSHION_MS = 15_000;
+/* A stream loading behind the one that plays (handOver): how far ahead it takes over at most (the server needs a few
+   seconds to start converting), how much of it must be there, how much the one that plays must have left for it to be
+   worth trying, and how long it's given. */
+const HANDOVER_SECONDS = 8;
+const HANDOVER_LATEST_SECONDS = 20;
+const HANDOVER_READY_SECONDS = 3;
+const HANDOVER_LEAST_SECONDS = 1;
+/* A better stream that takes so long that this is all the one that plays has left isn't worth it. */
+const HANDOVER_ENOUGH_SECONDS = 6;
+const HANDOVER_MS = 30_000;
+/* How close to its place it takes over: about a frame. */
+const HANDOVER_SLACK = 0.04;
 
 /* How far the element has loaded from where it plays, or null before it knows. */
 function loadedTo(el: HTMLVideoElement): number | null {
@@ -424,8 +439,27 @@ function loadedTo(el: HTMLVideoElement): number | null {
   return null;
 }
 
+/* The stream loading on the page's other <video>, to take over from the one that plays at [from] (film seconds). */
+interface NextStream {
+  stream: ActiveStream;
+  el: HTMLVideoElement;
+  hls: Hls | null;
+  from: number;
+  /* How far ahead of the video that was. */
+  lead: number;
+  timer: number;
+  /* Taking over now: its element has been told to play. */
+  going: boolean;
+  /* Over: it plays, it takes over before it can (the one that plays ran dry), or it won't do. */
+  done(how: 'plays' | 'loads' | null): void;
+}
+
 export interface SessionEvents {
   onStream(stream: ActiveStream): void;
+  /* The page's other <video>, behind the one that plays, for the next stream to load on; [onFront]: it's the one that
+     plays from now on. */
+  back?(): HTMLVideoElement | null;
+  onFront?(video: HTMLVideoElement): void;
   /* [part]: what the browser failed on, when it's about the stream itself. */
   onFatal(code: string, stream: ActiveStream, part?: FailedPart): void;
   /* Where the experimental player draws. */
@@ -458,6 +492,9 @@ export class PlaybackSession {
   /* The next stream opens paused (a change made while paused). */
   private openPaused = false;
   private hls: Hls | null = null;
+  /* The stream loading behind this one (handOver), or being asked for. */
+  private next: NextStream | null = null;
+  private asked = false;
   private seq = 0;
   private progressTimer = 0;
   private pingTimer = 0;
@@ -543,12 +580,19 @@ export class PlaybackSession {
     }
   }
 
+  /* The server's stream for [opts], within what "Auto" keeps to. */
+  private async request(opts: StreamOptions, paused: boolean): Promise<ActiveStream> {
+    const asked = this.fitted(opts);
+    const stream = await requestStream(this.item, asked, paused);
+    if (asked !== opts && stream.method === 'Transcode') stream.lowered = asked.maxBitrate;
+    return stream;
+  }
+
   private async openStream(opts: Partial<StreamOptions>): Promise<ActiveStream | null> {
     const my = ++this.seq;
+    this.dropNext();
     const next = { ...this.opts, ...opts };
-    const asked = this.fitted(next);
-    const stream = await requestStream(this.item, asked, this.openPaused || !!this.events.together?.());
-    if (asked !== next && stream.method === 'Transcode') stream.lowered = asked.maxBitrate;
+    const stream = await this.request(next, this.openPaused || !!this.events.together?.());
     const drop = () => {
       stream.remux?.probe.discard();
       if (stream.method !== 'DirectPlay') void stopEncoding(stream.playSessionId);
@@ -614,38 +658,9 @@ export class PlaybackSession {
     const el = this.el;
     // The experimental player's copy for picture in picture would win over any src.
     if (el.srcObject) el.srcObject = null;
-    if (stream.isHls && Hls.isSupported() && !(isSafari() && browserSupport().nativeHls)) {
-      const hls = new Hls({
-        startPosition: startAt,
-        manifestLoadingTimeOut: 20000,
-        maxBufferLength: 30,
-        maxMaxBufferLength: 90,
-        backBufferLength: 60,
-        enableWorker: true
-      });
-      this.hls = hls;
-      hls.on(Hls.Events.ERROR, (_e, data) => {
-        if (!data.fatal || this.hls !== hls) return;
-        if (data.type === Hls.ErrorTypes.NETWORK_ERROR && this.netRetries < 3) {
-          this.netRetries++;
-          window.setTimeout(() => this.hls === hls && hls.startLoad(), 1000 * this.netRetries);
-          return;
-        }
-        if (data.type === Hls.ErrorTypes.MEDIA_ERROR && this.mediaRecoveries < 2 && !CODEC_ERRORS.has(data.details)) {
-          this.mediaRecoveries++;
-          hls.recoverMediaError();
-          return;
-        }
-        this.broke(data.type === Hls.ErrorTypes.NETWORK_ERROR ? 'network' : 'media', stream, hlsPart(data));
-      });
-      hls.on(Hls.Events.FRAG_LOADING, (_e, data) => {
-        this.fragment = data.frag;
-        this.counted = { at: 0, bytes: 0 };
-      });
-      hls.on(Hls.Events.FRAG_LOADED, () => this.countFragment());
+    if (stream.isHls && hlsJs()) {
       this.hlsStartAt = startAt;
-      hls.loadSource(stream.url);
-      hls.attachMedia(el);
+      this.hls = this.startHls(el, stream, startAt);
       return;
     }
     el.src = stream.url;
@@ -661,6 +676,42 @@ export class PlaybackSession {
       el.addEventListener('loadedmetadata', seek);
     }
     el.load();
+  }
+
+  /* hls.js playing [stream] on [el]: the page's video, or the other one behind it. */
+  private startHls(el: HTMLVideoElement, stream: ActiveStream, startAt: number): Hls {
+    const hls = new Hls({
+      startPosition: startAt,
+      manifestLoadingTimeOut: 20000,
+      maxBufferLength: 30,
+      maxMaxBufferLength: 90,
+      backBufferLength: 60,
+      enableWorker: true
+    });
+    hls.on(Hls.Events.ERROR, (_e, data) => {
+      if (data.fatal && this.next?.hls === hls) this.next.done(null);
+      if (!data.fatal || this.hls !== hls) return;
+      if (data.type === Hls.ErrorTypes.NETWORK_ERROR && this.netRetries < 3) {
+        this.netRetries++;
+        window.setTimeout(() => this.hls === hls && hls.startLoad(), 1000 * this.netRetries);
+        return;
+      }
+      if (data.type === Hls.ErrorTypes.MEDIA_ERROR && this.mediaRecoveries < 2 && !CODEC_ERRORS.has(data.details)) {
+        this.mediaRecoveries++;
+        hls.recoverMediaError();
+        return;
+      }
+      this.broke(data.type === Hls.ErrorTypes.NETWORK_ERROR ? 'network' : 'media', stream, hlsPart(data));
+    });
+    hls.on(Hls.Events.FRAG_LOADING, (_e, data) => {
+      if (this.hls !== hls) return;
+      this.fragment = data.frag;
+      this.counted = { at: 0, bytes: 0 };
+    });
+    hls.on(Hls.Events.FRAG_LOADED, () => { if (this.hls === hls) this.countFragment(); });
+    hls.loadSource(stream.url);
+    hls.attachMedia(el);
+    return hls;
   }
 
   /* A new experimental player for this stream (a track or quality change gets a fresh one too). */
@@ -978,6 +1029,8 @@ export class PlaybackSession {
     const now = performance.now();
     const since = this.look.at;
     this.look.at = now;
+    // (Another stream loading alongside takes its share of the connection.)
+    if (this.next || this.asked) return;
     this.count(s, since, now);
     // This computer slept, or the browser held the page back: no telling when the data came in.
     if (now - since > 5000) {
@@ -995,21 +1048,34 @@ export class PlaybackSession {
     const nearEnd = this.runtime > 0 && this.position() >= this.runtime - 5;
     if (!this.opts.auto || this.away || this.asking || m.paused || m.ended || nearEnd) return;
     const need = this.rate(s) * m.playbackRate;
-    // Going up breaks the picture off for a moment: not for a whole watch-together group.
+    // Going up may break the picture off for a moment: not for a whole watch-together group.
     const canRaise = s.method === 'Transcode' && !this.events.together?.();
-    const to = this.auto.next(now, { waiting, need, most: this.opts.maxBitrate, canRaise });
-    if (to !== null) void this.fitTo(to, need);
+    const to = this.auto.next(now, { waiting, need, most: this.opts.maxBitrate, canRaise, ahead: this.left() * 1000 });
+    if (to !== null) void this.fitTo(to, need, waiting);
   }
 
-  private async fitTo(to: number, need: number) {
+  /* [dry]: the picture already waits, so there's nothing to load another stream behind. */
+  private async fitTo(to: number, need: number, dry: boolean) {
     const s = this.stream;
     const was = this.auto.cap;
     const now = performance.now();
     const kbps = (n: number | null) => Math.round((n ?? 0) / 1000);
     console.info(`[seedy] auto quality: ${kbps(was ?? this.opts.maxBitrate)} → ${kbps(to)} kbps (takes ${kbps(need)}, the connection carries ${kbps(this.auto.speed(now))})`);
     this.auto.changed(to, now);
-    this.cushion = to < (was ?? Infinity);
     try {
+      const over = dry || !s ? null : await this.handOver(s, to > (was ?? Infinity), need);
+      if (over) {
+        rememberCap(this.auto.cap);
+        return;
+      }
+      // Something else took over meanwhile (another quality or track, the end).
+      if (this.stopped || this.stream !== s || this.opening) return;
+      // A better stream that didn't come isn't worth breaking the picture off for.
+      if (over === false && to > (was ?? Infinity)) {
+        this.auto.refused(was, performance.now());
+        return;
+      }
+      this.cushion = to < (was ?? Infinity);
       if (await this.change({}, 'QualityChange')) rememberCap(this.auto.cap);
     } catch {
       this.auto.refused(was, performance.now());
@@ -1018,6 +1084,152 @@ export class PlaybackSession {
     } finally {
       this.cushion = false;
     }
+  }
+
+  /* Loads the stream "Auto" now asks for on the page's other <video> while [cur] plays on, and goes over to it once it's
+     there: no loading in between. False when it didn't come, null when it can't be done that way; [cur] still plays.
+     [better]: than [cur], which will do. */
+  private async handOver(cur: ActiveStream, better: boolean, need: number): Promise<boolean | null> {
+    const el = this.events.back?.();
+    const video = this.el as HTMLVideoElement & { webkitDisplayingFullscreen?: boolean };
+    // The browser's own picture-in-picture and full screen stay with their element.
+    if (!el || document.pictureInPictureElement || video.webkitDisplayingFullscreen) return null;
+    if (this.left() < HANDOVER_LEAST_SECONDS) return null;
+    const my = ++this.seq;
+    this.asked = true;
+    let stream: ActiveStream;
+    try {
+      stream = await this.request({ ...this.opts, startSeconds: this.position() }, true);
+    } finally {
+      this.asked = false;
+    }
+    const fits = my === this.seq && !this.stopped && this.stream === cur && stream.engine === 'native' && !stream.timeOffset;
+    if (!fits) {
+      stream.remux?.probe.discard();
+      if (stream.method !== 'DirectPlay') void stopEncoding(stream.playSessionId);
+      return null;
+    }
+    // On a connection that's too slow, as late as what's loaded lasts: the most time for the next one to get ahead. (A
+    // file goes on coming in meanwhile, which can't be stopped: about half of the connection is still its own.)
+    const still = this.hls ? 0 : Math.min(0.5, (this.auto.speed(performance.now()) ?? 0) / need / 2);
+    const lead = Math.max(0, better ? Math.min(HANDOVER_SECONDS, this.left() - 1) : Math.min(HANDOVER_LATEST_SECONDS, this.left() / (1 - still) - 1));
+    const from = this.position() + lead;
+    // What this one has is enough to get there: the connection is the next one's now.
+    this.hls?.stopLoad();
+    const ok = await new Promise<boolean>((resolve) => {
+      const next: NextStream = { stream, el, hls: null, from, lead, timer: 0, going: false, done: () => undefined };
+      const until = performance.now() + HANDOVER_MS;
+      const failed = () => next.done(null);
+      next.done = (how) => {
+        window.clearInterval(next.timer);
+        el.removeEventListener('error', failed);
+        if (this.next !== next) return resolve(false);
+        this.next = null;
+        if (how) this.takeOver(next, cur, how === 'plays');
+        else this.discard(next);
+        resolve(!!how);
+      };
+      this.next = next;
+      el.muted = true;
+      if (stream.isHls && hlsJs()) next.hls = this.startHls(el, stream, from);
+      else {
+        el.addEventListener('error', failed);
+        el.addEventListener('loadedmetadata', () => { if (this.next === next) el.currentTime = next.from; }, { once: true });
+        el.src = stream.url;
+        el.load();
+      }
+      next.timer = window.setInterval(() => {
+        if (this.next !== next || next.going || this.media.paused) return;
+        if (performance.now() > until || (better && this.left() < HANDOVER_ENOUGH_SECONDS)) next.done(null);
+        // Nothing left to play meanwhile: the connection is all the next one's (a file's download can't be stopped).
+        else if (this.waiting) next.done('loads');
+        else this.tryNext(next);
+      }, 20);
+    });
+    if (!ok && this.stream === cur && !this.stopped) this.hls?.startLoad();
+    return ok;
+  }
+
+  /* What the stream that plays has left before it runs dry, in seconds. */
+  private left(): number {
+    return this.soft ? Infinity : (loadedTo(this.el) ?? 0) - this.el.currentTime;
+  }
+
+  /* Goes over to [next] once playback is where it starts and enough of it is there. */
+  private tryNext(next: NextStream) {
+    const { el } = next;
+    const t = this.position();
+    // Not there in time, or the viewer moved elsewhere: it takes over a little further on than where the video is now.
+    if (t > next.from + HANDOVER_SLACK * 2 || t < next.from - next.lead - 1) {
+      const loaded = loadedTo(el);
+      next.from = t + Math.max(0, Math.min(loaded !== null && loaded > t + 1 ? 0.3 : 1, this.left() - 0.1));
+      if (el.readyState >= HTMLMediaElement.HAVE_METADATA) el.currentTime = next.from;
+      return;
+    }
+    if (t < next.from - HANDOVER_SLACK) return;
+    const end = loadedTo(el);
+    const nearEnd = this.runtime > 0 && next.from >= this.runtime - HANDOVER_READY_SECONDS * 2;
+    const there = el.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA && !el.seeking && Math.abs(el.currentTime - next.from) < 0.2;
+    if (!there || end === null || (end - el.currentTime < HANDOVER_READY_SECONDS && !nearEnd)) return;
+    next.going = true;
+    el.playbackRate = this.media.playbackRate;
+    // (A browser that wants a click for each video says no: the usual way then.)
+    el.play().then(() => next.done('plays'), () => next.done(null));
+  }
+
+  /* [next]'s element comes to the front, [playing] or about to, and [cur] is let go. */
+  private takeOver(next: NextStream, cur: ActiveStream, playing: boolean) {
+    const at = this.position();
+    const was = { el: this.el, hls: this.hls };
+    was.el.removeEventListener('error', this.onMediaError);
+    next.el.addEventListener('error', this.onMediaError);
+    this.clearPendingSeek();
+    this.stream = next.stream;
+    this.opts = { ...this.opts, startSeconds: next.from };
+    this.hls = next.hls;
+    this.fragment = null;
+    this.hlsStartAt = 0;
+    this.netRetries = 0;
+    this.mediaRecoveries = 0;
+    this.media.takeOver(next.el, playing);
+    this.movedOn();
+    this.waiting = !playing;
+    if (!playing) {
+      const { el } = next;
+      const seek = () => { if (this.el === el && this.stream === next.stream) el.currentTime = at; };
+      if (el.readyState >= HTMLMediaElement.HAVE_METADATA) seek();
+      else el.addEventListener('loadedmetadata', seek, { once: true });
+      this.holdForCushion();
+      this.play();
+    }
+    this.stall = { ...this.stall, armed: true, time: -1, still: 0, flowing: 0 };
+    this.events.onFront?.(next.el);
+    this.dropSoft();
+    this.dropRemux();
+    this.clear(was.el, was.hls);
+    if (cur.method !== 'DirectPlay') void stopEncoding(cur.playSessionId);
+    this.events.onStream(next.stream);
+    if (cur.engine === 'soft' && !this.silent) recordDecoder(this.item.Id, false).catch(() => undefined);
+    this.schedule();
+    this.report('progress', 'QualityChange');
+  }
+
+  private discard(next: NextStream) {
+    this.clear(next.el, next.hls);
+    if (next.stream.method !== 'DirectPlay') void stopEncoding(next.stream.playSessionId);
+  }
+
+  /* The stream loading behind isn't wanted any more. */
+  private dropNext() {
+    this.next?.done(null);
+  }
+
+  /* Empties a <video> that plays nothing any more. */
+  private clear(el: HTMLVideoElement, hls: Hls | null) {
+    try { hls?.destroy(); } catch { /* already gone */ }
+    el.pause();
+    el.removeAttribute('src');
+    el.load();
   }
 
   /* Holds playback back until CUSHION_SECONDS are loaded, a while at most. */
@@ -1096,6 +1308,7 @@ export class PlaybackSession {
     this.stoppedAt = this.position();
     this.stopped = true;
     this.seq++;
+    this.dropNext();
     if (this.away) {
       window.clearTimeout(this.away.timer);
       this.away = null;

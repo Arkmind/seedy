@@ -22,6 +22,18 @@ class AutoQualityTest {
             }
             return null
         }
+
+        /** Plays [ms] with [ahead] ms loaded at first, which goes down or up with the connection. */
+        fun play(ms: Long, mbps: Double, ahead: Long, need: Long): Int? {
+            var left = ahead.toDouble()
+            repeat((ms / 200).toInt()) {
+                now += 200
+                auto.received(now, 200, (mbps * 1_000_000 / 8 / 5).toLong())
+                left += 200 * (mbps * 1_000_000 / need - 1)
+                auto.next(now, false, need, most, aheadMs = left.toLong())?.let { return it }
+            }
+            return null
+        }
     }
 
     @Test
@@ -105,7 +117,64 @@ class AutoQualityTest {
         assertEquals(6_000_000, r.run(1_000, 7.5, waiting = true, need = 20_000_000))
         r.auto.changed(6_000_000, r.now)
         assertNull(r.run(2 * AutoQuality.RaiseAfterMs - 2_000, 50.0, waiting = false, need = 6_000_000))
-        assertEquals(20_000_000, r.run(4_000, 50.0, waiting = false, need = 6_000_000))
+        // Not as far as what didn't work.
+        assertEquals(15_000_000, r.run(4_000, 50.0, waiting = false, need = 6_000_000))
+    }
+
+    @Test
+    fun whatWasTooMuchComesBackOnceTheConnectionIsBetterStill() {
+        val r = Rig(AutoQuality().apply { start(6_000_000, 1_000) })
+        r.auto.changed(r.run(130_000, 50.0, waiting = false, need = 6_000_000)!!, r.now)
+        r.run(30_000, 7.5, waiting = false, need = 20_000_000)
+        r.auto.changed(r.run(1_000, 7.5, waiting = true, need = 20_000_000)!!, r.now)
+        assertEquals(40_000_000, r.run(300_000, 80.0, waiting = false, need = 6_000_000))
+    }
+
+    @Test
+    fun aRaiseThatWasTooMuchGoesStraightBackToWhatWorked() {
+        val r = Rig(AutoQuality().apply { start(6_000_000, 1_000) })
+        // The Minoterie TV: 16 Mbps for a while, 9 most of the time.
+        val to = r.run(130_000, 16.0, waiting = false, need = 6_000_000)
+        assertEquals(10_000_000, to)
+        r.auto.changed(to!!, r.now)
+        r.run(4_000, 9.0, waiting = false, need = 10_000_000)
+        assertEquals(6_000_000, r.run(1_000, 9.0, waiting = true, need = 10_000_000))
+        r.auto.changed(6_000_000, r.now)
+        // And it stays there: 16 Mbps again isn't better than what misled it.
+        assertNull(r.run(1_200_000, 16.0, waiting = false, need = 6_000_000))
+    }
+
+    @Test
+    fun aPauseStartsTheWaitOver() {
+        val r = Rig(AutoQuality().apply { start(6_000_000, 1_000) })
+        assertNull(r.run(110_000, 9.0, waiting = false, need = 6_000_000))
+        r.now += 900_000
+        // The first seconds after a pause come in fast, which says little.
+        assertNull(r.run(20_000, 40.0, waiting = false, need = 6_000_000))
+        assertNull(r.run(300_000, 9.0, waiting = false, need = 6_000_000))
+    }
+
+    @Test
+    fun itComesDownBeforeItRunsDry() {
+        val r = Rig()
+        // 40 s ahead: time enough, the connection may pick up.
+        assertNull(r.play(60_000, 8.0, ahead = 40_000, need = 12_000_000))
+        val to = r.play(30_000, 8.0, ahead = 20_000, need = 12_000_000)
+        assertEquals(6_000_000, to)
+    }
+
+    @Test
+    fun aSuddenDropCountsAsItIsNow() {
+        val r = Rig()
+        assertNull(r.play(30_000, 14.0, ahead = 5_000, need = 12_000_000))
+        // The last seconds, not the good half minute before them.
+        assertEquals(4_000_000, r.play(20_000, 5.5, ahead = 12_000, need = 12_000_000)?.also { assertTrue(r.now < 45_000) })
+    }
+
+    @Test
+    fun littleLoadedAheadIsFineWhileItGrows() {
+        val r = Rig()
+        assertNull(r.play(60_000, 14.0, ahead = 1_000, need = 12_000_000))
     }
 
     @Test

@@ -28,7 +28,7 @@ export class MediaBridge extends EventTarget implements MediaLike {
   /* Held back until more is loaded (hold): whether it should play, meanwhile. */
   private held: { play: boolean } | null = null;
 
-  constructor(readonly video: HTMLVideoElement) {
+  constructor(public video: HTMLVideoElement) {
     super();
     this.cur = video;
     this.bind(video);
@@ -46,6 +46,14 @@ export class MediaBridge extends EventTarget implements MediaLike {
     next.playbackRate = prev.playbackRate;
     this.cur = next;
     this.bind(next);
+  }
+
+  /* The page's other <video>, at the same moment of the same title, takes over from what plays: to the player it's the
+     same video going on, or still loading when it isn't [playing] yet. */
+  takeOver(next: HTMLVideoElement, playing: boolean) {
+    this.video = next;
+    this.use(next);
+    ['durationchange', 'resize', 'progress', playing ? 'playing' : 'waiting'].forEach((t) => this.dispatchEvent(new Event(t)));
   }
 
   /* From now on play() waits for release(), which plays if it was asked for. To the player it's loading all the while. */
