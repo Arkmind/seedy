@@ -58,6 +58,7 @@ class LinkSpeed {
  * What Auto does about the connection: when the picture stops for want of data, it asks for a stream that fits what the
  * connection carries ([cap]); once the connection has been clearly better for a while, for a better one. The server can't
  * switch without a break in the picture, so going down waits for a break that is there anyway, and going up is rare.
+ * The web player follows the same rules (web/src/player/auto-quality.ts): change both.
  */
 class AutoQuality(private val steps: List<Int> = Choices.Bitrates.filter { it >= Lowest }) {
     /** The most Auto asks for now; null: as good as the settings allow. */
@@ -100,14 +101,15 @@ class AutoQuality(private val steps: List<Int> = Choices.Bitrates.filter { it >=
 
     /**
      * Told a few times a second while the video should play: [waiting] for data or not, what the stream takes ([need])
-     * and the most the settings allow ([most]), in bits per second. The new most to ask for, or null to stay.
+     * and the most the settings allow ([most]), in bits per second. [canRaise]: a better stream is worth asking for, not
+     * when the file already plays as it is. The new most to ask for, or null to stay.
      */
-    fun next(now: Long, waiting: Boolean, need: Long, most: Int): Int? {
+    fun next(now: Long, waiting: Boolean, need: Long, most: Int, canRaise: Boolean = true): Int? {
         if (!waiting) {
             up = true
             ranDry = false
             waitedMs = 0
-            return raise(now, need, most)
+            return if (canRaise) raise(now, need, most) else null
         }
         if (up) {
             up = false

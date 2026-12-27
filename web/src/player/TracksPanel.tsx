@@ -87,7 +87,8 @@ function audioSub(s: MediaStream): string {
 export const speedLabel = (s: number) => (s === 1 ? t('Normal') : `${formatNumber(s)}×`);
 
 /* Under "Auto": "Up to 8 Mbps · currently 1080p", or "Currently 1080p". */
-function autoSub(limit?: string, current?: string): string | undefined {
+function autoSub(limit?: string, current?: string, lowered?: string): string | undefined {
+  if (lowered) return t('Lowered to {rate} to fit your connection', { rate: lowered });
   if (limit && current) return t('Up to {limit} · currently {current}', { limit, current });
   if (limit) return t('Up to {limit}', { limit });
   if (current) return t('Currently {current}', { current });
@@ -119,6 +120,8 @@ export interface TracksPanelProps {
   currentQuality: string;
   /* This device's limit behind "Auto" (Settings · Playback), when it is below the top rate. */
   autoLimit?: string;
+  /* What "Auto" came down to for this connection. */
+  autoLowered?: string;
   onQuality: (q: QualityId) => void;
   speed: number;
   onSpeed: (s: number) => void;
@@ -221,7 +224,7 @@ export function TracksPanel(p: TracksPanelProps) {
             <Choice
               key={q.id}
               label={q.id === 'auto' ? t(q.label) : q.label}
-              sub={q.id === 'auto' ? autoSub(p.autoLimit, p.currentQuality) : undefined}
+              sub={q.id === 'auto' ? autoSub(p.autoLimit, p.currentQuality, p.quality === 'auto' ? p.autoLowered : undefined) : undefined}
               on={p.quality === q.id}
               onSelect={() => p.onQuality(q.id)}
               disabled={p.busy}

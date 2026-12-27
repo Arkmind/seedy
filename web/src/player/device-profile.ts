@@ -85,6 +85,8 @@ export interface ProfileOptions {
   cbrAudio: boolean;
   /* Largest picture when converting; with `limitResolution` also the largest played as-is. */
   maxWidth: number | null;
+  /* A smaller limit for converting only: what "Auto" lowered itself to is too little for a full picture. */
+  convertWidth?: number | null;
   limitResolution: boolean;
   preferFmp4: boolean;
   hevc: boolean;
@@ -140,12 +142,13 @@ export function buildDeviceProfile(maxBitrate: number, o: ProfileOptions = PROFI
 
   const channels = o.maxAudioChannels > 0 ? o.maxAudioChannels : 6;
   const musicChannels = String(Math.min(2, channels));
-  const widthLimit: ProfileCondition[] = o.maxWidth ? [{ Condition: 'LessThanEqual', Property: 'Width', Value: String(o.maxWidth), IsRequired: false }] : [];
+  const widthLimit = (width: number | null): ProfileCondition[] =>
+    (width ? [{ Condition: 'LessThanEqual', Property: 'Width', Value: String(width), IsRequired: false }] : []);
   const transcoding: Record<string, unknown>[] = [
     {
       Container: fmp4 ? 'mp4' : 'ts', Type: 'Video', VideoCodec: hlsVideo, AudioCodec: hlsAudio, Context: 'Streaming', Protocol: 'hls',
       MaxAudioChannels: String(channels), MinSegments: '1', BreakOnNonKeyFrames: true, EnableAudioVbrEncoding: !o.cbrAudio,
-      Conditions: widthLimit
+      Conditions: widthLimit(o.convertWidth ? Math.min(o.convertWidth, o.maxWidth ?? Infinity) : o.maxWidth)
     },
     { Container: 'mp3', Type: 'Audio', AudioCodec: 'mp3', Context: 'Streaming', Protocol: 'http', MaxAudioChannels: musicChannels, EnableAudioVbrEncoding: !o.cbrAudio },
     { Container: 'aac', Type: 'Audio', AudioCodec: 'aac', Context: 'Static', Protocol: 'http', MaxAudioChannels: musicChannels, EnableAudioVbrEncoding: !o.cbrAudio }
@@ -171,7 +174,7 @@ export function buildDeviceProfile(maxBitrate: number, o: ProfileOptions = PROFI
     }
   ];
   /* "Treat that as this screen's limit": never play a bigger picture as-is either. */
-  if (o.limitResolution && o.maxWidth) codecs.push({ Type: 'Video', Conditions: widthLimit });
+  if (o.limitResolution && o.maxWidth) codecs.push({ Type: 'Video', Conditions: widthLimit(o.maxWidth) });
   if (o.maxAudioChannels > 0) codecs.push({ Type: 'Audio', Conditions: [{ Condition: 'LessThanEqual', Property: 'AudioChannels', Value: String(o.maxAudioChannels), IsRequired: false }] });
   if (s.hevc) codecs.push({
     Type: 'Video', Codec: 'hevc', Conditions: [

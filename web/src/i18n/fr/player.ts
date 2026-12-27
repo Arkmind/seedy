@@ -125,6 +125,7 @@ const fr: Record<string, string> = {
   'Up to {limit} · currently {current}': 'Jusqu’à {limit} · actuellement {current}',
   'Up to {limit}': 'Jusqu’à {limit}',
   'Currently {current}': 'Actuellement {current}',
+  'Lowered to {rate} to fit your connection': 'Réduite à {rate} pour suivre votre connexion',
   'Find subtitles': 'Rechercher des sous-titres',
   'Back to tracks': 'Retour aux pistes',
   '{lang} subtitles': 'Sous-titres en {lang}',

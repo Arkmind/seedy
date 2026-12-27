@@ -948,7 +948,7 @@ class PlayerController(
             Player.STATE_READY -> false
             else -> return
         }
-        val to = auto.next(now, waiting, streamRate(s), autoBitrate) ?: return
+        val to = auto.next(now, waiting, streamRate(s), autoBitrate, canRaise = s.method == PlayMethod.TRANSCODE) ?: return
         fitting = scope.launch { fitTo(to) }
     }
 

@@ -6,11 +6,13 @@ import {
 import type { BaseItem, MediaSource, MediaStream } from '../api/types';
 import { secondsToTicks, ticksToSeconds } from '../lib/format';
 import { t } from '../lib/i18n';
+import { AutoQuality, knownCap, rememberCap, widthFor } from './auto-quality';
 import { browserSupport, buildDeviceProfile, convertingProfile, mediaSourceApi, PROFILE_DEFAULTS, type ProfileOptions } from './device-profile';
 import { closeLiveStream, liveDeviceProfile, stopEncoding, trackClose } from './live-profile';
 import { recordDecoder } from '../api/seedy';
 import { localStream, savedSubtitleUrl } from '../offline/playback';
 import { MediaBridge } from './media';
+import { BITRATES } from './settings';
 import type { SoftMedia } from './soft-media';
 import type { PreparedRemux, RemuxMedia } from './remux-media';
 import { remuxAvailable, remuxDeviceProfile, remuxFits, remuxFixes } from './remux-profile';
@@ -38,6 +40,8 @@ export interface StreamOptions {
   /* -1 = off. */
   subtitleIndex: number;
   maxBitrate: number;
+  /* "Auto": below maxBitrate, what the connection carries (auto-quality.ts). */
+  auto?: boolean;
   startSeconds: number;
   forceTranscode?: boolean;
   /* The server converts the picture to H.264 instead of copying it: this browser failed to decode it. */
@@ -73,6 +77,8 @@ export interface ActiveStream {
   subtitleIndex: number;
   burnIn: boolean;
   maxBitrate: number;
+  /* What "Auto" came down to for this connection, when the server converts to it. */
+  lowered?: number;
   /* The <video> element as it is, the experimental player (soft-media.ts), or the <video> element fed by Lumen
      (remux-media.ts). */
   engine: 'native' | 'soft' | 'remux';
@@ -402,6 +408,22 @@ function bufferedEnd(r: TimeRanges): number {
   try { return r.length ? r.end(r.length - 1) : 0; } catch { return 0; }
 }
 
+/* What a <video> loads first says little about the connection: this much of the film, or this long. */
+const SETTLED_SECONDS = 5;
+const SETTLED_MS = 8000;
+/* The experimental player's clock this slow, with nothing left to decode, is a picture that waits for data. */
+const BEHIND = 0.7;
+/* What a lighter stream loads before it plays, and how long it's given. */
+const CUSHION_SECONDS = 4;
+const CUSHION_MS = 15_000;
+
+/* How far the element has loaded from where it plays, or null before it knows. */
+function loadedTo(el: HTMLVideoElement): number | null {
+  const r = el.buffered;
+  for (let i = 0; i < r.length; i++) if (r.start(i) <= el.currentTime + 0.5 && r.end(i) >= el.currentTime) return r.end(i);
+  return null;
+}
+
 export interface SessionEvents {
   onStream(stream: ActiveStream): void;
   /* [part]: what the browser failed on, when it's about the stream itself. */
@@ -462,6 +484,22 @@ export class PlaybackSession {
   private asking = false;
   /* When a stream that lost its connection last opened again in place. */
   private reopenedAt = 0;
+  /* "Auto" against the connection: what comes in, and whether the picture waits for it ([dry]: it did since the last
+     look). */
+  private readonly auto = new AutoQuality(BITRATES);
+  /* What was downloaded since AutoQuality was last told, and how long it took. */
+  private came = { ms: 0, bytes: 0 };
+  private waiting = true;
+  private dry = false;
+  /* The last look: when, the clock, how far the element had loaded, and the count of bytes of a player that keeps one. */
+  private look: { at: number; time: number | null; end: number | null; bytes: number } = { at: 0, time: null, end: null, bytes: 0 };
+  /* Where and when the element began loading this stretch of the film, and whether its first seconds are in. */
+  private loadedFrom: { end: number; at: number; settled: boolean } | null = null;
+  /* The next stream, a lighter one, starts with something loaded ahead: it stopped for want of data once already. */
+  private cushion = false;
+  private cushionTimer = 0;
+  /* How much of hls.js's segment has been counted, and until when. */
+  private counted = { at: 0, bytes: 0 };
 
   constructor(public item: BaseItem, media: MediaBridge | HTMLVideoElement, private events: SessionEvents, opts: StreamOptions) {
     this.media = media instanceof MediaBridge ? media : new MediaBridge(media);
@@ -469,7 +507,10 @@ export class PlaybackSession {
     this.subtitleIndex = opts.subtitleIndex;
     this.onPlaying = this.onPlaying.bind(this);
     this.onMediaError = this.onMediaError.bind(this);
+    this.onWaiting = this.onWaiting.bind(this);
+    this.auto.start(knownCap(), performance.now());
     this.media.addEventListener('playing', this.onPlaying);
+    this.media.addEventListener('waiting', this.onWaiting);
     this.el.addEventListener('error', this.onMediaError);
   }
 
@@ -505,7 +546,9 @@ export class PlaybackSession {
   private async openStream(opts: Partial<StreamOptions>): Promise<ActiveStream | null> {
     const my = ++this.seq;
     const next = { ...this.opts, ...opts };
-    const stream = await requestStream(this.item, next, this.openPaused || !!this.events.together?.());
+    const asked = this.fitted(next);
+    const stream = await requestStream(this.item, asked, this.openPaused || !!this.events.together?.());
+    if (asked !== next && stream.method === 'Transcode') stream.lowered = asked.maxBitrate;
     const drop = () => {
       stream.remux?.probe.discard();
       if (stream.method !== 'DirectPlay') void stopEncoding(stream.playSessionId);
@@ -552,6 +595,9 @@ export class PlaybackSession {
     this.stall = { ...this.stall, armed: false, time: -1, still: 0, flowing: 0 };
     this.fragment = null;
     this.hlsStartAt = 0;
+    this.movedOn();
+    this.look.bytes = 0;
+    this.letGo();
     const startAt = Math.max(0, startSeconds - stream.timeOffset);
     if (stream.engine === 'soft') {
       this.dropRemux();
@@ -564,6 +610,7 @@ export class PlaybackSession {
       return;
     }
     this.dropRemux();
+    if (this.cushion) this.holdForCushion();
     const el = this.el;
     // The experimental player's copy for picture in picture would win over any src.
     if (el.srcObject) el.srcObject = null;
@@ -591,7 +638,11 @@ export class PlaybackSession {
         }
         this.broke(data.type === Hls.ErrorTypes.NETWORK_ERROR ? 'network' : 'media', stream, hlsPart(data));
       });
-      hls.on(Hls.Events.FRAG_LOADING, (_e, data) => { this.fragment = data.frag; });
+      hls.on(Hls.Events.FRAG_LOADING, (_e, data) => {
+        this.fragment = data.frag;
+        this.counted = { at: 0, bytes: 0 };
+      });
+      hls.on(Hls.Events.FRAG_LOADED, () => this.countFragment());
       this.hlsStartAt = startAt;
       hls.loadSource(stream.url);
       hls.attachMedia(el);
@@ -710,10 +761,17 @@ export class PlaybackSession {
     }
     // Before the metadata is in, move where the start seek will land instead.
     if (this.pendingSeek) { this.pendingAt = Math.max(0, target - (s?.timeOffset ?? 0)); return; }
+    this.movedOn();
     try { this.media.currentTime = target; } catch { /* not seekable */ }
   }
 
+  private onWaiting() {
+    this.waiting = true;
+    this.dry = true;
+  }
+
   private onPlaying() {
+    this.waiting = false;
     this.stall.armed = true;
     this.hlsStartAt = 0;
     if (this.started || this.stopped || !this.stream || this.silent) return;
@@ -825,12 +883,157 @@ export class PlaybackSession {
     window.clearInterval(this.stallTimer);
     this.progressTimer = window.setInterval(() => this.report('progress', 'timeupdate'), 10_000);
     // Live TV has its own watchdog (LivePlayer); a copy played alongside follows the main player.
-    if (!this.silent && this.item.Type !== 'TvChannel') this.stallTimer = window.setInterval(() => this.checkStall(), 1000);
+    if (!this.silent && this.item.Type !== 'TvChannel') {
+      this.stallTimer = window.setInterval(() => {
+        this.fitConnection();
+        this.checkStall();
+      }, 1000);
+    }
     if (this.stream && this.stream.method !== 'DirectPlay') {
       this.pingTimer = window.setInterval(() => {
         if (this.stream && !this.stopped) pingPlayback(this.stream.playSessionId).catch(() => undefined);
       }, 30_000);
     }
+  }
+
+  /* [o] within what "Auto" keeps to on this connection. */
+  private fitted(o: StreamOptions): StreamOptions {
+    const cap = o.auto ? this.auto.cap : null;
+    if (cap === null || cap >= o.maxBitrate) return o;
+    const versions = this.item.MediaSources;
+    const file = (o.mediaSourceId ? versions?.find((s) => s.Id === o.mediaSourceId) : versions?.[0])?.Bitrate;
+    // A file that fits as it is keeps its picture.
+    const convertWidth = file && file <= cap ? null : widthFor(cap);
+    return { ...o, maxBitrate: cap, profile: { ...(o.profile ?? PROFILE_DEFAULTS), convertWidth } };
+  }
+
+  /* Another stream, or another place in it. */
+  private movedOn() {
+    // What came in for the last one still tells about the connection, not about waiting for this one.
+    this.tellAuto();
+    this.auto.moved();
+    this.waiting = true;
+    this.dry = false;
+    this.look.time = null;
+    this.look.end = null;
+    this.loadedFrom = null;
+  }
+
+  private tellAuto() {
+    this.auto.received(performance.now(), this.came.ms, this.came.bytes);
+    this.came = { ms: 0, bytes: 0 };
+  }
+
+  private add(ms: number, bytes: number) {
+    this.came.ms += Math.max(0, ms);
+    this.came.bytes += Math.max(0, bytes);
+  }
+
+  /* What the stream takes, in bits per second (a conversion can take more than the file: hls.js reads its real rate). */
+  private rate(s: ActiveStream): number {
+    const converted = s.method === 'Transcode' ? this.hls?.levels[0]?.bitrate : 0;
+    return Math.min(converted || s.source.Bitrate || Infinity, s.maxBitrate);
+  }
+
+  /* What hls.js downloaded of its segment since it was last counted, from the server's answer on (before that it waits
+     for the conversion). */
+  private countFragment() {
+    const s = this.fragment?.stats;
+    if (!s?.loading.first) return;
+    const to = s.loading.end || performance.now();
+    this.add(to - Math.max(s.loading.first, this.counted.at), s.loaded - this.counted.bytes);
+    this.counted = { at: to, bytes: s.loaded };
+  }
+
+  /* What came in since the last look, [since], for the engines that don't say when. */
+  private count(s: ActiveStream, since: number, now: number) {
+    const reader = this.soft ?? this.remux;
+    if (this.hls) this.countFragment();
+    else if (reader) {
+      const bytes = reader.received;
+      // From its first bytes on (the experimental player loads its decoders before that). Nothing new while it plays:
+      // it has read as far ahead as it wants.
+      if (this.look.bytes && (bytes > this.look.bytes || this.waiting)) this.add(now - since, bytes - this.look.bytes);
+      this.look.bytes = bytes;
+    } else {
+      // The element only says how much of the film it has: a few seconds of it can weigh far more than the average, so
+      // the first ones don't count.
+      const end = loadedTo(this.el);
+      if (end !== null) {
+        const from = this.loadedFrom ??= { end, at: now, settled: false };
+        if (from.settled && this.look.end !== null && this.el.networkState === HTMLMediaElement.NETWORK_LOADING) {
+          this.add(now - since, ((end - this.look.end) * this.rate(s)) / 8);
+        }
+        from.settled ||= end - from.end >= SETTLED_SECONDS || now - from.at >= SETTLED_MS;
+      }
+      this.look.end = end;
+    }
+  }
+
+  /* "Auto" once a second: how fast the stream comes in, and another quality when it should (auto-quality.ts). */
+  private fitConnection() {
+    const s = this.stream;
+    const m = this.media;
+    if (this.stopped || !s || this.opening || s.kind === 'Downloaded') return;
+    const now = performance.now();
+    const since = this.look.at;
+    this.look.at = now;
+    this.count(s, since, now);
+    // This computer slept, or the browser held the page back: no telling when the data came in.
+    if (now - since > 5000) {
+      this.came = { ms: 0, bytes: 0 };
+      return;
+    }
+    this.tellAuto();
+    const time = m.currentTime;
+    const moved = this.look.time === null ? 0 : time - this.look.time;
+    if (this.soft?.starved && this.look.time !== null && moved < (m.playbackRate * (now - since) * BEHIND) / 1000) this.waiting = true;
+    else if (moved && !this.dry) this.waiting = false;
+    this.look.time = time;
+    const waiting = this.waiting || this.dry;
+    this.dry = false;
+    const nearEnd = this.runtime > 0 && this.position() >= this.runtime - 5;
+    if (!this.opts.auto || this.away || this.asking || m.paused || m.ended || nearEnd) return;
+    const need = this.rate(s) * m.playbackRate;
+    // Going up breaks the picture off for a moment: not for a whole watch-together group.
+    const canRaise = s.method === 'Transcode' && !this.events.together?.();
+    const to = this.auto.next(now, { waiting, need, most: this.opts.maxBitrate, canRaise });
+    if (to !== null) void this.fitTo(to, need);
+  }
+
+  private async fitTo(to: number, need: number) {
+    const s = this.stream;
+    const was = this.auto.cap;
+    const now = performance.now();
+    const kbps = (n: number | null) => Math.round((n ?? 0) / 1000);
+    console.info(`[seedy] auto quality: ${kbps(was ?? this.opts.maxBitrate)} → ${kbps(to)} kbps (takes ${kbps(need)}, the connection carries ${kbps(this.auto.speed(now))})`);
+    this.auto.changed(to, now);
+    this.cushion = to < (was ?? Infinity);
+    try {
+      if (await this.change({}, 'QualityChange')) rememberCap(this.auto.cap);
+    } catch {
+      this.auto.refused(was, performance.now());
+      // The new stream had already taken the old one's place.
+      if (this.stream && this.stream !== s) this.broke('network', this.stream);
+    } finally {
+      this.cushion = false;
+    }
+  }
+
+  /* Holds playback back until CUSHION_SECONDS are loaded, a while at most. */
+  private holdForCushion() {
+    const until = performance.now() + CUSHION_MS;
+    this.media.hold();
+    this.cushionTimer = window.setInterval(() => {
+      const end = loadedTo(this.el);
+      const enough = end !== null && (end - this.el.currentTime >= CUSHION_SECONDS || this.position() >= this.runtime - CUSHION_SECONDS * 2);
+      if (enough || performance.now() > until) this.letGo();
+    }, 250);
+  }
+
+  private letGo() {
+    window.clearInterval(this.cushionTimer);
+    this.media.release();
   }
 
   /* A stream can stop without an error: a conversion the server dropped, a request that never answers (the
@@ -902,8 +1105,10 @@ export class PlaybackSession {
     window.clearInterval(this.pingTimer);
     window.clearInterval(this.stallTimer);
     this.media.removeEventListener('playing', this.onPlaying);
+    this.media.removeEventListener('waiting', this.onWaiting);
     this.el.removeEventListener('error', this.onMediaError);
     this.clearPendingSeek();
+    window.clearInterval(this.cushionTimer);
     if (s && body) {
       if (opts.ended && this.runtime) body.PositionTicks = secondsToTicks(this.runtime);
       if (opts.failed) body.Failed = true;

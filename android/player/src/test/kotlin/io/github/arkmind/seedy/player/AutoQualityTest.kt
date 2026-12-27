@@ -14,11 +14,11 @@ class AutoQualityTest {
         var now = 1_000L
 
         /** [ms] at [mbps] with the picture [waiting]; what Auto first asks for on the way. */
-        fun run(ms: Long, mbps: Double, waiting: Boolean, need: Long, most: Int = this@AutoQualityTest.most): Int? {
+        fun run(ms: Long, mbps: Double, waiting: Boolean, need: Long, most: Int = this@AutoQualityTest.most, canRaise: Boolean = true): Int? {
             repeat((ms / 200).toInt()) {
                 now += 200
                 auto.received(now, 200, (mbps * 1_000_000 / 8 / 5).toLong())
-                auto.next(now, waiting, need, most)?.let { return it }
+                auto.next(now, waiting, need, most, canRaise)?.let { return it }
             }
             return null
         }
@@ -87,6 +87,14 @@ class AutoQualityTest {
     fun aStreamThatTakesLessThanItMayIsAlreadyAtItsBest() {
         val r = Rig(AutoQuality().apply { start(10_000_000, 1_000) })
         assertNull(r.run(600_000, 90.0, waiting = false, need = 4_000_000))
+    }
+
+    @Test
+    fun aFilePlayingAsItIsIsNeverInterruptedForMore() {
+        val r = Rig(AutoQuality().apply { start(10_000_000, 1_000) })
+        assertNull(r.run(600_000, 90.0, waiting = false, need = 9_500_000, canRaise = false))
+        // The same rate converted: the original is worth it.
+        assertEquals(40_000_000, r.run(1_000, 90.0, waiting = false, need = 9_500_000))
     }
 
     @Test

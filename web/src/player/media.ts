@@ -25,6 +25,8 @@ export const MEDIA_EVENTS = [
 export class MediaBridge extends EventTarget implements MediaLike {
   private cur: MediaLike;
   private unbind: () => void = () => undefined;
+  /* Held back until more is loaded (hold): whether it should play, meanwhile. */
+  private held: { play: boolean } | null = null;
 
   constructor(readonly video: HTMLVideoElement) {
     super();
@@ -37,6 +39,7 @@ export class MediaBridge extends EventTarget implements MediaLike {
   use(next: MediaLike) {
     if (next === this.cur) return;
     const prev = this.cur;
+    this.held = null;
     this.unbind();
     next.volume = prev.volume;
     next.muted = prev.muted;
@@ -45,8 +48,18 @@ export class MediaBridge extends EventTarget implements MediaLike {
     this.bind(next);
   }
 
+  /* From now on play() waits for release(), which plays if it was asked for. To the player it's loading all the while. */
+  hold() { this.held ??= { play: false }; }
+  release() {
+    const { held } = this;
+    this.held = null;
+    if (held?.play) void this.cur.play().catch(() => undefined);
+  }
+
   private bind(m: MediaLike) {
-    const forward = (e: Event) => this.dispatchEvent(new Event(e.type));
+    const forward = (e: Event) => {
+      if (!(this.held && e.type === 'canplay')) this.dispatchEvent(new Event(e.type));
+    };
     MEDIA_EVENTS.forEach((t) => m.addEventListener(t, forward));
     this.unbind = () => MEDIA_EVENTS.forEach((t) => m.removeEventListener(t, forward));
   }
@@ -54,7 +67,7 @@ export class MediaBridge extends EventTarget implements MediaLike {
   get currentTime() { return this.cur.currentTime; }
   set currentTime(v: number) { this.cur.currentTime = v; }
   get duration() { return this.cur.duration; }
-  get paused() { return this.cur.paused; }
+  get paused() { return this.held ? !this.held.play : this.cur.paused; }
   get ended() { return this.cur.ended; }
   get volume() { return this.cur.volume; }
   set volume(v: number) { this.cur.volume = v; }
@@ -65,6 +78,17 @@ export class MediaBridge extends EventTarget implements MediaLike {
   get buffered() { return this.cur.buffered; }
   get videoWidth() { return this.cur.videoWidth; }
   get videoHeight() { return this.cur.videoHeight; }
-  play() { return this.cur.play(); }
-  pause() { this.cur.pause(); }
+  play() {
+    if (!this.held) return this.cur.play();
+    this.held.play = true;
+    this.dispatchEvent(new Event('play'));
+    return Promise.resolve();
+  }
+  pause() {
+    if (this.held?.play) {
+      this.held.play = false;
+      this.dispatchEvent(new Event('pause'));
+    }
+    this.cur.pause();
+  }
 }
