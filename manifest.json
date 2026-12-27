@@ -2,6 +2,14 @@
   {
     "versions": [
       {
+        "version": "1.6.2.0",
+        "changelog": "# What's Changed\n- Auto goes back to full quality\n  Once your connection can carry the original again, Auto returns to it\n- Better quality, step by step\n  When your connection picks up a little, the picture improves a little too\n- Quality improves sooner\n  On phone and TV, a better picture now shows about 30 seconds after Auto picks it\n\n**Full changelog**: https://github.com/Arkmind/seedy/compare/v1.6.1...v1.6.2",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/Arkmind/seedy/releases/download/v1.6.2/seedy_1.6.2.0.zip",
+        "checksum": "5bb28d381f2df007ab219fce5cea3b16",
+        "timestamp": "2026-12-27T23:13:36Z"
+      },
+      {
         "version": "1.6.1.0",
         "changelog": "# What's Changed\n- Auto changes quality smoothly\n  The next quality loads behind the picture, so most changes no longer stop to load\n- Auto stops going back and forth\n  If a better quality is too much for your connection, it goes back to the one that worked\n- Fewer pauses to load\n  When your connection slows down, the quality now drops before the video runs out\n- Your audio and subtitles stay\n  On phone and TV, a change of quality keeps the audio and subtitles you picked\n\n**Full changelog**: https://github.com/Arkmind/seedy/compare/v1.6.0...v1.6.1",
         "targetAbi": "12.0.0.0",
