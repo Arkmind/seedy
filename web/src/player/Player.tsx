@@ -406,6 +406,7 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
     audioIndex: initialTracks.audioIndex,
     subtitleIndex: initialTracks.subtitleIndex,
     maxBitrate: bitrateFor(quality),
+    auto: quality === 'auto',
     startSeconds,
     profile: profileOptions(dev),
     burnWhenConverting: dev.burnInWhenConverting,
@@ -583,7 +584,8 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
         profile: profileOptions(d),
         burnWhenConverting: d.burnInWhenConverting
       };
-      if (quality === 'auto') opts.maxBitrate = bitrateFor('auto', loc);
+      opts.auto = quality === 'auto';
+      if (opts.auto) opts.maxBitrate = bitrateFor('auto', loc);
       const sess = new PlaybackSession(itemRef.current, el, {
         onStream: (st) => setStream(st),
         onFatal: (code, st, part) => onFatalRef.current(code, st, part),
@@ -955,9 +957,14 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
     const s = sess();
     memory.quality = q;
     setQuality(q);
-    if (!s || bitrateFor(q) === stream?.maxBitrate) return;
+    if (!s) return;
+    const want = { maxBitrate: bitrateFor(q), auto: q === 'auto' };
+    if (want.maxBitrate === stream?.maxBitrate) {
+      s.opts = { ...s.opts, ...want };
+      return;
+    }
     setBusy(true);
-    s.change({ maxBitrate: bitrateFor(q), profile: profileOptions(deviceStore.get()) }, 'QualityChange').catch(fail).finally(() => setBusy(false));
+    s.change({ ...want, profile: profileOptions(deviceStore.get()) }, 'QualityChange').catch(fail).finally(() => setBusy(false));
   };
   const chooseSpeed = (r: number) => {
     memory.speed = r;
@@ -1644,6 +1651,7 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
           quality={quality}
           currentQuality={currentQuality}
           autoLimit={autoCap < AUTO_BITRATE ? bitrateLabel(autoCap) : undefined}
+          autoLowered={stream?.lowered ? bitrateLabel(stream.lowered) : undefined}
           onQuality={chooseQuality}
           speed={m.rate}
           onSpeed={chooseSpeed}

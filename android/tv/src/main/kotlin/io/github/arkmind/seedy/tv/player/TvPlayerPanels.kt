@@ -62,6 +62,7 @@ import io.github.arkmind.seedy.core.format.subtitleTrackLabel
 import io.github.arkmind.seedy.core.format.timeLeft
 import io.github.arkmind.seedy.core.i18n.t
 import io.github.arkmind.seedy.core.i18n.tn
+import io.github.arkmind.seedy.core.settings.Choices
 import io.github.arkmind.seedy.player.PlayerClock
 import io.github.arkmind.seedy.player.PlayerState
 import io.github.arkmind.seedy.player.Quality
@@ -386,14 +387,13 @@ fun TvSettingsPanel(
     when (page) {
         SettingsPage.Main -> SidePanel(680, t("Playback settings")) {
             Column(verticalArrangement = Arrangement.spacedBy(10.bp)) {
-                val method = when (state.method) {
+                val method = if (state.lowered != null) t("Lowered to fit your connection") else when (state.method) {
                     PlayMethod.DIRECT_PLAY -> t("Direct play from the server")
                     PlayMethod.DIRECT_STREAM -> t("Repackaged by the server")
                     PlayMethod.TRANSCODE -> t("Converted by the server")
                     null -> ""
                 }
-                val resolution = state.streamLabel.split(" · ").getOrNull(1).orEmpty()
-                val quality = if (state.quality == Quality.Auto) listOf(t("Original"), resolution.substringBefore(' ')).filter { it.isNotBlank() }.joinToString(" · ") else t(state.quality.label)
+                val quality = if (state.quality == Quality.Auto) autoLabel(state) else t(state.quality.label)
                 SettingRow(TvPlayerIcons.Quality, t("Quality"), method, quality, Modifier.focusRequester(first)) { onPage(SettingsPage.Quality) }
                 SettingRow(AppIcons.Speed, t("Speed"), t("Voices keep their normal pitch"), playbackSpeedLabel(state.speed)) { onPage(SettingsPage.Speed) }
                 SettingRow(TvPlayerIcons.Picture, t("Picture size"), t("Fit the whole picture on screen").takeIf { picture == PictureSize.Fit } ?: t("Fill the screen, cropping the edges").takeIf { picture == PictureSize.Fill } ?: t("Stretch the picture to the screen"), t(picture.label)) { onPage(SettingsPage.Picture) }
@@ -407,7 +407,7 @@ fun TvSettingsPanel(
             LazyColumn(verticalArrangement = Arrangement.spacedBy(6.bp), contentPadding = PaddingValues(8.bp)) {
                 items(Quality.entries) { q ->
                     val on = q == state.quality
-                    Choice(t(q.label), if (q == Quality.Auto) t("Plays the file as it is when it can") else "", on, { onQuality(q) }, if (on) Modifier.focusRequester(first) else Modifier)
+                    Choice(t(q.label), if (q == Quality.Auto) autoLine(state) else "", on, { onQuality(q) }, if (on) Modifier.focusRequester(first) else Modifier)
                 }
             }
         }
@@ -438,6 +438,19 @@ fun TvSettingsPanel(
     }
     LaunchedEffect(page) { first.focusSoon() }
 }
+
+/** What Auto plays: "Original · 4K", "Auto · 1080p" for a conversion, "Auto · 6 Mbps" once it came down to fit the connection. */
+private fun autoLabel(state: PlayerState): String {
+    val lowered = state.lowered
+    val what = if (lowered != null) Choices.bitrate(lowered) else state.streamLabel.split(" · ").getOrNull(1)?.substringBefore(' ')?.takeIf { it.isPicture }
+    return listOfNotNull(if (state.method == PlayMethod.TRANSCODE) t("Auto") else t("Original"), what).joinToString(" · ")
+}
+
+/** "4K", "1080p": the label's second part is the sound when the picture isn't known yet. */
+private val String.isPicture: Boolean get() = this == "4K" || endsWith("p")
+
+private fun autoLine(state: PlayerState): String = state.lowered?.let { t("Lowered to {rate} to fit your connection", "rate" to Choices.bitrate(it)) }
+    ?: t("Plays the file as it is when it can")
 
 val TvSpeeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 

@@ -54,10 +54,29 @@ let core: Promise<LumenCore> | null = null;
 function loadCore(): Promise<LumenCore> {
   core ??= import(/* @vite-ignore */ coreUrl()).then((m: LumenCore) => {
     m.configureHost({ build: __LUMEN_VERSION__, rangeRefused: (status) => active?.refused(status) });
+    countReads();
     return m;
   });
   core.catch(() => { core = null; });
   return core;
+}
+
+/* Lumen says when a piece of the film is in, not how it's coming along: pieces of up to 8 MB, several at a time, take
+   most of a minute on a slow line. Its requests for the film are counted on their way through. */
+function countReads() {
+  const plain = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const res = await plain(input, init);
+    const reader = active;
+    if (!reader?.reads(input) || res.status !== 206 || !res.body) return res;
+    const counted = res.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+      transform(part, out) {
+        reader.received += part.byteLength;
+        out.enqueue(part);
+      }
+    }));
+    return new Response(counted, { status: res.status, statusText: res.statusText, headers: res.headers });
+  };
 }
 
 /* What Lumen opens: the server's address for the file as it is, the file as the server describes it, and the
@@ -139,6 +158,8 @@ function bufferedAt(r: TimeRanges, t: number): boolean {
 
 export class RemuxMedia extends EventTarget implements MediaLike {
   error: { message: string } | null = null;
+  /* The bytes of the file that came in so far. */
+  received = 0;
   private playback: LumenPlayback | null = null;
   /* Where it is about to play from, while the element doesn't know yet (opening, reopening). */
   private landing: number | null;
@@ -223,6 +244,8 @@ export class RemuxMedia extends EventTarget implements MediaLike {
     }
     this.settle();
   }
+
+  reads(input: RequestInfo | URL): boolean { return input === this.target.url; }
 
   /* How far subtitles timed on the file must wait to match the picture. */
   get subtitleDelay(): number {

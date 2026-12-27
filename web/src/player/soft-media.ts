@@ -27,6 +27,9 @@ const NO_RANGES = {
   end() { throw new DOMException('No ranges', 'IndexSizeError'); }
 } as TimeRanges;
 
+/* About half a second of video. */
+const STARVED_PACKETS = 12;
+
 const MEDIA_TYPES = ['Video', 'Audio', 'Data', 'Subtitle'];
 const COVER_ART = 0x400;
 
@@ -435,6 +438,10 @@ export class SoftMedia extends EventTarget implements MediaLike {
   get paused() { return !this.want; }
   get ended() { return this.finished; }
   get buffered() { return NO_RANGES; }
+  /* The bytes read so far. */
+  get received(): number { return Number(this.player?.getStats().bufferReceiveBytes ?? 0); }
+  /* Next to nothing left to decode: when it runs behind like this, it's short of data (it stutters rather than wait). */
+  get starved(): boolean { return !!this.player && Number(this.player.getStats().videoPacketQueueLength) < STARVED_PACKETS; }
   get videoWidth() { return this.width; }
   get videoHeight() { return this.height; }
 
