@@ -16,6 +16,8 @@
  "Left and right move 0.1 s · hold to move faster": "Gauche et droite : 0,1 s · maintenez pour aller plus vite",
  "Live · {channel}": "En direct · {channel}",
  "Lock controls": "Verrouiller les commandes",
+ "Lowered to fit your connection": "Réduite pour suivre votre connexion",
+ "Lowered to {rate} to fit your connection": "Réduite à {rate} pour suivre votre connexion",
  "Picture size": "Taille de l’image",
  "Play at {quality}": "Lire : {quality}",
  "Playback info": "Infos de lecture",

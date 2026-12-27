@@ -4,9 +4,15 @@ import android.app.ActivityManager
 import android.content.Context
 import androidx.annotation.OptIn
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.LoadControl
+import androidx.media3.exoplayer.analytics.PlayerId
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.TrackGroupArray
+import androidx.media3.exoplayer.trackselection.ExoTrackSelection
+import androidx.media3.exoplayer.upstream.Allocator
 
 /**
  * How the player rides out a weak or dropped connection: a deeper buffer than ExoPlayer's, a longer wait before going
@@ -54,11 +60,16 @@ object Connection {
         return (heapMb * 1024L * 1024L / 2).coerceIn(32L * 1024 * 1024, most.toLong()).toInt()
     }
 
+    /** To start a stream Auto came down to: enough that a busy scene at its start doesn't run it dry again. */
+    const val CushionMs = 4_000
+
     @OptIn(UnstableApi::class)
-    fun loadControl(context: Context): LoadControl = DefaultLoadControl.Builder()
-        .setBufferDurationsMs(BufferMs, BufferMs, StartMs, RebufferMs)
-        .setTargetBufferBytes(bufferBytes(context.getSystemService(ActivityManager::class.java)?.memoryClass ?: 0))
-        .build()
+    fun loadControl(context: Context): CushionedLoadControl = CushionedLoadControl(
+        DefaultLoadControl.Builder()
+            .setBufferDurationsMs(BufferMs, BufferMs, StartMs, RebufferMs)
+            .setTargetBufferBytes(bufferBytes(context.getSystemService(ActivityManager::class.java)?.memoryClass ?: 0))
+            .build(),
+    )
 
     /**
      * The player lost the server: no answer, the connection dropping, or the proxy in front of the server saying it's
@@ -72,6 +83,32 @@ object Connection {
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
         PlaybackException.ERROR_CODE_TIMEOUT,
     )
+}
+
+/** [inner], waiting for [Connection.CushionMs] to be in before it starts while [cushion] is on. */
+@OptIn(UnstableApi::class)
+class CushionedLoadControl(private val inner: LoadControl) : LoadControl {
+    /** Set by the player, read on ExoPlayer's playback thread. */
+    @Volatile
+    var cushion = false
+
+    override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean {
+        if (!inner.shouldStartPlayback(parameters)) return false
+        // (With the buffer full, or all of it in, there's nothing more to wait for.)
+        return !cushion || parameters.bufferedDurationUs >= Connection.CushionMs * 1_000L * parameters.playbackSpeed || !inner.shouldContinueLoading(parameters)
+    }
+
+    override fun onPrepared(playerId: PlayerId) = inner.onPrepared(playerId)
+    override fun onTracksSelected(parameters: LoadControl.Parameters, trackGroups: TrackGroupArray, trackSelections: Array<out ExoTrackSelection?>) =
+        inner.onTracksSelected(parameters, trackGroups, trackSelections)
+    override fun onStopped(playerId: PlayerId) = inner.onStopped(playerId)
+    override fun onReleased(playerId: PlayerId) = inner.onReleased(playerId)
+    override fun getAllocator(playerId: PlayerId): Allocator = inner.getAllocator(playerId)
+    override fun getBackBufferDurationUs(playerId: PlayerId): Long = inner.getBackBufferDurationUs(playerId)
+    override fun retainBackBufferFromKeyframe(playerId: PlayerId): Boolean = inner.retainBackBufferFromKeyframe(playerId)
+    override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean = inner.shouldContinueLoading(parameters)
+    override fun shouldContinuePreloading(playerId: PlayerId, timeline: Timeline, mediaPeriodId: MediaSource.MediaPeriodId, bufferedDurationUs: Long): Boolean =
+        inner.shouldContinuePreloading(playerId, timeline, mediaPeriodId, bufferedDurationUs)
 }
 
 /**

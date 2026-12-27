@@ -32,13 +32,17 @@ object Network {
         if (onMobileData(context)) return NetworkPlace.Mobile
         val host = runCatching { URI(session.server.address).host }.getOrNull().orEmpty()
         if (host.isNotEmpty() && isPrivateHost(host)) return NetworkPlace.Home
-        val network = context.getSystemService(ConnectivityManager::class.java)?.activeNetwork?.networkHandle
-        val key = network?.let { session.server.address to it }
+        val key = networkHandle(context)?.let { session.server.address to it }
         val inNetwork = key?.let { answers[it] } ?: withContext(Dispatchers.IO) {
             runCatching { session.api.systemApi.getEndpointInfo().content.let { it.isInNetwork || it.isLocal } }.getOrNull()
         }?.also { if (key != null) answers[key] = it }
         return if (inNetwork == true) NetworkPlace.Home else NetworkPlace.Away
     }
+
+    private fun networkHandle(context: Context): Long? = context.getSystemService(ConnectivityManager::class.java)?.activeNetwork?.networkHandle
+
+    /** This server over the network in use now, for what Auto finds out about the connection; null without a network. */
+    fun connection(context: Context, session: UserSession): String? = networkHandle(context)?.let { "${session.server.address} $it" }
 
     /** What Auto stands for here: this device's choice for where it is, else the most the admin allows away from home. */
     fun autoBitrate(device: DeviceSettings, place: NetworkPlace, remoteLimit: Int): Int {
