@@ -2,6 +2,14 @@
   {
     "versions": [
       {
+        "version": "1.6.0.0",
+        "changelog": "# What's Changed\n- Auto quality that really adapts\n  When your connection is too slow, the quality drops instead of the video stopping to load\n- Back to full quality by itself\n  When your connection gets better, Auto raises the quality again after a couple of minutes\n- See what you’re really watching\n  On TV, the player’s corner shows the quality on screen, not the original file’s\n\n**Full changelog**: https://github.com/Arkmind/seedy/compare/v1.5.1...v1.6.0",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/Arkmind/seedy/releases/download/v1.6.0/seedy_1.6.0.0.zip",
+        "checksum": "4c68119dde7f09c9bceb0bf1b1c6bdd3",
+        "timestamp": "2026-12-27T15:26:34Z"
+      },
+      {
         "version": "1.5.1.0",
         "changelog": "# What's Changed\n- No more accidental skips on TV\n  With the controls hidden, left and right show the timeline first and the video stays put\n- Big downloads in Chrome and Edge\n  Movies and shows over 10 GB are no longer refused when your computer has room for them\n- Know when your computer is full\n  Downloads on the web now say there’s not enough room, and Try again works once there is\n\n**Full changelog**: https://github.com/Arkmind/seedy/compare/v1.5.0...v1.5.1",
         "targetAbi": "12.0.0.0",
