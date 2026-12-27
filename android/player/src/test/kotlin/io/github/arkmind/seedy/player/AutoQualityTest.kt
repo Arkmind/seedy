@@ -14,11 +14,11 @@ class AutoQualityTest {
         var now = 1_000L
 
         /** [ms] at [mbps] with the picture [waiting]; what Auto first asks for on the way. */
-        fun run(ms: Long, mbps: Double, waiting: Boolean, need: Long, most: Int = this@AutoQualityTest.most, canRaise: Boolean = true): Int? {
+        fun run(ms: Long, mbps: Double, waiting: Boolean, need: Long, most: Int = this@AutoQualityTest.most, canRaise: Boolean = true, file: Long? = null): Int? {
             repeat((ms / 200).toInt()) {
                 now += 200
                 auto.received(now, 200, (mbps * 1_000_000 / 8 / 5).toLong())
-                auto.next(now, waiting, need, most, canRaise)?.let { return it }
+                auto.next(now, waiting, need, most, canRaise, file = file)?.let { return it }
             }
             return null
         }
@@ -86,13 +86,51 @@ class AutoQualityTest {
     fun aBetterConnectionBringsTheQualityBackAfterAWhile() {
         val r = Rig(AutoQuality().apply { start(6_000_000, 1_000) })
         assertNull(r.run(AutoQuality.RaiseAfterMs - 2_000, 50.0, waiting = false, need = 6_000_000))
-        assertEquals(20_000_000, r.run(4_000, 50.0, waiting = false, need = 6_000_000))
+        assertEquals(40_000_000, r.run(4_000, 50.0, waiting = false, need = 6_000_000))
     }
 
     @Test
-    fun aLittleBetterIsNotWorthABreak() {
+    fun aLittleBetterGoesUpAStep() {
         val r = Rig(AutoQuality().apply { start(6_000_000, 1_000) })
-        assertNull(r.run(600_000, 12.0, waiting = false, need = 6_000_000))
+        // 8 Mbps with some to spare, no less.
+        assertNull(r.run(600_000, 9.4, waiting = false, need = 6_000_000))
+        assertEquals(8_000_000, r.run(60_000, 9.9, waiting = false, need = 6_000_000))
+    }
+
+    @Test
+    fun theOriginalComesBackOnceItsOwnRateFits() {
+        // The Minoterie TV: a 13.4 Mbps file, which only a 15 Mbps limit lets through.
+        val file = 13_400_000L
+        val r = Rig(AutoQuality().apply { start(10_000_000, 1_000) })
+        assertNull(r.run(600_000, 15.5, waiting = false, need = 10_000_000, file = file))
+        assertEquals(15_000_000, r.run(60_000, 16.5, waiting = false, need = 10_000_000, file = file))
+        // The same file when the server converts it whatever the limit: 15 Mbps of it is 15 Mbps.
+        val converted = Rig(AutoQuality().apply { start(10_000_000, 1_000) })
+        assertNull(converted.run(600_000, 17.5, waiting = false, need = 10_000_000))
+    }
+
+    @Test
+    fun theOriginalIsAskedForWithTheLowestLimitThatLetsItThrough() {
+        val r = Rig(AutoQuality().apply { start(1_000_000, 1_000) })
+        assertEquals(15_000_000, r.run(130_000, 200.0, waiting = false, need = 1_000_000, file = 13_400_000))
+        // Above the highest step, or what the settings allow.
+        val big = Rig(AutoQuality().apply { start(20_000_000, 1_000) })
+        assertEquals(most, big.run(130_000, 200.0, waiting = false, need = 20_000_000, file = 95_000_000))
+        val limited = Rig(AutoQuality().apply { start(4_000_000, 1_000) })
+        assertEquals(12_000_000, limited.run(130_000, 200.0, waiting = false, need = 4_000_000, most = 12_000_000, file = 13_400_000))
+    }
+
+    @Test
+    fun aFileThatDidNotComeAsItIsGoesOnUpAsAConversion() {
+        val r = Rig(AutoQuality().apply { start(15_000_000, 1_000) })
+        assertEquals(40_000_000, r.run(130_000, 50.0, waiting = false, need = 15_000_000, file = 13_400_000))
+    }
+
+    @Test
+    fun playedFasterItTakesMore() {
+        val r = Rig(AutoQuality().apply { start(6_000_000, 1_000) })
+        assertNull(r.run(600_000, 18.0, waiting = false, need = 12_000_000))
+        assertEquals(8_000_000, r.run(60_000, 20.0, waiting = false, need = 12_000_000))
     }
 
     @Test
@@ -106,7 +144,7 @@ class AutoQualityTest {
         val r = Rig(AutoQuality().apply { start(10_000_000, 1_000) })
         assertNull(r.run(600_000, 90.0, waiting = false, need = 9_500_000, canRaise = false))
         // The same rate converted: the original is worth it.
-        assertEquals(40_000_000, r.run(1_000, 90.0, waiting = false, need = 9_500_000))
+        assertEquals(60_000_000, r.run(1_000, 90.0, waiting = false, need = 9_500_000))
     }
 
     @Test
@@ -118,7 +156,24 @@ class AutoQualityTest {
         r.auto.changed(6_000_000, r.now)
         assertNull(r.run(2 * AutoQuality.RaiseAfterMs - 2_000, 50.0, waiting = false, need = 6_000_000))
         // Not as far as what didn't work.
-        assertEquals(15_000_000, r.run(4_000, 50.0, waiting = false, need = 6_000_000))
+        assertEquals(20_000_000, r.run(4_000, 50.0, waiting = false, need = 6_000_000))
+    }
+
+    @Test
+    fun aRaiseThatWorkedEndsTheLongerWait() {
+        val r = Rig(AutoQuality().apply { start(6_000_000, 1_000) })
+        fun up() = r.auto.changed(r.run(2 * AutoQuality.RaiseAfterMs + 2_000, 30.0, waiting = false, need = 6_000_000)!!, r.now)
+        fun down() {
+            r.run(30_000, 7.5, waiting = false, need = 20_000_000)
+            r.auto.changed(r.run(1_000, 7.5, waiting = true, need = 20_000_000)!!, r.now)
+        }
+        up()
+        down()
+        up()
+        // This one holds; when the connection drops much later, it waits no longer than the first time.
+        r.run(AutoQuality.RaiseFailedMs, 30.0, waiting = false, need = 20_000_000, canRaise = false)
+        down()
+        assertTrue(r.run(AutoQuality.RaiseAfterMs + 2_000, 30.0, waiting = false, need = 6_000_000) != null)
     }
 
     @Test
@@ -127,21 +182,24 @@ class AutoQualityTest {
         r.auto.changed(r.run(130_000, 50.0, waiting = false, need = 6_000_000)!!, r.now)
         r.run(30_000, 7.5, waiting = false, need = 20_000_000)
         r.auto.changed(r.run(1_000, 7.5, waiting = true, need = 20_000_000)!!, r.now)
-        assertEquals(40_000_000, r.run(300_000, 80.0, waiting = false, need = 6_000_000))
+        assertEquals(60_000_000, r.run(300_000, 80.0, waiting = false, need = 6_000_000))
     }
 
     @Test
     fun aRaiseThatWasTooMuchGoesStraightBackToWhatWorked() {
         val r = Rig(AutoQuality().apply { start(6_000_000, 1_000) })
-        // The Minoterie TV: 16 Mbps for a while, 9 most of the time.
-        val to = r.run(130_000, 16.0, waiting = false, need = 6_000_000)
+        // The Minoterie TV: 12.5 Mbps for a while, 9 most of the time.
+        val to = r.run(130_000, 12.5, waiting = false, need = 6_000_000)
         assertEquals(10_000_000, to)
         r.auto.changed(to!!, r.now)
         r.run(4_000, 9.0, waiting = false, need = 10_000_000)
         assertEquals(6_000_000, r.run(1_000, 9.0, waiting = true, need = 10_000_000))
         r.auto.changed(6_000_000, r.now)
-        // And it stays there: 16 Mbps again isn't better than what misled it.
-        assertNull(r.run(1_200_000, 16.0, waiting = false, need = 6_000_000))
+        // Not that far again: 12.5 Mbps isn't better than what misled it. The step before it may do.
+        val less = r.run(1_200_000, 12.5, waiting = false, need = 6_000_000)
+        assertEquals(8_000_000, less)
+        r.auto.changed(less!!, r.now)
+        assertNull(r.run(1_200_000, 12.5, waiting = false, need = 8_000_000))
     }
 
     @Test

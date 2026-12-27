@@ -131,9 +131,9 @@ class AutoQuality(private val steps: List<Int> = Choices.Bitrates.filter { it >=
      * Told a few times a second while the video should play: [waiting] for data or not, what the stream takes ([need])
      * and the most the settings allow ([most]), in bits per second. [canRaise]: a better stream is worth asking for, not
      * when the file already plays as it is. [aheadMs]: what's loaded past the picture. The new most to ask for, or null
-     * to stay.
+     * to stay. [file]: what the file takes, when only the limit keeps the server from sending it as it is.
      */
-    fun next(now: Long, waiting: Boolean, need: Long, most: Int, canRaise: Boolean = true, aheadMs: Long = Long.MAX_VALUE): Int? {
+    fun next(now: Long, waiting: Boolean, need: Long, most: Int, canRaise: Boolean = true, aheadMs: Long = Long.MAX_VALUE, file: Long? = null): Int? {
         val since = now - toldAt
         toldAt = now
         if (!waiting) {
@@ -143,7 +143,7 @@ class AutoQuality(private val steps: List<Int> = Choices.Bitrates.filter { it >=
             steadyMs = if (since > PausedMs) 0 else steadyMs + since
             // (What came in before it began to run out would make the connection look better than it is.)
             if (runningOut(now, need, aheadMs)) lower(now, need, most, SlowMs)?.let { return it }
-            return if (canRaise) raise(now, need, most) else null
+            return if (canRaise) raise(now, need, most, file) else null
         }
         if (up) {
             up = false
@@ -185,15 +185,19 @@ class AutoQuality(private val steps: List<Int> = Choices.Bitrates.filter { it >=
         return to?.takeIf { it < minOf(cap ?: Int.MAX_VALUE, most) }
     }
 
-    private fun raise(now: Long, need: Long, most: Int): Int? {
+    private fun raise(now: Long, need: Long, most: Int, file: Long?): Int? {
         val from = cap ?: return null
         if (from >= most || steadyMs < holdMs) return null
         // The stream takes less than it may: it's already as good as it gets.
         if (need < from * 8L / 10) return null
         val speed = link.atWorst(now) ?: return null
         val below = if (now - tooMuchAt < RaiseAtMostMs && speed < tooMuchSpeed * 3 / 2) tooMuch else Int.MAX_VALUE
-        val to = minOf(steps.firstOrNull { it <= speed * 65 / 100 && it < below } ?: return null, most)
-        return to.takeIf { it >= from * 3L / 2 || (it == most && it > from) }
+        val rates = listOf(most) + steps.filter { it < most }
+        // The lowest limit that lets the file through as it is: it takes its own rate then, not all it may.
+        val whole = file?.takeIf { it > from }?.let { f -> rates.lastOrNull { it >= f } }
+        // (Played faster, everything takes more.)
+        val carried = speed * 100 / RaiseMarginPercent * from / maxOf(need, from.toLong())
+        return rates.firstOrNull { it in (from + 1) until below && it <= (whole ?: most) && (if (it == whole) file else it.toLong()) <= carried }
     }
 
     /** The stream now plays at most at [to]. */
@@ -210,6 +214,9 @@ class AutoQuality(private val steps: List<Int> = Choices.Bitrates.filter { it >=
             tooMuchAt = now
             tooMuchSpeed = raisedSpeed
             raisedAt = Long.MIN_VALUE / 2
+        } else {
+            // The last time it went up did work.
+            holdMs = RaiseAfterMs
         }
         cap = to.takeIf { it < steps.first() }
         steadyMs = 0
@@ -243,6 +250,8 @@ class AutoQuality(private val steps: List<Int> = Choices.Bitrates.filter { it >=
         const val RaiseAfterMs = 120_000L
         const val RaiseFailedMs = 300_000L
         const val RaiseAtMostMs = 1_800_000L
+        /** What the connection must carry for a better stream, over what that one takes. */
+        const val RaiseMarginPercent = 120
         /** What was found out on a connection holds for the titles started within this long. */
         const val KnownMs = 3_600_000L
 

@@ -85,7 +85,9 @@ import org.jellyfin.sdk.model.api.MediaSegmentDto
 import io.github.arkmind.seedy.core.wrapped.MomentKind
 import io.github.arkmind.seedy.core.wrapped.Moments
 import org.jellyfin.sdk.model.api.MediaSegmentType
+import org.jellyfin.sdk.model.api.MediaSourceInfo
 import org.jellyfin.sdk.model.api.MediaStream
+import org.jellyfin.sdk.model.api.MediaStreamType
 import org.jellyfin.sdk.model.api.MediaType
 import org.jellyfin.sdk.model.api.PlayMethod
 import java.io.File
@@ -214,9 +216,13 @@ class PlayerController(
     /** What Auto came down to, when that's less than it stands for here. */
     private fun lowered(q: Quality): Int? = auto.cap?.takeIf { q == Quality.Auto && it < autoBitrate }
 
-    /** The settings, with a smaller picture where Auto came down to a rate too low for a full one. */
-    private fun profileOptions(): ProfileOptions {
-        val width = lowered(_state.value.quality)?.let(AutoQuality::widthFor) ?: return options
+    /**
+     * The settings, with a smaller picture where Auto came down to a rate too low for a full one; a [file] that fits as it
+     * is keeps its own.
+     */
+    private fun profileOptions(file: MediaSourceInfo?): ProfileOptions {
+        val cap = lowered(_state.value.quality)?.takeIf { it < (file?.bitrate ?: Int.MAX_VALUE) } ?: return options
+        val width = AutoQuality.widthFor(cap) ?: return options
         return options.copy(maxWidth = minOf(width, options.maxWidth ?: Int.MAX_VALUE))
     }
     // Settings · Playback › Quality is where every playback starts.
@@ -237,7 +243,10 @@ class PlayerController(
 
     private val streams = Streams(
         session,
-        profile = { source -> Profiles.build(caps, bitrate(_state.value.quality), profileOptions(), source) },
+        profile = { file ->
+            val video = file?.mediaStreams?.firstOrNull { it.type == MediaStreamType.VIDEO }
+            Profiles.build(caps, bitrate(_state.value.quality), profileOptions(file), video)
+        },
         liveProfile = { Profiles.buildLive(caps, bitrate(_state.value.quality), options) },
     )
     private val prefs = session.seedy?.prefs?.playback
@@ -627,9 +636,9 @@ class PlayerController(
     )
 
     /**
-     * Asks for a stream with [opts] and loads it behind the one playing, from where that one has loaded up to; it takes
-     * over there ([takeOver]). Too little time left for that: it opens in its place at once. False when there's none.
-     * [was]: what Auto kept to before.
+     * Asks for a stream with [opts] and loads it behind the one playing, from where that one has loaded up to, or a little
+     * further on than the picture when it's a better one; it takes over there ([takeOver]). Too little time left for that:
+     * it opens in its place at once. False when there's none. [was]: what Auto kept to before.
      */
     private suspend fun handOver(opts: StreamOptions, was: Int?): Boolean {
         val it = item ?: return false
@@ -640,7 +649,8 @@ class PlayerController(
             letGo(next)
             return false
         }
-        val at = handoverAt(s, _clock.value.durationMs) ?: return openStream(opts, keepPaused = true, quiet = true, ready = next, here = true)
+        val better = opts.maxBitrate > s.options.maxBitrate
+        val at = handoverAt(s, _clock.value.durationMs, better) ?: return openStream(opts, keepPaused = true, quiet = true, ready = next, here = true)
         lateinit var handover: Handover
         val source = HandoverSource(source(it, next), fromMs = at) { groups -> if (next.method == PlayMethod.DIRECT_PLAY) keepAudio(handover, groups) }
         handover = Handover(next, source, at, was)
@@ -652,10 +662,13 @@ class PlayerController(
         return true
     }
 
-    /** Where [s] can hand over: the end of the piece it's loading. Null when it plays there too soon, or ends about there. */
-    private fun handoverAt(s: ActiveStream, durationMs: Long): Long? {
+    /**
+     * Where [s] can hand over: the end of the piece it's loading; for a [better] stream, which needn't wait for all of that
+     * to play, of an earlier one. Null when it plays there too soon, or ends about there.
+     */
+    private fun handoverAt(s: ActiveStream, durationMs: Long, better: Boolean): Long? {
         if (exo.playbackState != Player.STATE_READY) return null
-        val loaded = exo.bufferedPosition
+        val loaded = if (better) minOf(exo.bufferedPosition, exo.currentPosition + HANDOVER_UP_MS) else exo.bufferedPosition
         val pieces = (exo.currentManifest as? HlsManifest)?.takeIf { s.isHls }?.mediaPlaylist?.segments
         val at = pieces?.firstOrNull { p -> p.relativeStartTimeUs >= loaded * 1000 }?.let { p -> (p.relativeStartTimeUs + 999) / 1000 } ?: loaded
         return at.takeIf { it - exo.currentPosition > HANDOVER_MS && durationMs - it > 2 * HANDOVER_MS }
@@ -1056,7 +1069,10 @@ class PlayerController(
             Player.STATE_READY -> false
             else -> return
         }
-        val to = auto.next(now, waiting, streamRate(s), autoBitrate, canRaise = s.method == PlayMethod.TRANSCODE, aheadMs = exo.totalBufferedDuration) ?: return
+        val to = auto.next(
+            now, waiting, streamRate(s), autoBitrate, canRaise = s.method == PlayMethod.TRANSCODE, aheadMs = exo.totalBufferedDuration,
+            file = s.source.bitrate?.toLong()?.takeIf { s.overLimit },
+        ) ?: return
         fitting = scope.launch { fitTo(to, dry = waiting) }
     }
 
@@ -1542,6 +1558,9 @@ class PlayerController(
 
 /** A stream hands over to the next one with at least this much left to play: the time to get the first of it. */
 private const val HANDOVER_MS = 3_000L
+
+/** A better stream takes over at most this far on, whatever is loaded already: the time to get well into it. */
+private const val HANDOVER_UP_MS = 30_000L
 
 /** The screen's longer side in pixels: "Screen size" for the largest picture when converting. */
 private fun screenWidth(context: Context): Int? {

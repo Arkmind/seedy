@@ -63,6 +63,9 @@ fun offsetLabel(ms: Long): String = when {
     else -> "0 s"
 }
 
+/** Why the server converts a file that takes more than the bitrate asked for. */
+private const val OVER_LIMIT = "ContainerBitrateExceedsLimit"
+
 /** What to ask the server for. Stream indexes are Jellyfin's; subtitle -1 is off. */
 data class StreamOptions(
     val mediaSourceId: String? = null,
@@ -92,6 +95,8 @@ data class ActiveStream(
     val options: StreamOptions,
     /** A download played from the device (reported to the server as played as it is). */
     val local: Boolean = false,
+    /** Converted only because the file takes more than was asked for: with a higher limit it comes as it is. */
+    val overLimit: Boolean = false,
 ) {
     val audioStreams: List<MediaStream> get() = source.mediaStreams.orEmpty().filter { it.type == MediaStreamType.AUDIO }
     val subtitleStreams: List<MediaStream> get() = source.mediaStreams.orEmpty().filter { it.type == MediaStreamType.SUBTITLE }
@@ -101,8 +106,8 @@ data class ActiveStream(
 /** PlaybackInfo → a stream URL, and the Sessions/Playing reports around it (web/src/player/playback.ts, for Android). */
 class Streams(
     private val session: UserSession,
-    /** The device profile for a file whose picture is this stream. */
-    private val profile: (MediaStream?) -> DeviceProfile,
+    /** The device profile for this file. */
+    private val profile: (MediaSourceInfo?) -> DeviceProfile,
     private val liveProfile: () -> DeviceProfile = { profile(null) },
 ) {
     private val api get() = session.api
@@ -123,7 +128,7 @@ class Streams(
                 audioStreamIndex = opts.audioIndex,
                 subtitleStreamIndex = opts.subtitleIndex,
                 mediaSourceId = msId,
-                deviceProfile = Profiles.converting(if (live) liveProfile() else profile(video(item, msId)), opts.convertVideo, opts.convertAudio),
+                deviceProfile = Profiles.converting(if (live) liveProfile() else profile(file(item, msId)), opts.convertVideo, opts.convertAudio),
                 enableDirectPlay = directPlay,
                 enableDirectStream = !convert,
                 enableTranscoding = true,
@@ -148,7 +153,7 @@ class Streams(
         val path = source.transcodingUrl ?: throw PlaybackProblem("NoCompatibleStream")
         val url = api.withApiKey(path)
         val reasons = Regex("[?&]TranscodeReasons=([^&]*)").find(url)?.groupValues?.get(1).orEmpty()
-        val videoReasons = Regex("Video|ContainerBitrateExceedsLimit|SubtitleCodecNotSupported|RefFrames|Anamorphic|Interlaced|Unknown")
+        val videoReasons = Regex("Video|$OVER_LIMIT|SubtitleCodecNotSupported|RefFrames|Anamorphic|Interlaced|Unknown")
         val sub = source.mediaStreams.orEmpty().firstOrNull { it.type == MediaStreamType.SUBTITLE && it.index == opts.subtitleIndex }
         ActiveStream(
             playSessionId = info.playSessionId, source = source,
@@ -157,12 +162,12 @@ class Streams(
             audioIndex = audioIndex, subtitleIndex = opts.subtitleIndex,
             burnIn = sub != null && sub.deliveryMethod == SubtitleDeliveryMethod.ENCODE,
             options = opts,
+            overLimit = !opts.convertVideo && !opts.forceTranscode && OVER_LIMIT in reasons && !videoReasons.containsMatchIn(reasons.replace(OVER_LIMIT, "")),
         )
     }
 
-    private fun video(item: BaseItemDto, mediaSourceId: String?): MediaStream? =
-        (item.mediaSources?.firstOrNull { it.id == mediaSourceId } ?: item.mediaSources?.firstOrNull())
-            ?.mediaStreams?.firstOrNull { it.type == MediaStreamType.VIDEO }
+    private fun file(item: BaseItemDto, mediaSourceId: String?): MediaSourceInfo? =
+        item.mediaSources?.firstOrNull { it.id == mediaSourceId } ?: item.mediaSources?.firstOrNull()
 
     /** A styled subtitle (ASS, SSA) as the server sends it, styles and all (extracted when embedded). */
     fun styledUrl(item: BaseItemDto, source: MediaSourceInfo, stream: MediaStream): String {
