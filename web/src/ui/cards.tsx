@@ -100,7 +100,7 @@ export function CardPlay({ item, label, origin, onPlay }: { item: BaseItem; labe
 }
 
 const playLabel = (item: BaseItem, name: string) =>
-  ((item.UserData?.PlaybackPositionTicks ?? 0) > 0 && !item.UserData?.Played ? t('Resume {name}', { name }) : t('Play {name}', { name }));
+  ((item.UserData?.PlaybackPositionTicks ?? 0) > 0 ? t('Resume {name}', { name }) : t('Play {name}', { name }));
 
 /* ── Watchlist bookmark over a poster ──
    Adding to the watchlist board: outline while the title isn't on the list, filled white once it is; hovering it (or
@@ -201,7 +201,7 @@ export function ItemCard(p: ItemCardProps) {
   const item = live?.Id === p.item.Id ? live : p.item;
   // The ✓ follows the watched state (as the card's menu last left it) unless the row turns it off (Continue rows).
   const watched = p.watched === false ? false : live || p.watched === undefined ? !!item.UserData?.Played : p.watched;
-  const progress = live && item.UserData?.Played ? undefined : p.progress;
+  const progress = live && !progressFraction(item) ? undefined : p.progress;
   const keys = useCardWatchlistKey(item);
   const title = p.title ?? (item.Type === 'Episode' ? item.SeriesName ?? item.Name : item.Name);
   const art = cardArt(item, p.artWidth ?? 640);
@@ -305,7 +305,7 @@ export function LibraryCard({ item, meta, tools, runtimeLabel, origin, select }:
         </Link>
         {played && <WatchedCheck />}
         {count > 0 && !played && <span class="count-pill">{t('Unwatched')} <b>{count}</b></span>}
-        {!played && progress > 0 && <Progress fraction={progress} size={6} class="card-bar" />}
+        {progress > 0 && <Progress fraction={progress} size={6} class="card-bar" />}
         {!picking && <CardKeys play={canPlay} />}
         <div class="lib-hover">
           {runtimeLabel && <span class="tag lib-runtime">{runtimeLabel}</span>}

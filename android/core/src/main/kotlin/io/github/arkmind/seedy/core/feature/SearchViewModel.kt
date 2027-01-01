@@ -109,7 +109,7 @@ class SearchViewModel(private val session: UserSession, private val channels: Bo
             val top = when (best.item.type) {
                 BaseItemKind.SERIES -> browse.seriesTarget(best.item.id)?.let { t -> TopPlay(t.item, t.resume) } ?: TopPlay(null, false)
                 BaseItemKind.BOX_SET -> TopPlay(null, false)
-                else -> TopPlay(best.item, best.item.userData?.let { it.playbackPositionTicks > 0 && !it.played } == true)
+                else -> TopPlay(best.item, (best.item.userData?.playbackPositionTicks ?: 0) > 0)
             }
             if (_state.value.query == term) _state.update { it.copy(top = top) }
         }

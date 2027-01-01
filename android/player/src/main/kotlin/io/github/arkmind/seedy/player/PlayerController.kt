@@ -527,9 +527,9 @@ class PlayerController(
     /** The stream asked for with the title as the page before had it ([known]); null when the server refused. */
     private class EarlyStream(val known: BaseItemDto, val stream: Deferred<ActiveStream?>)
 
-    /** Where [it] starts: where the person left it, from the start once watched, or at [startTicks]. */
+    /** Where [it] starts: at [startTicks], or where the person left it (a watched title has no such place, unless it's being watched again). */
     private fun startAt(it: BaseItemDto, startTicks: Long?): Long =
-        startTicks ?: if (it.userData?.played == true) 0L else it.userData?.playbackPositionTicks ?: 0L
+        startTicks ?: it.userData?.playbackPositionTicks ?: 0L
 
     /** The scrubber and the times until the video is there: they don't start from nothing. */
     private fun openingClock(it: BaseItemDto, startTicks: Long?) =

@@ -9,6 +9,7 @@ import io.github.arkmind.seedy.core.browse.ItemsQuery
 import io.github.arkmind.seedy.core.browse.marked
 import io.github.arkmind.seedy.core.browse.techBadges
 import io.github.arkmind.seedy.core.format.blankUserData
+import io.github.arkmind.seedy.core.format.inProgress
 import io.github.arkmind.seedy.core.format.isVirtual
 import io.github.arkmind.seedy.core.format.parseDay
 import io.github.arkmind.seedy.core.format.uuidOf
@@ -120,9 +121,12 @@ class DetailsViewModel(
     ) {
         val isSeries: Boolean get() = item?.type == BaseItemKind.SERIES
 
-        /** Everything watched and nothing started again: the main button is "Play again" (from the first episode). */
+        /**
+         * Everything watched and nothing started again (a show: no episode in progress, nor one after the last
+         * rewatched): the main button is "Play again" (from the first episode).
+         */
         val again: Boolean
-            get() = item?.userData?.played == true && target?.resume != true &&
+            get() = item?.userData?.played == true && !item.inProgress && (target == null || target.first) &&
                 item.type in setOf(BaseItemKind.MOVIE, BaseItemKind.EPISODE, BaseItemKind.VIDEO, BaseItemKind.SERIES)
         val tmdbId: Int get() = item?.providerIds?.entries?.firstOrNull { it.key.equals("Tmdb", ignoreCase = true) }?.value?.toIntOrNull() ?: 0
 

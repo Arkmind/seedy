@@ -52,7 +52,7 @@ function OfflineHome() {
   const shows = titles.filter((s) => s.kind === 'show');
   const movies = titles.filter((s) => s.kind === 'movie');
   const watching = entries.filter((e) => e.state === 'done').map((e) => items.get(e.itemId)).filter((it): it is BaseItem => !!it)
-    .filter((it) => progressFraction(it) > 0 && !it.UserData?.Played)
+    .filter((it) => progressFraction(it) > 0)
     .sort((a, b) => (Date.parse(b.UserData?.LastPlayedDate ?? '') || 0) - (Date.parse(a.UserData?.LastPlayedDate ?? '') || 0));
   const n = titles.length;
   return (
@@ -152,9 +152,9 @@ function SavedTitle({ item }: { item: BaseItem }) {
     const s = getSession();
     if (s && item.SeriesId) void offlineItem(s.userId, item.SeriesId).then((x) => setSeries(x ?? null));
   }, [item.SeriesId]);
-  const played = !!item.UserData?.Played;
-  const fraction = played ? 0 : progressFraction(item);
+  const fraction = progressFraction(item);
   const resume = fraction > 0;
+  const again = !!item.UserData?.Played && !resume;
   const remove = async () => {
     const ok = await confirm({
       title: t('Remove {title} from this computer?', { title: item.Name ?? '' }),
@@ -180,9 +180,9 @@ function SavedTitle({ item }: { item: BaseItem }) {
         progress={resume ? { fraction, text: timeLeft(remainingSeconds(item)), wide: true } : undefined}
         actions={
           <>
-            <button type="button" class="btn btn-primary is-movie" onClick={() => navigate(playPath(item, { restart: played }))}>
-              {played ? <Icon name="restart" size={20} stroke={2.4} /> : <Icon name="play" size={20} />}
-              {played ? t('Play again') : resume ? t('Resume') : t('Play')}
+            <button type="button" class="btn btn-primary is-movie" onClick={() => navigate(playPath(item, { restart: again }))}>
+              {again ? <Icon name="restart" size={20} stroke={2.4} /> : <Icon name="play" size={20} />}
+              {again ? t('Play again') : resume ? t('Resume') : t('Play')}
             </button>
             <button type="button" class="btn btn-square" aria-label={t('Remove {title} from this computer', { title: item.Name ?? '' })} title={t('Remove')} onClick={() => void remove()}>
               <Icon name="trash" size={22} stroke={2.2} />
@@ -201,7 +201,7 @@ function SavedSeries({ item }: { item: BaseItem }) {
   const snaps = useSnapshots(mine);
   const eps = mine.map((e) => snaps.get(e.itemId)).filter((x): x is BaseItem => !!x)
     .sort((a, b) => (a.ParentIndexNumber ?? 0) - (b.ParentIndexNumber ?? 0) || (a.IndexNumber ?? 0) - (b.IndexNumber ?? 0));
-  const next = eps.find((e) => !e.UserData?.Played) ?? eps[0];
+  const next = eps.find((e) => !e.UserData?.Played || progressFraction(e) > 0) ?? eps[0];
   const seasons = [...new Set(eps.map((e) => e.ParentIndexNumber ?? 0))];
   const remove = async (ep: BaseItem) => {
     const ok = await confirm({
@@ -212,7 +212,7 @@ function SavedSeries({ item }: { item: BaseItem }) {
     });
     if (ok) await removeDownload(ep.Id);
   };
-  const resume = next && progressFraction(next) > 0 && !next.UserData?.Played;
+  const resume = next && progressFraction(next) > 0;
   return (
     <div class="details">
       <Header variant="overlay" active={null} />
@@ -236,11 +236,11 @@ function SavedSeries({ item }: { item: BaseItem }) {
             {eps.filter((e) => (e.ParentIndexNumber ?? 0) === n).map((ep) => {
               const art = cardArt(ep, 400);
               const f = progressFraction(ep);
-              const meta = [runtime(ep), ep.UserData?.Played ? t('watched') : f > 0 ? timeLeft(remainingSeconds(ep)) : t('on this computer')].filter(Boolean).join(' · ');
+              const meta = [runtime(ep), f > 0 ? timeLeft(remainingSeconds(ep)) : ep.UserData?.Played ? t('watched') : t('on this computer')].filter(Boolean).join(' · ');
               return (
                 <div key={ep.Id} class="od-ep">
                   <button type="button" class="od-ep-main" onClick={() => navigate(playPath(ep))} aria-label={t('Play {name}', { name: ep.Name ?? '' })}>
-                    <span class="od-ep-thumb">{art.src && <img src={art.src} alt="" loading="lazy" />}{f > 0 && !ep.UserData?.Played && <i style={{ width: Math.round(f * 100) + '%' }} />}</span>
+                    <span class="od-ep-thumb">{art.src && <img src={art.src} alt="" loading="lazy" />}{f > 0 && <i style={{ width: Math.round(f * 100) + '%' }} />}</span>
                     <span class="od-ep-text">
                       <span class="od-ep-title">{[ep.IndexNumber, ep.Name].filter((x) => x !== undefined && x !== null && x !== '').join(' · ')}</span>
                       <span class="od-ep-meta">{meta}</span>

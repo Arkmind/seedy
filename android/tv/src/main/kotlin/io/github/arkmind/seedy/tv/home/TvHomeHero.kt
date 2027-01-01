@@ -52,6 +52,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import io.github.arkmind.seedy.core.format.cardTitle
 import io.github.arkmind.seedy.core.format.episodeShort
+import io.github.arkmind.seedy.core.format.inProgress
 import io.github.arkmind.seedy.core.format.join
 import io.github.arkmind.seedy.core.format.progress
 import io.github.arkmind.seedy.core.format.rating
@@ -191,7 +192,7 @@ internal fun Hero(hero: () -> HeroPick?, loading: Boolean) {
             SText(it.take(OverviewLetters), Modifier.width(820.bp).weight(1f, fill = false), size = 22.bsp, lineHeight = 1.5f, color = SeedyColors.TextHero, maxLines = 2)
         }
         val progress = item.progress
-        if (progress > 0f && item.userData?.played != true) {
+        if (item.inProgress) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.bp)) {
                 Box(Modifier.size(300.bp, 6.bp).clip(RoundedCornerShape(3.bp)).background(Color.White.copy(alpha = 0.2f))) {
                     Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(SeedyColors.White))

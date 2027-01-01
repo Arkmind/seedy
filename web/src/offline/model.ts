@@ -274,8 +274,9 @@ export function pictureLabel(item: BaseItem | undefined, quality: Quality, conve
 }
 
 /* When a saved title counts as watched for Remove what I've watched: watched to the end after it was downloaded, here
-   ([local]) or anywhere. A title downloaded to watch again stays until it is. */
+   ([local]) or anywhere. A title downloaded to watch again stays until it is (so not while
+   it's in progress). */
 export function watchedSince(e: Entry, item: BaseItem | null | undefined, local?: { played: boolean; at: number } | null): number | null {
-  const at = local?.played ? local.at : item?.UserData?.Played ? Date.parse(item.UserData.LastPlayedDate ?? '') || 0 : 0;
+  const at = local?.played ? local.at : item?.UserData?.Played && !item.UserData.PlaybackPositionTicks ? Date.parse(item.UserData.LastPlayedDate ?? '') || 0 : 0;
   return at && at >= e.added ? at : null;
 }

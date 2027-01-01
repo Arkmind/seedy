@@ -197,14 +197,14 @@ object SmartDownload {
     }
 
     /** When [entry] was watched to the end since it was downloaded (here or on the server), or null. A title
-     *  downloaded to watch again stays until it is. */
+     *  downloaded to watch again stays until it is (so not while it's in progress). */
     fun watchedAt(index: OfflineIndex, key: OfflineIndex.Key, entry: OfflineEntry): Long? {
         val local = index.progressOf(key, entry.id)
         val at = if (local != null && local.played) {
             local.at
         } else {
             val data = entry.item.userData ?: return null
-            if (data.played != true) return null
+            if (data.played != true || data.playbackPositionTicks > 0) return null
             data.lastPlayedDate?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli() ?: return null
         }
         return at.takeIf { it >= entry.addedAt }

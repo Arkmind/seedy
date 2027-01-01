@@ -61,7 +61,7 @@ export function EpisodesPanel({ current, episodes, onPlay }: { current: BaseItem
                 <span class="pl-row-thumb is-episode">
                   <Art art={cardArt(ep, 320)} title={ep.Name} titleClass="pl-row-art-title" />
                   {watched && !on && <span class="pl-row-watched" aria-label={t('Watched')}><Icon name="check" size={11} stroke={3} /></span>}
-                  {!watched && prog > 0 && !on && <Progress fraction={prog} size={4} class="pl-row-bar" />}
+                  {prog > 0 && !on && <Progress fraction={prog} size={4} class="pl-row-bar" />}
                 </span>
                 <span class="two">
                   <span>{ep.IndexNumber !== undefined ? `${ep.IndexNumber}. ` : ''}{ep.Name}</span>

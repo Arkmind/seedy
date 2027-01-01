@@ -10,11 +10,14 @@ import java.time.LocalDate
  * "Movie details · watched" and "Series details · up to date").
  */
 
-/** A watched title's chip: "Watched 2 Nov" (with the year when it isn't this one), "Watched" without a date. */
+/**
+ * A watched title's chip: "Watched 2 Nov" (with the year when it isn't this one), "Watched" without a date or while it's
+ * being watched again (the date is then the rewatch's).
+ */
 fun watchedChip(item: BaseItemDto, today: LocalDate = LocalDate.now()): String? {
     val data = item.userData ?: return null
     if (data.played != true) return null
-    val day = data.lastPlayedDate?.toLocalDate() ?: return t("Watched")
+    val day = data.lastPlayedDate?.takeUnless { item.inProgress }?.toLocalDate() ?: return t("Watched")
     return t("Watched {date}", "date" to if (day.year == today.year) dayMonth(day) else fullDate(day))
 }
 

@@ -470,7 +470,7 @@ private fun TvCard(
             // The library cards' ✓, except on Continue watching and Next up.
             if (item.userData?.played == true && kind != "continue" && kind != "nextup") WatchedMark(size = 34.bp, inset = 10.bp, check = 18.bp, stroke = 3f)
             val progress = item.progress
-            if (progress > 0f && item.userData?.played != true) {
+            if (item.inProgress) {
                 Box(
                     Modifier.align(Alignment.BottomCenter).padding(start = 20.bp, end = 20.bp, bottom = 10.bp).fillMaxWidth().height(5.bp)
                         .clip(RoundedCornerShape(3.bp)).background(Color.White.copy(alpha = 0.24f)),
@@ -498,10 +498,9 @@ private val Playable = setOf(BaseItemKind.MOVIE, BaseItemKind.EPISODE, BaseItemK
 
 /** "S3 · E2 · 34 min left", "1 h 12 min left", "Series · 2023". */
 private fun cardMeta(item: BaseItemDto, kind: String): String {
-    val inProgress = item.progress > 0f && item.userData?.played != true
     return when {
-        item.type == BaseItemKind.EPISODE -> join(item.episodeShort, if (inProgress) timeLeft(item.remainingSeconds) else item.name)
-        inProgress -> timeLeft(item.remainingSeconds)
+        item.type == BaseItemKind.EPISODE -> join(item.episodeShort, if (item.inProgress) timeLeft(item.remainingSeconds) else item.name)
+        item.inProgress -> timeLeft(item.remainingSeconds)
         kind == "mymedia" -> ""
         item.type == BaseItemKind.SERIES -> join(t("Series"), item.yearRange)
         item.type == BaseItemKind.MOVIE -> join(t("Movie"), item.year)

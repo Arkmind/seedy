@@ -361,7 +361,7 @@ private fun ActionGrid(state: DetailsViewModel.State, item: BaseItemDto, actions
         if (video || item.type == BaseItemKind.SERIES) {
             Action(WebIcons.Trailer, t("Trailer"), actions.onTrailer, Modifier.weight(1f), enabled = state.hasTrailer && actions.saved?.offline != true)
         }
-        if (video && !played && item.inProgress) Action(WebIcons.Restart, t("Start over"), actions.onStartOver, Modifier.weight(1f))
+        if (video && item.inProgress) Action(WebIcons.Restart, t("Start over"), actions.onStartOver, Modifier.weight(1f))
         Action(WebIcons.Check, t("Watched"), actions.onPlayed, Modifier.weight(1f), stroke = if (played) 2.6f else 2.2f, on = played)
         Action(if (fav) AppIcons.HeartFilled else WebIcons.Heart, t("Favorite"), actions.onFavorite, Modifier.weight(1f), on = fav)
         val saved = actions.saved?.title

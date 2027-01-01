@@ -227,10 +227,11 @@ export function WatchedChip({ text }: { text: string }) {
   return <span class="watched-chip"><Icon name="check" size={13} stroke={3} />{text}</span>;
 }
 
-/* A watched title's chip: "Watched 2 Nov" (with the year when it isn't this one), "Watched" without a date. */
+/* A watched title's chip: "Watched 2 Nov" (with the year when it isn't this one), "Watched" without a date or while it's
+   being watched again (the date is then the rewatch's). */
 export function watchedChip(item: BaseItem): string | undefined {
   if (!item.UserData?.Played) return undefined;
-  const at = item.UserData.LastPlayedDate ? new Date(item.UserData.LastPlayedDate) : undefined;
+  const at = item.UserData.LastPlayedDate && !progressFraction(item) ? new Date(item.UserData.LastPlayedDate) : undefined;
   if (!at || Number.isNaN(at.getTime())) return t('Watched');
   return t('Watched {date}', { date: at.getFullYear() === new Date().getFullYear() ? fmtDayMonth(at) : fmtDate(at) });
 }
@@ -544,7 +545,7 @@ export function SeasonEpisodes({ series, seasons, selected, onSelect, upNextId, 
 function EpisodeRow({ ep, isNext, isCurrent }: { ep: BaseItem; isNext: boolean; isCurrent: boolean }) {
   const played = !!ep.UserData?.Played;
   const progress = progressFraction(ep);
-  const inProgress = !played && progress > 0;
+  const inProgress = progress > 0;
   const premiere = ep.PremiereDate ? dayOf(ep.PremiereDate)! : undefined;
   const upcoming = ep.LocationType === 'Virtual' && (!premiere || premiere.getTime() > Date.now());
   const missing = ep.LocationType === 'Virtual' && !upcoming;

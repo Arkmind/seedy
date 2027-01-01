@@ -319,7 +319,7 @@ private fun Hero(
                 }
                 HeroButton(label, if (state.again) WebIcons.Restart else WebIcons.Play, actions.onPlay, Modifier.focusRequester(playFocus), primary = true)
                 turns.Piece {
-                    if (!isSeries && !isList && !played && item.inProgress) HeroButton(t("Start over"), WebIcons.Restart, actions.onStartOver)
+                    if (!isSeries && !isList && item.inProgress) HeroButton(t("Start over"), WebIcons.Restart, actions.onStartOver)
                     if (isSeries) HeroButton(t("Episodes"), AppIcons.Episodes, onEpisodes)
                 }
                 // The rest comes with the server's title, from left to right: Trailer and Download would come in between.

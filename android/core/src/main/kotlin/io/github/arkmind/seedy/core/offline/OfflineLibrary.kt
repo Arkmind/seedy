@@ -125,8 +125,8 @@ object OfflineLibrary {
 
     /** What Play starts among saved titles: the one in progress, else the first not watched, else the first. */
     private fun target(items: List<BaseItemDto>): Browse.Target? {
-        items.firstOrNull { (it.userData?.playbackPositionTicks ?: 0) > 0 && it.userData?.played != true }?.let { return Browse.Target(it, true) }
-        val next = items.firstOrNull { it.userData?.played != true } ?: items.firstOrNull() ?: return null
-        return Browse.Target(next, false)
+        items.firstOrNull { (it.userData?.playbackPositionTicks ?: 0) > 0 }?.let { return Browse.Target(it, true) }
+        items.firstOrNull { it.userData?.played != true }?.let { return Browse.Target(it, false) }
+        return items.firstOrNull()?.let { Browse.Target(it, resume = false, first = true) }
     }
 }

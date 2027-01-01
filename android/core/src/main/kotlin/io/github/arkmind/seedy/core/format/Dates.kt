@@ -40,5 +40,8 @@ fun parseDay(s: String?): LocalDate? = s?.trim()?.takeIf { it.length >= 10 }?.le
 /** Whole days from today to [d] (negative in the past). */
 fun daysFromToday(d: LocalDate): Long = ChronoUnit.DAYS.between(LocalDate.now(), d)
 
+/** The year it is, for a show still running ("2024–2026"); the screenshot tests pin it. */
+var thisYear: () -> Int = { LocalDate.now().year }
+
 /** "Nov 2026". */
 fun monthYear(d: LocalDate): String = "${month(d)} ${d.year}"

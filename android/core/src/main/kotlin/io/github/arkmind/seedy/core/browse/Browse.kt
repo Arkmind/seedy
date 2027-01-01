@@ -88,7 +88,7 @@ class Browse(private val session: UserSession) {
             next.cancel()
             Target(stopped, resume = true)
         } else {
-            (next.await() ?: firstEpisode(seriesId))?.let { Target(it, resume = false) }
+            next.await()?.let { Target(it, resume = false) } ?: firstEpisode(seriesId)?.let { Target(it, resume = false, first = true) }
         }
     }
 
@@ -145,7 +145,8 @@ class Browse(private val session: UserSession) {
         Unit
     }
 
-    data class Target(val item: BaseItemDto, val resume: Boolean)
+    /** What Play starts on a show. [first]: nothing in progress nor up next, so it's the show's first episode. */
+    data class Target(val item: BaseItemDto, val resume: Boolean, val first: Boolean = false)
 
     companion object {
         val CardFields = listOf(
