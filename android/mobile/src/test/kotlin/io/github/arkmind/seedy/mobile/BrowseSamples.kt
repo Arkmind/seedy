@@ -1,6 +1,7 @@
 package io.github.arkmind.seedy.mobile
 
 import io.github.arkmind.seedy.core.browse.Browse
+import io.github.arkmind.seedy.core.format.thisYear
 import io.github.arkmind.seedy.core.browse.Filters
 import io.github.arkmind.seedy.core.browse.Flag
 import io.github.arkmind.seedy.core.browse.Hit
@@ -31,6 +32,8 @@ import java.util.UUID
 
 /** The browse boards' sample data (Series details, Request seasons, Libraries, Movies library, Search). */
 object BrowseSamples {
+    init { thisYear = { 2026 } }
+
     private const val MIN = 60L * 10_000_000L
 
     fun id(name: String): UUID = UUID.nameUUIDFromBytes(name.toByteArray())

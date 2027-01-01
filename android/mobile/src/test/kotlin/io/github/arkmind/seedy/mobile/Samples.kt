@@ -1,5 +1,6 @@
 package io.github.arkmind.seedy.mobile
 
+import io.github.arkmind.seedy.core.format.thisYear
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.UserItemDataDto
@@ -7,6 +8,8 @@ import java.util.UUID
 
 /** The boards' sample titles, for screenshot tests. */
 object Samples {
+    init { thisYear = { 2026 } }
+
     private const val MIN = 60L * 10_000_000L
 
     private fun id(name: String): UUID = UUID.nameUUIDFromBytes(name.toByteArray())

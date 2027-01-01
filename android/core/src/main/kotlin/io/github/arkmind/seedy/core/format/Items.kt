@@ -74,7 +74,7 @@ val BaseItemDto.yearRange: String
         if (type != BaseItemKind.SERIES) return start.toString()
         val end = endDate?.year
         if (status == "Continuing") {
-            val now = LocalDate.now().year
+            val now = thisYear()
             return if (now > start) "$start–$now" else start.toString()
         }
         return if (end != null && end != start) "$start–$end" else start.toString()

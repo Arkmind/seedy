@@ -1,6 +1,7 @@
 package io.github.arkmind.seedy.tv
 
 import io.github.arkmind.seedy.core.browse.Browse
+import io.github.arkmind.seedy.core.format.thisYear
 import io.github.arkmind.seedy.core.browse.Filters
 import io.github.arkmind.seedy.core.browse.Flag
 import io.github.arkmind.seedy.core.browse.Hit
@@ -32,6 +33,8 @@ import java.util.UUID
 
 /** The TV browse boards' sample data (Series details, Request seasons, Movies library, Search). */
 object TvBrowseSamples {
+    init { thisYear = { 2026 } }
+
     private const val MIN = 60L * 10_000_000L
 
     fun id(name: String): UUID = UUID.nameUUIDFromBytes(name.toByteArray())
