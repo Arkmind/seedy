@@ -772,7 +772,7 @@ export class PlaybackSession {
     const remux = new RemuxMedia(el, { url: stream.url, source: stream.source, audioIndex: stream.audioIndex }, startAt);
     this.remux = remux;
     remux.addEventListener('error', () => {
-      if (this.remux === remux && !this.stopped) this.broke('remux', stream);
+      if (this.remux === remux && !this.stopped) this.broke('remux', stream, remux.unseen ? 'video' : undefined);
     });
     this.media.use(remux);
     await remux.start(prepared, startAt);

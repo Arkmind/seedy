@@ -1,62 +1,31 @@
+import type { PathProbe, PlayerTrack, RemuxPlayback, RemuxPlaybackOptions } from '@lk59/lumen-core';
+import { version } from '@lk59/lumen-core/package.json';
 import type { MediaSource as JellyfinSource } from '../api/types';
 import { MEDIA_EVENTS, type MediaLike } from './media';
 
-declare const __LUMEN_VERSION__: string;
-
-/* Repackaging in the browser: Lumen (https://github.com/LK59/lumen, AGPL-3.0, built by web/vite/lumen.ts) reads the
-   file the server sends as it is, rewrites it for the page's own <video> through MediaSource, and converts only the
-   sound this browser can't play (in a worker, then with the browser's own encoder). The picture is decoded by the
-   browser, HDR included. RemuxMedia dresses one playback as a media element for the player: seeks go through Lumen, a
-   lost source is reopened where it was, and when that keeps failing it stops with an error so the player can hand the
-   film to the server. */
-
-/* The part of lumen-core's API Seedy uses (its src/index.ts is the contract). */
-interface LumenTrack { number: number; codecId: string; language: string | null; name: string | null; isDefault: boolean }
-interface LumenPlayback {
-  readonly position: number;
-  /* How far the element's clock runs behind the file's (frames reordered before display): about 0.2 s on HEVC. */
-  readonly presentationDelay: number;
-  readonly lost: boolean;
-  readonly seekPending: boolean;
-  seek(seconds: number): Promise<void>;
-  openingHold(): Promise<void> | null;
-  nextKeyframeAfter(seconds: number): number | null;
-  destroy(): void;
-}
-interface LumenProbe {
-  readonly audioTracks: LumenTrack[];
-  start(video: HTMLVideoElement): Promise<LumenPlayback>;
-  discard(): void;
-}
-interface LumenCore {
-  configureHost(host: { build?: string; rangeRefused?: ((status: number) => void) | null }): void;
-  probePlaybackPath(options: {
-    streamUrl: string;
-    startSeconds: number;
-    knownSize?: number | null;
-    fileVersion?: string | null;
-    videoRangeType?: string | null;
-    startPaused?: boolean;
-    pickAudioTrack?: (tracks: LumenTrack[]) => number | null;
-    onError: (message: string, kind?: 'network' | 'playback') => void;
-    onWarning?: (warning: { code: string; detail?: string }) => void;
-  }): Promise<LumenProbe>;
-  NetworkUnavailable: abstract new (...args: never[]) => Error;
-  SessionEnded: abstract new (...args: never[]) => Error;
-}
-
-const coreUrl = () => new URL(`${import.meta.env.BASE_URL}assets/lumen-${__LUMEN_VERSION__}/lumen-core.js`, document.baseURI).href;
+/* Repackaging in the browser: Lumen (https://github.com/LK59/lumen, MPL-2.0) reads the file the server sends as it is,
+   rewrites it for the page's own <video> through MediaSource, and converts only the sound this browser can't play (in a
+   worker, then with the browser's own encoder). The picture is decoded by the browser, HDR included. RemuxMedia dresses
+   one playback as a media element for the player: seeks go through Lumen, a lost source is reopened where it was, and
+   when that keeps failing it stops with an error so the player can hand the film to the server. */
 
 /* The playback the server's refusals go to (Lumen's host settings are page-wide). */
 let active: RemuxMedia | null = null;
 
+/* What Seedy uses of it, picked here so the rest stays out of the build. */
+const importCore = () => import('@lk59/lumen-core').then(
+  ({ configureHost, probePlaybackPath, NetworkUnavailable, SessionEnded, takeCopyRefusal, noteCopyWorked }) => {
+    // What Lumen remembers about this browser only holds for its version.
+    configureHost({ build: version, rangeRefused: (status) => active?.refused(status) });
+    countReads();
+    return { probePlaybackPath, NetworkUnavailable, SessionEnded, takeCopyRefusal, noteCopyWorked };
+  }
+);
+type LumenCore = Awaited<ReturnType<typeof importCore>>;
+
 let core: Promise<LumenCore> | null = null;
 function loadCore(): Promise<LumenCore> {
-  core ??= import(/* @vite-ignore */ coreUrl()).then((m: LumenCore) => {
-    m.configureHost({ build: __LUMEN_VERSION__, rangeRefused: (status) => active?.refused(status) });
-    countReads();
-    return m;
-  });
+  core ??= importCore();
   core.catch(() => { core = null; });
   return core;
 }
@@ -89,13 +58,14 @@ export interface RemuxTarget {
 
 /* An opened probe, waiting for an element, and where its errors go once it plays. */
 export interface PreparedRemux {
-  probe: LumenProbe;
-  hooks: { onError: (message: string, kind?: 'network' | 'playback') => void };
+  probe: PathProbe;
+  hooks: { onError: RemuxPlaybackOptions['onError'] };
+  lumen: LumenCore;
 }
 
 /* The file's own audio tracks in file order, against Lumen's: the nth internal audio stream is the nth audio track
    (Jellyfin numbers external files first). Null lets Lumen pick when the two lists don't line up. */
-function trackFor(source: JellyfinSource, audioIndex: number | undefined, tracks: LumenTrack[]): number | null {
+function trackFor(source: JellyfinSource, audioIndex: number | undefined, tracks: PlayerTrack[]): number | null {
   const own = (source.MediaStreams ?? []).filter((m) => m.Type === 'Audio' && !m.IsExternal).sort((a, b) => a.Index - b.Index);
   const rank = own.findIndex((a) => a.Index === audioIndex);
   return rank >= 0 && own.length === tracks.length ? tracks[rank].number : null;
@@ -113,10 +83,10 @@ async function prepare(t: RemuxTarget, startSeconds: number, startPaused: boolea
     videoRangeType: video?.VideoRangeType ?? null,
     startPaused,
     pickAudioTrack: (tracks) => trackFor(t.source, t.audioIndex, tracks),
-    onError: (message, kind) => hooks.onError(message, kind),
+    onError: (...failure) => hooks.onError(...failure),
     onWarning: (w) => console.info('[seedy] lumen:', w.code, w.detail ?? '')
   });
-  return { probe, hooks };
+  return { probe, hooks, lumen };
 }
 
 /* Files Lumen declined, by source and audio track, so the question isn't paid for again for a while. */
@@ -156,11 +126,21 @@ function bufferedAt(r: TimeRanges, t: number): boolean {
   return false;
 }
 
+/* Once the page is in front of the viewer. */
+async function shown() {
+  while (document.visibilityState === 'hidden') {
+    await new Promise((r) => document.addEventListener('visibilitychange', r, { once: true }));
+  }
+}
+
 export class RemuxMedia extends EventTarget implements MediaLike {
   error: { message: string } | null = null;
   /* The bytes of the file that came in so far. */
   received = 0;
-  private playback: LumenPlayback | null = null;
+  /* This browser takes the picture and shows none of it: it would do the same with the server's copy. */
+  unseen = false;
+  private playback: RemuxPlayback | null = null;
+  private lumen: LumenCore | null = null;
   /* Where it is about to play from, while the element doesn't know yet (opening, reopening). */
   private landing: number | null;
   /* A seek Lumen is serving: the element only gets there once the media has arrived. */
@@ -194,8 +174,8 @@ export class RemuxMedia extends EventTarget implements MediaLike {
     video.addEventListener('canplay', forward);
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return;
-      // An iPhone may close a background page's media source without an error: looked at on return, and a little
-      // after (the closing sometimes follows the event).
+      // An iPhone closes a background page's media source, and Lumen may not have been able to say so there: looked at
+      // on return, and a little after (the closing sometimes follows the event).
       const look = () => { if (this.playback?.lost) this.lose('back to the foreground'); };
       look();
       window.setTimeout(look, 400);
@@ -216,14 +196,22 @@ export class RemuxMedia extends EventTarget implements MediaLike {
     const there = playing || (this.video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && Math.abs(this.video.currentTime - at) < 3);
     if (!there) return false;
     this.landing = null;
+    this.lumen?.noteCopyWorked();
     ['loadedmetadata', 'durationchange', 'timeupdate'].forEach((t) => this.dispatchEvent(new Event(t)));
     return true;
   }
 
   /* Starts [prepared], opened at [at], on the element (resolves once Lumen has attached its source). */
   async start(prepared: PreparedRemux, at: number) {
-    prepared.hooks.onError = (message, kind) => {
-      if (!this.destroyed) this.lose(kind === 'network' ? 'network' : message);
+    this.lumen = prepared.lumen;
+    prepared.hooks.onError = (message, kind, facts, code) => {
+      if (this.destroyed) return;
+      // Sound the browser refused before the first picture, sent as it is: opened again, Lumen converts it.
+      const converts = this.landing !== null && prepared.lumen.takeCopyRefusal(message);
+      if (!converts && (facts?.rebuildUseless || facts?.unreadableZone)) {
+        this.unseen = code === 'image-not-kept';
+        this.fail(`Lumen gave up: ${message}`);
+      } else this.lose(kind === 'network' ? 'network' : message);
     };
     if (this.destroyed) { prepared.probe.discard(); return; }
     active = this;
@@ -268,15 +256,19 @@ export class RemuxMedia extends EventTarget implements MediaLike {
     const last = this.reopens[this.reopens.length - 1];
     if (last && Math.abs(last.seconds - seconds) < SAME_PLACE) seconds = this.playback?.nextKeyframeAfter(seconds) ?? seconds;
     this.reopens.push({ at: now, seconds });
-    const paused = !this.wantPlay;
+    // A page in the background would lose the next source too.
+    const taken = !!this.playback?.reclaimed;
     console.warn(`[seedy] lumen: reopening (${why}) at ${seconds.toFixed(1)} s`);
     this.reopening = true;
     this.landing = seconds;
     this.closePlayback();
     try {
       if (navigator.onLine === false) await new Promise((r) => window.addEventListener('online', r, { once: true }));
+      if (taken) await shown();
       if (this.destroyed) return true;
-      const prepared = await prepare(this.target, seconds, paused);
+      // Moved, played or paused meanwhile.
+      seconds = this.landing;
+      const prepared = await prepare(this.target, seconds, !this.wantPlay);
       this.reopening = false;
       await this.start(prepared, seconds);
       return true;

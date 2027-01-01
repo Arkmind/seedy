@@ -536,10 +536,10 @@ function PlayerView({ item: initialItem, params }: { item: BaseItem; params: Par
       s.change({ soft: 'off' }).then((ns) => { if (ns && wantPlay.current && !inGroup()) s.play(); }, fail);
       return;
     }
-    /* Repackaging here broke down: the server repackages it, as without it. */
+    /* Repackaging here broke down: the server repackages it, as without it (or converts a picture that never shows). */
     if (st.engine === 'remux' && code !== 'network') {
       toast(tr('This couldn’t be played as it is here, so the server is preparing it'));
-      s.change({ remux: false }).then((ns) => { if (ns && wantPlay.current && !inGroup()) s.play(); }, fail);
+      s.change({ remux: false, ...(part === 'video' ? { convertVideo: true } : {}) }).then((ns) => { if (ns && wantPlay.current && !inGroup()) s.play(); }, fail);
       return;
     }
     /* A stream the browser said it could play but couldn't: the server converts it, a step further each time. */
