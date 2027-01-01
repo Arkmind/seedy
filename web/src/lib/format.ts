@@ -27,7 +27,10 @@ export function remainingSeconds(item: BaseItem): number {
 
 export const timeLeft = (seconds: number) => t('{time} left', { time: duration(seconds) });
 
+/* How far into a title the person is (a show: how much of it they've seen), 0 once watched. A title being watched again
+   counts: Jellyfin keeps it Played meanwhile, and only drops the position when it's finished or marked watched. */
 export function progressFraction(item: BaseItem): number {
+  if (item.UserData?.Played && !item.UserData.PlaybackPositionTicks) return 0;
   if (item.UserData?.PlayedPercentage) return Math.min(1, item.UserData.PlayedPercentage / 100);
   const total = item.RunTimeTicks ?? 0;
   const pos = item.UserData?.PlaybackPositionTicks ?? 0;

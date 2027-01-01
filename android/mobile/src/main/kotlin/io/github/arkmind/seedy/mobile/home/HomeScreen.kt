@@ -433,7 +433,7 @@ private fun cardTag(item: BaseItemDto): String = when (item.type) {
 }
 
 private fun cardMeta(item: BaseItemDto, kind: String): String = when {
-    item.progress > 0f && item.userData?.played != true -> timeLeft(item.remainingSeconds)
+    item.inProgress -> timeLeft(item.remainingSeconds)
     item.type == BaseItemKind.EPISODE -> item.name.orEmpty()
     kind == "mymedia" -> ""
     else -> item.yearRange

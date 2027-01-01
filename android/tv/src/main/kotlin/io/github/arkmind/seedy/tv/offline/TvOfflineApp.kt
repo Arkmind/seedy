@@ -197,7 +197,7 @@ private fun TvOfflineHome(session: UserSession, nav: TvNav, trying: Boolean, onT
     val view = remember(entries) { OfflineLibrary.view(entries) }
     val watching = remember(entries, local) {
         entries.filter { it.done }.map { local.apply(it.item) }
-            .filter { it.inProgress && it.userData?.played != true }
+            .filter { it.inProgress }
             .sortedByDescending { it.userData?.lastPlayedDate }
     }
     val first = remember { FocusRequester() }

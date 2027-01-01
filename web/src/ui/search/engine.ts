@@ -526,7 +526,7 @@ export async function bestPlay(item: BaseItem): Promise<BestPlay> {
     }
     return { label: 'Play' };
   }
-  if ((item.UserData?.PlaybackPositionTicks ?? 0) > 0 && !item.UserData?.Played) return { label: 'Resume', target: item };
+  if ((item.UserData?.PlaybackPositionTicks ?? 0) > 0) return { label: 'Resume', target: item };
   return { label: 'Play', target: item.Type === 'BoxSet' ? undefined : item };
 }
 
@@ -538,8 +538,7 @@ export function bestMeta(item: BaseItem, play?: BestPlay): string {
     case 'Episode': return join(t('Episode'), rowMeta(item));
     case 'MusicArtist': case 'MusicAlbum': case 'Audio': case 'Book': case 'AudioBook': return rowMeta(item);
     default: {
-      const ud = item.UserData;
-      const inProgress = (ud?.PlaybackPositionTicks ?? 0) > 0 && !!item.RunTimeTicks && !ud?.Played;
+      const inProgress = (item.UserData?.PlaybackPositionTicks ?? 0) > 0 && !!item.RunTimeTicks;
       return join(t('Movie'), item.ProductionYear ? String(item.ProductionYear) : '', item.Genres?.[0],
         inProgress ? timeLeft(remainingSeconds(item)) : item.RunTimeTicks ? duration(ticksToSeconds(item.RunTimeTicks)) : '');
     }

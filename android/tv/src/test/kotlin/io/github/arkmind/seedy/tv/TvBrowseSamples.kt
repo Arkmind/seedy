@@ -94,7 +94,7 @@ object TvBrowseSamples {
         item = northbound.copy(userData = data(id("Northbound"), played = true, favorite = true).copy(unplayedItemCount = 0)),
         seasons = listOf(season(1, played = true), season(3, played = true), season(0, "Specials")),
         episodes = episodes.map { if (it.locationType == LocationType.VIRTUAL) it else it.copy(userData = data(it.id, played = true)) },
-        target = Browse.Target(episodes[0], resume = false),
+        target = Browse.Target(episodes[0], resume = false, first = true),
         nextToAir = episodes[4],
     )
 

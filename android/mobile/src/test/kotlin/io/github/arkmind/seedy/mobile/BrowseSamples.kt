@@ -92,7 +92,7 @@ object BrowseSamples {
         episodes = episodes.mapIndexed { i, ep ->
             if (i < 4) ep.copy(userData = data(ep.id, played = true)) else ep.copy(locationType = LocationType.VIRTUAL, userData = data(ep.id))
         },
-        target = Browse.Target(episodes[0], resume = false),
+        target = Browse.Target(episodes[0], resume = false, first = true),
         nextToAir = episodes[4].copy(locationType = LocationType.VIRTUAL),
     )
 

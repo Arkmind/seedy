@@ -175,7 +175,7 @@ function LibraryResults({ q }: { q: string }) {
                 titleSize={14}
                 titleWeight={600}
                 artWidth={520}
-                progress={!it.UserData?.Played && it.RunTimeTicks ? (it.UserData?.PlaybackPositionTicks ?? 0) / it.RunTimeTicks : undefined}
+                progress={it.RunTimeTicks ? (it.UserData?.PlaybackPositionTicks ?? 0) / it.RunTimeTicks : undefined}
                 barSize={6}
               />
             ))}

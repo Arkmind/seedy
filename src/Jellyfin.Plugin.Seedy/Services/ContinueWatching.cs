@@ -522,14 +522,15 @@ public sealed class ContinueWatching : IHostedService
         return outros.Any(s => s.EndTicks > s.StartTicks && s.StartTicks >= runtime / 2 && position >= s.StartTicks - Slack);
     }
 
-    // Marks a title watched and drops its resume point, as Jellyfin does when playback ends near the end.
+    // Marks a title watched and drops its resume point, as Jellyfin does when playback ends near the end. One watched
+    // again is already marked (Jellyfin keeps it through a rewatch), but its resume point has to go too.
     // Saved through the server's cached copy of the item: saving refreshes the user data held on the instance it's
     // given, and a query's fresh instance would leave the cached one (what /Items/{id} reads) out of date.
     private void Finish(User user, BaseItem item)
     {
         item = _library.GetItemById(item.Id) ?? item;
         var data = _userData.GetUserData(user, item);
-        if (data is null || data.Played || data.PlaybackPositionTicks <= 0)
+        if (data is null || data.PlaybackPositionTicks <= 0)
         {
             return;
         }

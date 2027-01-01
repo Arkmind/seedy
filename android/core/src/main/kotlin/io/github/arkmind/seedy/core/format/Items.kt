@@ -188,8 +188,7 @@ fun clock(ms: Long): String {
 fun episodeMeta(e: BaseItemDto): String {
     val date = e.premiereDate?.toLocalDate()
     if (date != null && date.isAfter(LocalDate.now())) return t("Airs {date}", "date" to weekdayDate(date))
-    val started = e.progress > 0f && e.userData?.played != true
-    return join(e.runtime, if (started) timeLeft(e.remainingSeconds) else date?.let(::dayMonth))
+    return join(e.runtime, if (e.inProgress) timeLeft(e.remainingSeconds) else date?.let(::dayMonth))
 }
 
 /**
@@ -221,8 +220,12 @@ val BaseItemDto.isNewEpisode: Boolean
         return daysFromToday(added.toLocalDate()) >= -7
     }
 
-/** Started and not finished. */
-val BaseItemDto.inProgress: Boolean get() = progress > 0f && userData?.played != true
+/**
+ * Started and not finished. A title being watched again is too: Jellyfin keeps it played meanwhile, and only drops the
+ * position once it's finished or marked watched.
+ */
+val BaseItemDto.inProgress: Boolean
+    get() = progress > 0f && (userData?.played != true || (userData?.playbackPositionTicks ?: 0L) > 0L)
 
 /** A library card's line under the title, as on the web: the year for films, the years for shows. */
 val BaseItemDto.libraryMeta: String

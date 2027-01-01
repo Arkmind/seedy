@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextAlign
 import io.github.arkmind.seedy.core.format.audioTrackLabel
 import io.github.arkmind.seedy.core.format.clock
 import io.github.arkmind.seedy.core.format.episodeMeta
+import io.github.arkmind.seedy.core.format.inProgress
 import io.github.arkmind.seedy.core.format.join
 import io.github.arkmind.seedy.core.format.playbackSpeedLabel
 import io.github.arkmind.seedy.core.format.progress
@@ -316,7 +317,7 @@ fun TvEpisodesPanel(
                                         size = 15.bsp, weight = 800, color = accent, uppercase = true,
                                     )
                                 }
-                                if (progress > 0f && (playing || e.userData?.played != true)) {
+                                if (progress > 0f && (playing || e.inProgress)) {
                                     Box(Modifier.align(Alignment.BottomCenter).padding(12.bp).fillMaxWidth().height(5.bp).clip(RoundedCornerShape(3.bp)).background(Color.White.copy(alpha = 0.24f))) {
                                         Box(Modifier.fillMaxHeight().fillMaxWidth(progress.coerceIn(0f, 1f)).background(Color.White))
                                     }

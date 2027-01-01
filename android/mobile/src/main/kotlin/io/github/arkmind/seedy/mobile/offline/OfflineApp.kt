@@ -193,7 +193,7 @@ private fun OfflineHome(session: UserSession, nav: MobileNav, trying: Boolean, o
     val view = remember(entries) { OfflineLibrary.view(entries) }
     val watching = remember(entries, local) {
         entries.filter { it.done }.map { local.apply(it.item) }
-            .filter { it.inProgress && it.userData?.played != true }
+            .filter { it.inProgress }
             .sortedByDescending { it.userData?.lastPlayedDate }
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {

@@ -524,7 +524,7 @@ export function ListRow({ item, onReplace }: { item: BaseItem; onReplace: (next:
     <div class="list-row" data-sort={(item.SortName ?? item.Name ?? '').charAt(0)}>
       <Link to={detailsPath(item)} class="list-thumb" aria-label={item.Name}>
         <Art art={art} title={item.Name} titleClass="is-list" />
-        {!played && progress > 0 && <Progress fraction={progress} size={5} class="list-bar" />}
+        {progress > 0 && <Progress fraction={progress} size={5} class="list-bar" />}
         {played && <WatchedCheck size={24} />}
       </Link>
       <div class="list-main">

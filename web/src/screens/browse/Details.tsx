@@ -157,7 +157,8 @@ function backTo(item: BaseItem, view?: BaseItem) {
 
 /* ───────── Series ───────── */
 
-interface Target { ep: BaseItem; resume: boolean }
+/* first: nothing in progress nor up next, so it's the show's first episode. */
+interface Target { ep: BaseItem; resume: boolean; first?: boolean }
 
 async function seriesTarget(seriesId: string): Promise<Target | null> {
   const resume = (await getResume(1, seriesId).catch(() => null))?.Items[0];
@@ -165,7 +166,7 @@ async function seriesTarget(seriesId: string): Promise<Target | null> {
   const next = (await getNextUp(1, seriesId).catch(() => null))?.Items[0];
   if (next) return { ep: next, resume: false };
   const first = await firstEpisode(seriesId);
-  return first ? { ep: first, resume: false } : null;
+  return first ? { ep: first, resume: false, first: true } : null;
 }
 
 /* A show's first real episode (a regular season's, on the server), else whatever comes first. */
@@ -188,8 +189,9 @@ function SeriesPage({ item: initial, onChanged }: { item: BaseItem; onChanged: (
   );
   const refresh = () => { setTick((n) => n + 1); onChanged(); };
   const gaps = useMissingSeasons(item, seasons.data);
-  // Every episode watched (and none started again): "Play again" from the first, and when the next one airs.
-  const again = !!item.UserData?.Played && !target.data?.resume;
+  // Every episode watched and the show not started again (an episode in progress, or the one after the last rewatched):
+  // "Play again" from the first, and when the next one airs.
+  const again = !!item.UserData?.Played && (!target.data || !!target.data.first);
   const next = useAsync(
     () => (again && item.Status !== 'Ended' ? nextToAir(item.Id).catch(() => undefined) : Promise.resolve(undefined)),
     [item.Id, again]
@@ -425,8 +427,9 @@ function MoviePage({ item: initial }: { item: BaseItem }) {
   const view = useView(item);
   const back = backTo(item, view);
   const played = !!item.UserData?.Played;
-  const fraction = played ? 0 : progressFraction(item);
+  const fraction = progressFraction(item);
   const resume = fraction > 0;
+  const again = played && !resume;
   const lines = techLines(item);
   const released = item.PremiereDate ? fmtDate(dayOf(item.PremiereDate)!) : item.ProductionYear ? String(item.ProductionYear) : undefined;
   const info: InfoRow[] = [
@@ -453,9 +456,9 @@ function MoviePage({ item: initial }: { item: BaseItem }) {
         progress={resume ? { fraction, text: timeLeft(remainingSeconds(item)), wide: true } : undefined}
         actions={
           <>
-            <button type="button" class="btn btn-primary is-movie" onClick={() => navigate(playPath(item, { restart: played }))}>
-              {played ? <Icon name="restart" size={20} stroke={2.4} /> : <Icon name="play" size={20} />}
-              {played ? t('Play again') : resume ? t('Resume') : t('Play')}
+            <button type="button" class="btn btn-primary is-movie" onClick={() => navigate(playPath(item, { restart: again }))}>
+              {again ? <Icon name="restart" size={20} stroke={2.4} /> : <Icon name="play" size={20} />}
+              {again ? t('Play again') : resume ? t('Resume') : t('Play')}
             </button>
             {resume && <StartOverButton item={item} />}
             <TrailerButton item={item} />
@@ -485,8 +488,9 @@ function EpisodePage({ item: initial, onChanged }: { item: BaseItem; onChanged: 
   const seasons = useAsync(() => (item.SeriesId ? getSeasons(item.SeriesId).then((r) => orderSeasons(r.Items)) : Promise.resolve([] as BaseItem[])), [item.SeriesId]);
   const [season, setSeason] = useState(item.SeasonId);
   const played = !!item.UserData?.Played;
-  const fraction = played ? 0 : progressFraction(item);
+  const fraction = progressFraction(item);
   const resume = fraction > 0;
+  const again = played && !resume;
   const lines = techLines(item);
   const aired = item.PremiereDate ? fmtDate(dayOf(item.PremiereDate)!) : undefined;
   const guests = peopleOf(item, 'GuestStar');
@@ -515,9 +519,9 @@ function EpisodePage({ item: initial, onChanged }: { item: BaseItem; onChanged: 
         progress={resume ? { fraction, text: t('{time} of {name}', { time: timeLeft(remainingSeconds(item)), name: item.Name }), wide: true } : undefined}
         actions={
           <>
-            <button type="button" class="btn btn-primary" onClick={() => navigate(playPath(item, { restart: played }))}>
-              {played ? <Icon name="restart" size={20} stroke={2.4} /> : <Icon name="play" size={20} />}
-              {`${played ? t('Play again') : resume ? t('Resume') : t('Play')} ${episodeLabel(item)}`.trim()}
+            <button type="button" class="btn btn-primary" onClick={() => navigate(playPath(item, { restart: again }))}>
+              {again ? <Icon name="restart" size={20} stroke={2.4} /> : <Icon name="play" size={20} />}
+              {`${again ? t('Play again') : resume ? t('Resume') : t('Play')} ${episodeLabel(item)}`.trim()}
             </button>
             {resume && <StartOverButton item={item} />}
             {isVideoFile(item) && <DownloadButton item={item} />}
