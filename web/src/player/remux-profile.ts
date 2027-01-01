@@ -17,11 +17,13 @@ const remuxContainer = (c?: string) => (c ?? '').split(',').some((x) => CONTAINE
 /* The pictures Lumen carries that this browser decodes, within this device's settings. */
 function remuxVideo(o: ProfileOptions): string[] {
   const b = browserSupport();
-  return [b.h264 && 'h264', b.hevc && o.hevc && 'hevc', b.av1 && o.av1 && 'av1'].filter((c): c is string => !!c);
+  return [b.h264 && 'h264', b.hevc && o.hevc && 'hevc', b.av1 && o.av1 && 'av1', b.vp9 && 'vp9'].filter((c): c is string => !!c);
 }
 
-/* Sound Lumen copies, or converts here when this browser can't play it. */
-const REMUX_AUDIO = 'aac,ac3,eac3,dts,dca,truehd,mlp,flac,opus';
+/* Sound Lumen copies, or converts here when this browser can't play it (it declines what it can't, like Vorbis 5.1 in
+   Safari). */
+const REMUX_AUDIO = 'aac,ac3,eac3,dts,dca,truehd,mlp,flac,opus,mp3,vorbis,'
+  + 'pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_s16be,pcm_s24be,pcm_s32be';
 
 /* HDR the browser shows as it is, plus Dolby Vision with a base layer (the picture plays as that layer). Profile 5 has
    none; profile 7's enhancement layer is left to the server. */
@@ -41,9 +43,11 @@ export function remuxFits(source: MediaSource, o: ProfileOptions, audioIndex?: n
 }
 
 /* Why the server would convert, when repackaging here makes it unnecessary: the container, the sound, or a Dolby
-   Vision layer (Jellyfin copies the picture then, but converts the sound with it). Not a bitrate limit, a subtitle to
-   burn in or a picture the browser can't decode. */
+   Vision layer (Jellyfin copies the picture then, but converts the sound with it). Its conversions don't carry VP9, so
+   it names the picture's codec too (remuxFits knows whether this browser decodes it). Not a bitrate limit or a subtitle
+   to burn in. */
 const FIXABLE = new Set([
+  'VideoCodecNotSupported',
   'ContainerNotSupported', 'AudioCodecNotSupported', 'AudioChannelsNotSupported', 'AudioProfileNotSupported',
   'AudioSampleRateNotSupported', 'AudioBitDepthNotSupported', 'SecondaryAudioNotSupported', 'VideoRangeTypeNotSupported'
 ]);
