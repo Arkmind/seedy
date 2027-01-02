@@ -14,7 +14,7 @@ const ENTRY = fileURLToPath(new URL('../src/sw/sw.ts', import.meta.url));
    decoders, Lumen, the reader's epub.js or the party song: they load when used, and are kept then. */
 /* Not needed offline (the admin, the reader, Wrapped, the party, the experimental players, the subtitle animator):
    fetched on first use. The subtitle animator (libass) is kept while a saved title has styled subtitles. */
-const OPTIONAL = /libmedia|avplayer|jassub|lumen|epub|party|admin|server|reader|wrapped|\.wasm$|\.mp3$|\.ogg$/i;
+const OPTIONAL = /libmedia|avplayer|jassub|lumen|-wasm-|epub|party|admin|server|reader|wrapped|\.wasm$|\.mp3$|\.ogg$/i;
 const keep = (name: string) => !OPTIONAL.test(name) && (/\.(js|css)$/.test(name) || (/\.woff2$/.test(name) && /latin/.test(name) && !/ext/.test(name)));
 
 async function bundle(define: Record<string, string>, minify: boolean): Promise<string> {

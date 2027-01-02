@@ -269,8 +269,7 @@ Needs [Bun](https://bun.sh), Python 3, and either the .NET 10 SDK or Docker (it 
 `mcr.microsoft.com/dotnet/sdk:10.0`). It typechecks and builds the web app into `src/Jellyfin.Plugin.Seedy/Web`
 (embedded in the DLL), publishes the plugin, and writes `artifacts/seedy_<version>.zip` plus a single-release
 `artifacts/manifest.json`. The first build downloads the experimental player's WebAssembly decoders from libmedia's
-repository and Lumen's engine from its repository (both pinned and checked, see `web/vite/libmedia.ts` and
-`web/vite/lumen.ts`).
+repository (pinned and checked, see `web/vite/libmedia.ts`).
 
 To install a build by hand: stop Jellyfin, copy `Jellyfin.Plugin.Seedy.dll` and `meta.json` from
 `artifacts/package/` into `<jellyfin config>/plugins/Seedy_<version>/`, then start Jellyfin again.
@@ -347,7 +346,7 @@ web/                      Preact + TypeScript + Vite
   src/audio               the audio player: queue, player bar, Now playing, audiobooks
   vite/libmedia.ts        serves libmedia and its decoders for the experimental player
   vite/jassub.ts          serves JASSUB (libass) for animated styled subtitles
-  vite/lumen.ts           builds and serves Lumen's engine for repackaging in the browser
+  vite/lumen.ts           ships Lumen's license and notices with the web app
   src/i18n/fr             French translations
 android/                  Kotlin + Jetpack Compose
   core                    Jellyfin SDK, sessions and servers, Seedy API, shared view models, translations
@@ -376,7 +375,7 @@ Seedy builds on [Jellyfin](https://jellyfin.org) and talks to [Seerr](https://gi
 
 The web app uses [Preact](https://preactjs.com) (MIT), [hls.js](https://github.com/video-dev/hls.js) (Apache-2.0),
 [libmedia](https://github.com/zhaohappy/libmedia) (LGPL-3.0-or-later, with decoders from FFmpeg) for the experimental
-player, [Lumen](https://github.com/LK59/lumen) (AGPL-3.0, with decoders from FFmpeg and libFLAC) for repackaging in
+player, [Lumen](https://github.com/LK59/lumen) (MPL-2.0, with decoders from FFmpeg and libFLAC) for repackaging in
 the browser, [JASSUB](https://github.com/ThaUnknown/jassub) (libass, FreeType, HarfBuzz and FriBidi; LGPL-2.1-or-later
 and permissive licenses) for animated styled subtitles, and the [Noto Sans](https://fonts.google.com/noto) fonts (SIL
 Open Font License).
@@ -397,6 +396,4 @@ to your Jellyfin server. The [privacy policy](PRIVACY.md) lists what goes where.
 
 ## License
 
-[GNU General Public License v3.0 or later](LICENSE). The plugin includes Lumen, which is under the GNU Affero General
-Public License v3.0: as section 13 of both licenses allows, the plugin is combined with it, and the AGPL's terms about
-interaction over a network apply to that combination. Its source is this repository.
+[GNU General Public License v3.0 or later](LICENSE).
